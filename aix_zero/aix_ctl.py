@@ -24,6 +24,7 @@ import json
 import os
 from pathlib import Path
 import signal
+import subprocess
 import sys
 import time
 from typing import List, Optional
@@ -31,7 +32,13 @@ from typing import List, Optional
 from aix_zero.meta_ai_autopilot import (
     AutonomousSelfImprovementController,
     DEFAULT_STATE_DIR,
+    analyze_python_code_quality_and_ast,
     export_peer_ai_coaching_pack,
+    grade_and_merge_python_patches,
+    harvest_external_open_source_projects,
+    normalize_and_verify_streamed_rows,
+    solve_python_repo_task_and_emit_diff,
+    stream_huggingface_open_source_rows,
 )
 
 
@@ -45,10 +52,19 @@ def main(argv: Optional[List[str]] = None) -> int:
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_stop = sub.add_parser("stop", help="Immediately stop the autopilot so you can shut down your machine")
+    p_stop = sub.add_parser("stop", help="Immediately stop all AIX autonomous training processes so you can shut down your machine")
     p_stop.add_argument("--reason", default="USER_SHUTDOWN_REQUEST", help="Reason recorded in status log")
+    p_stop.add_argument("--no-push", action="store_true", help="Skip automatic GitHub sync of the latest model and state on stop")
 
-    sub.add_parser("status", help="Show current autopilot state and completed Meta-AI cycles")
+    p_status = sub.add_parser("status", help="Show concise live improvement summary (pass --full for full JSON)")
+    p_status.add_argument("--full", "--json", dest="full_json", action="store_true", help="Print full detailed JSON telemetry")
+
+    p_run_auto = sub.add_parser("run", help="One-command launch: starts background continuous self-training + subject discovery + candidate experiment loop")
+    p_run_auto.add_argument("--max-cycles", type=int, default=1000, help="Maximum cycles before pausing")
+    p_run_auto.add_argument("--interval-seconds", "--interval", dest="interval_seconds", type=float, default=60.0, help="Sleep interval between cycles")
+    p_run_auto.add_argument("--threads", type=int, default=1, help="Max CPU threads (default: 1)")
+    p_run_auto.add_argument("--sync-github", action="store_true", help="Open and close auditable GitHub issues")
+    p_run_auto.add_argument("--auto-push", action="store_true", help="Automatically commit and push verified shards/telemetry")
 
     p_once = sub.add_parser("run-once", help="Run a single Meta-AI self-improvement cycle")
     p_once.add_argument("--threads", type=int, default=1, help="Max CPU threads (default: 1)")
@@ -56,11 +72,18 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_once.add_argument("--auto-push", action="store_true", help="Automatically commit and push verified shards/telemetry")
 
     p_start = sub.add_parser("start", help="Run unattended self-improvement loop until stopped")
-    p_start.add_argument("--max-cycles", type=int, default=3, help="Maximum cycles before pausing")
-    p_start.add_argument("--interval-seconds", type=float, default=2.0, help="Sleep interval between cycles")
+    p_start.add_argument("--max-cycles", type=int, default=1000, help="Maximum cycles before pausing")
+    p_start.add_argument("--interval-seconds", "--interval", dest="interval_seconds", type=float, default=2.0, help="Sleep interval between cycles")
     p_start.add_argument("--threads", type=int, default=1, help="Max CPU threads (default: 1)")
     p_start.add_argument("--sync-github", action="store_true", help="Open and close auditable GitHub issues")
     p_start.add_argument("--auto-push", action="store_true", help="Automatically commit and push verified shards/telemetry")
+
+    p_daemon = sub.add_parser("start-daemon", help="Launch detached background self-improvement daemon and return immediately")
+    p_daemon.add_argument("--max-cycles", type=int, default=1000, help="Maximum cycles before pausing")
+    p_daemon.add_argument("--interval-seconds", "--interval", dest="interval_seconds", type=float, default=120.0, help="Sleep interval between cycles")
+    p_daemon.add_argument("--threads", type=int, default=1, help="Max CPU threads (default: 1)")
+    p_daemon.add_argument("--sync-github", action="store_true", help="Open and close auditable GitHub issues")
+    p_daemon.add_argument("--auto-push", action="store_true", help="Automatically commit and push verified shards/telemetry")
 
     p_query = sub.add_parser("query", help="Query the evolving v12 Meta-AI model on a math or Meta-AI prompt")
     p_query.add_argument("--prompt", required=True, help="Prompt string (e.g. 'Q:MetaScale:C=144;N=4->D_opt?' or '14*23=')")
@@ -71,34 +94,270 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_coach.add_argument("--prompt", required=True, help="Meta-AI prompt string (e.g. 'Q:MetaRLVR:r=1;successes=2;group=8->grpo_advantage?')")
     p_coach.add_argument("--peer-response", required=True, help="Peer AI response containing <think>...</think><ans>...</ans>")
 
-    p_pack = sub.add_parser("export-coaching-pack", help="Export portable 8-domain Peer-AI Symbiotic Coaching Pack JSON")
+    p_pack = sub.add_parser("export-coaching-pack", help="Export portable 12-domain Peer-AI Symbiotic Coaching Pack JSON")
     p_pack.add_argument("--cycle", type=int, default=1, help="Cycle index for worked examples")
 
     p_backlog = sub.add_parser("backlog", help="Discover and inspect autonomous self-improvement backlog issues")
     p_backlog.add_argument("--sync-github", action="store_true", help="Open GitHub issues for newly discovered backlog items")
 
+    p_harvest = sub.add_parser("harvest-external", help="Catalog and optionally shallow-clone external open-source AI repositories")
+    p_harvest.add_argument("--clone", nargs="*", default=[], help="Optional GitHub repo slugs to shallow-clone into open_source_corpus/")
+
+    p_peer = sub.add_parser("peer-session", help="Run a multi-turn Peer-AI Symbiosis coaching & mutual-distillation session")
+    p_peer.add_argument("--endpoint", default=None, help="Optional Ollama or OpenAI-compatible HTTP endpoint URL")
+    p_peer.add_argument("--model", default="simulated-peer-ai", help="Peer AI model name")
+    p_peer.add_argument("--max-prompts", type=int, default=4, help="Number of prompts to evaluate and coach")
+
+    p_stream = sub.add_parser("stream-hf", help="Stream and R1-verify open-source training rows from Hugging Face Datasets Server")
+    p_stream.add_argument("--dataset", default="open-r1/OpenR1-Math-220k", help="Hugging Face dataset slug")
+    p_stream.add_argument("--offset", type=int, default=0, help="Row offset")
+    p_stream.add_argument("--limit", type=int, default=4, help="Number of rows to stream")
+    p_stream.add_argument("--offline", action="store_true", help="Force deterministic offline fallback")
+
+    p_arena = sub.add_parser("arena", help="Score neural diagnostic probes with symbolic controls and reference SWE fixture results")
+    p_arena.add_argument("--cycle", type=int, default=1, help="Cycle index for benchmark generation")
+
+    p_bench = sub.add_parser("benchmark", help="Run unified Standard AI Benchmark suites (Math, STEM/MMLU, ML Systems, Python/AI-Coding, and 3-Arm SWE)")
+    p_bench.add_argument("--cycle", type=int, default=None, help="Optional cycle index override")
+    p_bench.add_argument("--coding-steps", type=int, default=25, help="Training steps for isolated AI-Coding pilot")
+    p_bench.add_argument("--full", "--json", dest="full_json", action="store_true", help="Print full JSON benchmark scorecard")
+
+    p_py = sub.add_parser("py-analyze", help="Analyze Python source file or inline snippet with AST & bytecode disassembler")
+    p_py.add_argument("--file", default=None, help="Path to Python file to analyze")
+    p_py.add_argument("--code", default=None, help="Inline Python code string to analyze")
+
+    sub.add_parser("solve-task", help="Verify SparseExpertCartridgeBank.execute_routed_request contract and emit unified diff")
+    p_grade = sub.add_parser("grade-patch", help="Grade AIX, peer, and collaborative patches on the routed-request contract suite")
+    p_grade.add_argument("--aix", default=None, help="Optional path to AIX patch file")
+    p_grade.add_argument("--peer", default=None, help="Optional path to peer patch file")
+    p_grade.add_argument("--collaborative", default=None, help="Optional path to collaborative patch file")
+    p_grade.add_argument("--reference", default=None, help="Optional path to reference patch file")
+
+    p_subjects = sub.add_parser("subjects", help="Inspect the Universal Subject-Matter Expertise (SME) Index across all core and discovered subjects")
+    p_subjects.add_argument("--cycle", type=int, default=1, help="Cycle index for SME evaluation")
+
+    p_learn = sub.add_parser("learn-subject", help="Autonomously discover, research, and synthesize an R1-verified curriculum for a new subject")
+    p_learn.add_argument("--subject", default=None, help="Optional subject title or ID to learn (defaults to next Universal Catalog subject)")
+    p_learn.add_argument("--category", default=None, help="Optional subject category")
+    p_learn.add_argument("--cycle", type=int, default=1, help="Cycle index")
+    p_learn.add_argument("--online", action="store_true", help="Fetch live Wikipedia and arXiv context for the subject")
+
+    p_self_edit = sub.add_parser("self-edit", help="Validate, sandbox-test in a detached git worktree, and export a reviewable self-edit PR proposal")
+    p_self_edit.add_argument("--patch", type=Path, required=True, help="Path to unified diff .patch file")
+    p_self_edit.add_argument("--title", required=True, help="Short title for the self-edit proposal")
+    p_self_edit.add_argument("--rationale", default="Verified autonomous codebase improvement", help="Rationale for the change")
+    p_self_edit.add_argument("--allow-file", dest="allow_files", action="append", required=True, help="Allowed target file relative path (repeatable)")
+    p_self_edit.add_argument("--test-module", dest="test_modules", action="append", default=[], help="Unittest module to run in isolated worktree (repeatable)")
+    p_self_edit.add_argument("--open-pr", action="store_true", help="Push branch and open GitHub PR if all sandbox tests pass")
+
+    p_inspect = sub.add_parser("inspect-model", help="Validate and inspect an AIX-Zero checkpoint or local Hugging Face / Mergekit directory (#438/#439)")
+    p_inspect.add_argument("--path", type=Path, required=True, help="Path to AIX-Zero .safetensors or local HF/Mergekit directory")
+    p_inspect.add_argument("--device", default="auto", help="Requested device (auto, cpu, mps, cuda)")
+
+    p_byom = sub.add_parser("byom", help="Run bounded Bring-Your-Own-Model training, evaluation, and verified bundle export (#442/#444)")
+    p_byom.add_argument("--model", type=Path, required=True, help="Path to AIX-Zero .safetensors or local HF directory")
+    p_byom.add_argument("--dataset", type=Path, required=True, help="Path to versioned user JSONL dataset")
+    p_byom.add_argument("--run-dir", type=Path, required=True, help="Fresh output directory for this BYOM run")
+    p_byom.add_argument("--task-format", default="instruction_chat", choices=["instruction_chat", "code_task"])
+    p_byom.add_argument("--steps", type=int, default=4)
+    p_byom.add_argument("--lr", type=float, default=1e-3)
+    p_byom.add_argument("--allow-promotion", action="store_true")
+
+    p_ext = sub.add_parser("external-bench", help="Evaluate an AIX-Zero or HF model on a pinned external public benchmark JSONL (#441)")
+    p_ext.add_argument("--dataset", type=Path, default=Path("aix_zero/benchmarks/gsm8k_pinned_sample.jsonl"), help="Pinned external benchmark JSONL")
+    p_ext.add_argument("--model", type=Path, default=Path("aix_zero/checkpoints/aix_zero_v11_kip.safetensors"), help="Checkpoint or HF directory")
+    p_ext.add_argument("--state-pt", type=Path, default=None, help="Optional evolving .pt state_dict override")
+    p_ext.add_argument("--max-new-tokens", type=int, default=36)
+
+    p_scratch = sub.add_parser("train-scratch", help="Run reproducible random-initialized reasoning baseline (#448 / Goal #5)")
+    p_scratch.add_argument("--output-dir", type=Path, default=Path("aix_zero/autopilot_state/scratch_baseline"))
+    p_scratch.add_argument("--steps", type=int, default=20)
+    p_scratch.add_argument("--lr", type=float, default=3e-3)
+    p_scratch.add_argument("--seed", type=int, default=20261129)
+
+    p_checkpoint = sub.add_parser("checkpoint", help="Pause at cycle boundary and create a verified model bundle")
+    p_checkpoint.add_argument("--output-dir", type=Path, default=Path("checkpoint-releases"))
+    p_checkpoint.add_argument("--publish", action="store_true", help="Publish verified assets as a GitHub release")
+    p_checkpoint.add_argument("--repo", default="pfolex/verifiable-ai")
+    p_checkpoint.add_argument("--resume", action="store_true", help="Resume the previously running daemon only after success")
+    p_checkpoint.add_argument("--timeout", type=float, default=300)
+    p_checkpoint.add_argument("--max-bytes", type=int, default=512*1024*1024)
+    p_checkpoint.add_argument("--extra-state", action="append", default=[], help="Additional state-relative adapter/config artifact")
+    p_checkpoint.add_argument("--gh", default="gh")
+    p_verify = sub.add_parser("checkpoint-verify", help="Verify an unpacked checkpoint bundle and reload its model")
+    p_verify.add_argument("--bundle", type=Path, required=True)
+    p_resume = sub.add_parser("checkpoint-resume", help="Explicitly recover from a checkpoint pause")
+    p_resume.add_argument("--clear-only", action="store_true", help="Clear pause without launching a daemon")
     args = parser.parse_args(argv)
+    if args.command in ("checkpoint", "checkpoint-resume", "checkpoint-verify"):
+        from aix_zero.checkpoint_publish import create_snapshot, publish_release, resume_paused, verify_bundle
+        repo_root = Path(__file__).resolve().parents[1]
+        if args.command == "checkpoint-verify":
+            result = verify_bundle(args.bundle)
+        else:
+            from aix_zero.checkpoint_control import file_lock
+            with file_lock(args.state_dir / '.checkpoint-operation.lock'):
+                if args.command == "checkpoint-resume":
+                    result = resume_paused(args.state_dir, repo_root, clear_only=args.clear_only)
+                else:
+                    result = create_snapshot(args.state_dir, repo_root, args.output_dir,
+                        timeout=args.timeout, max_bytes=args.max_bytes, extra_state=args.extra_state)
+                    if args.publish:
+                        result["publication"] = publish_release(result, args.repo, gh=args.gh)
+                    if args.resume:
+                        result["resume"] = resume_paused(args.state_dir, repo_root)
+        print(json.dumps(result, indent=2))
+        return 0
     ctrl = AutonomousSelfImprovementController(
         args.state_dir,
         max_cpu_threads=getattr(args, "threads", 1),
     )
 
     if args.command == "stop":
+        import time as _time
         # Send SIGTERM to active PID if present and alive
         if ctrl.pid_path.exists():
             try:
                 pid = int(ctrl.pid_path.read_text(encoding="utf-8").strip())
                 if pid != os.getpid():
                     os.kill(pid, signal.SIGTERM)
+                    for _ in range(20):
+                        try:
+                            os.kill(pid, 0)
+                            _time.sleep(0.1)
+                        except ProcessLookupError:
+                            break
             except (ValueError, ProcessLookupError, PermissionError):
                 pass
         st = ctrl.request_stop(reason=args.reason)
+        sched_reg = ctrl.state_dir / "candidate_bundle" / "registry"
+        if sched_reg.exists():
+            try:
+                from aix_zero.autonomous_scheduler import AutonomousExperimentScheduler
+                AutonomousExperimentScheduler(sched_reg).request_stop(reason=args.reason)
+            except Exception:
+                pass
+        if not getattr(args, "no_push", False) and Path(args.state_dir).resolve() == DEFAULT_STATE_DIR.resolve():
+            try:
+                cyc = st.get("cycles_completed", 0)
+                st["github_sync"] = ctrl.auto_push_verified_state(
+                    f"chore(aix-stop): sync latest model, active cartridges, and SME state at cycle #{cyc}"
+                )
+            except Exception as exc:
+                st["github_sync"] = {"executed": False, "error": f"{type(exc).__name__}: {exc}"}
         print(json.dumps(st, indent=2))
         return 0
 
     if args.command == "status":
-        print(json.dumps(ctrl.get_status(), indent=2))
+        st = ctrl.get_status()
+        sme_path = ctrl.state_dir / "subject_expertise_index.json"
+        if sme_path.exists():
+            try:
+                sme_data = json.loads(sme_path.read_text(encoding="utf-8"))
+                st["total_subject_count"] = sme_data.get("total_subject_count")
+                st["certified_sme_subject_count"] = sme_data.get("certified_sme_subject_count")
+                st["dynamically_discovered_subject_count"] = sme_data.get("dynamically_discovered_subject_count")
+            except Exception:
+                pass
+        sched_reg = ctrl.state_dir / "candidate_bundle" / "registry"
+        if sched_reg.exists():
+            try:
+                from aix_zero.autonomous_scheduler import AutonomousExperimentScheduler
+                sched_st = AutonomousExperimentScheduler(sched_reg).build_operator_status()
+                st["candidate_experiment_scheduler"] = {
+                    "phase": sched_st["phase"],
+                    "mode": sched_st["mode"],
+                    "attempt_count": sched_st["attempt_count"],
+                    "cumulative_budget": sched_st["cumulative_budget"],
+                }
+            except Exception:
+                pass
+        if getattr(args, "full_json", False):
+            print(json.dumps(st, indent=2))
+            return 0
+
+        state_str = "STOPPED" if st.get("stop_sentinel_present") else st.get("daemon_state", "IDLE")
+        if state_str == "RUNNING_IDLE_BETWEEN_CYCLES":
+            state_str = "RUNNING"
+        pid_str = ""
+        if ctrl.pid_path.exists():
+            try:
+                pid_str = f" (PID {ctrl.pid_path.read_text(encoding='utf-8').strip()})"
+            except Exception:
+                pid_str = ""
+
+        cycles = st.get("cycles_completed", 0)
+        params = st.get("effective_system_parameters", 817410)
+        rank = st.get("current_lora_rank", 4)
+        total_subj = st.get("total_subject_count", 30)
+        cert_subj = st.get("certified_sme_subject_count", total_subj)
+        dyn_subj = st.get("dynamically_discovered_subject_count", 0)
+        newest_subj = st.get("discovered_subject_id", "none")
+
+        tr_pre = st.get("expert_pre_update_loss")
+        tr_post = st.get("expert_post_update_loss")
+        val_pre = st.get("heldout_val_pre_loss")
+        val_post = st.get("heldout_val_post_loss")
+        promoted = "YES (Checkpoint Improved)" if st.get("promoted_on_heldout_val") else "NO (Retained Prior)"
+        alu_acc = (st.get("alu_assisted_heldout_exact_match") or 0.0) * 100.0
+        neural_acc = (st.get("arena_overall_accuracy") or 0.0) * 100.0
+
+        print(f"AIX Status    : {state_str}{pid_str} | Cycle #{cycles}")
+        print(f"Parameters    : {params:,} effective params (LoRA rank r={rank})")
+        print(f"Expertise     : {cert_subj}/{total_subj} Certified SME Subjects (+{dyn_subj} discovered | latest: {newest_subj})")
+        if tr_pre is not None and tr_post is not None:
+            print(f"Training Loss : {tr_pre:.4f} -> {tr_post:.4f} ({tr_post - tr_pre:+.4f})")
+        if val_pre is not None and val_post is not None:
+            print(f"Held-Out Val  : {val_pre:.4f} -> {val_post:.4f} ({val_post - val_pre:+.4f}) | Promoted: {promoted}")
+        print(f"Accuracy      : {alu_acc:.1f}% Neuro-Symbolic Verified | {neural_acc:.2f}% Raw Neural Arena")
         return 0
+
+    if args.command in ("run", "run-once", "start", "start-daemon"):
+        from aix_zero.checkpoint_control import PAUSE
+        if (ctrl.state_dir / PAUSE).exists():
+            raise RuntimeError("Checkpoint pause is active; use checkpoint-resume explicitly")
+
+    if args.command == "run":
+        # Unified one-command launcher:
+        # 1. Prepares the candidate experiment bundle if not already initialized
+        # 2. Triggers one online subject discovery check
+        # 3. Starts (or reports already-running) background self-improvement daemon
+        bundle_dir = ctrl.state_dir / "candidate_bundle"
+        if not (bundle_dir / "bundle.json").exists():
+            try:
+                from aix_zero.prepare_candidate_experiment import prepare_experiment_inputs
+                prepare_experiment_inputs(bundle_dir)
+            except Exception:
+                pass
+        ctrl.discover_and_learn_new_subject(allow_internet_fetch=True)
+        ctrl.update_subject_expertise_index()
+
+        existing_pid = None
+        if ctrl.pid_path.exists():
+            try:
+                cand_pid = int(ctrl.pid_path.read_text(encoding="utf-8").strip())
+                os.kill(cand_pid, 0)
+                existing_pid = cand_pid
+            except Exception:
+                existing_pid = None
+
+        if existing_pid is not None and not ctrl.should_stop():
+            print(
+                json.dumps(
+                    {
+                        "status": "ALREADY_RUNNING",
+                        "daemon_started": True,
+                        "pid": existing_pid,
+                        "state_dir": str(ctrl.state_dir),
+                        "status_command": "aix status",
+                        "stop_command": "aix stop",
+                    },
+                    indent=2,
+                )
+            )
+            return 0
+
+        args.command = "start-daemon"
 
     if args.command == "run-once":
         ctrl.clear_stop_sentinel()
@@ -115,7 +374,12 @@ def main(argv: Optional[List[str]] = None) -> int:
         ctrl.install_signal_handlers()
         completed = 0
         last_res = {}
-        while completed < args.max_cycles and not ctrl.should_stop():
+        from aix_zero.checkpoint_control import PAUSE, atomic_json
+        atomic_json(ctrl.state_dir / '.checkpoint.launch.json', dict(
+            max_cycles=args.max_cycles, initial_cycles_completed=ctrl.get_status().get('cycles_completed', 0),
+            interval_seconds=args.interval_seconds, threads=args.threads,
+            sync_github=bool(args.sync_github), auto_push=bool(args.auto_push)))
+        while completed < args.max_cycles and not ctrl.should_stop() and not (ctrl.state_dir / PAUSE).exists():
             last_res = ctrl.run_single_self_improvement_cycle(
                 sync_github_issue=args.sync_github,
                 auto_push=args.auto_push,
@@ -124,9 +388,67 @@ def main(argv: Optional[List[str]] = None) -> int:
                 break
             completed += 1
             if completed < args.max_cycles and not ctrl.should_stop():
-                time.sleep(max(0.0, float(args.interval_seconds)))
+                deadline = time.monotonic() + max(0.0, float(args.interval_seconds))
+                while time.monotonic() < deadline and not ctrl.should_stop() and not (ctrl.state_dir / PAUSE).exists():
+                    time.sleep(min(.2, max(0., deadline-time.monotonic())))
         print(json.dumps(ctrl.get_status(), indent=2))
         return 0
+
+    if args.command == "start-daemon":
+        from aix_zero.checkpoint_control import PAUSE, CYCLE_LOCK, file_lock
+        from aix_zero.checkpoint_publish import alive, state_pid
+        with file_lock(ctrl.state_dir / CYCLE_LOCK):
+            if (ctrl.state_dir / PAUSE).exists():
+                raise RuntimeError("Checkpoint pause is active")
+            if alive(state_pid(ctrl.state_dir)):
+                raise RuntimeError("An AIX daemon is already active; refusing duplicate start")
+            ctrl.clear_stop_sentinel()
+            ctrl.state_dir.mkdir(parents=True, exist_ok=True)
+            log_path = ctrl.state_dir / "autopilot_daemon.log"
+            cmd = [
+                sys.executable,
+                "-m",
+                "aix_zero.aix_ctl",
+                "--state-dir",
+                str(ctrl.state_dir),
+                "start",
+                "--max-cycles",
+                str(args.max_cycles),
+                "--interval-seconds",
+                str(args.interval_seconds),
+                "--threads",
+                str(args.threads),
+            ]
+            if args.sync_github:
+                cmd.append("--sync-github")
+            if args.auto_push:
+                cmd.append("--auto-push")
+            with open(log_path, "a", encoding="utf-8") as log_f:
+                proc = subprocess.Popen(
+                    cmd,
+                    cwd=str(ctrl.repo_root),
+                    stdout=log_f,
+                    stderr=subprocess.STDOUT,
+                    start_new_session=True,
+                )
+            ctrl.pid_path.write_text(str(proc.pid), encoding="utf-8")
+            print(
+                json.dumps(
+                    {
+                        "daemon_started": True,
+                        "pid": proc.pid,
+                        "max_cpu_threads": args.threads,
+                        "interval_seconds": args.interval_seconds,
+                        "sync_github": bool(args.sync_github),
+                        "auto_push": bool(args.auto_push),
+                        "log_path": str(log_path),
+                        "stop_command": f"{sys.executable} -m aix_zero.aix_ctl stop",
+                    },
+                    indent=2,
+                )
+            )
+            return 0
+    
 
     if args.command == "query":
         res = ctrl.query_evolving_meta_ai(args.prompt, use_alu=not args.no_alu)
@@ -146,6 +468,188 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.command == "backlog":
         res = ctrl.discover_and_file_improvement_issues(sync_github=args.sync_github)
         print(json.dumps(res, indent=2))
+        return 0
+
+    if args.command == "harvest-external":
+        res = harvest_external_open_source_projects(
+            ctrl.repo_root,
+            clone_slugs=args.clone,
+            output_path=ctrl.state_dir / "external_open_source_harvest.json",
+        )
+        print(json.dumps(res, indent=2))
+        return 0
+
+    if args.command == "peer-session":
+        res = ctrl.run_peer_ai_symbiosis_session(
+            endpoint_url=args.endpoint,
+            model_name=args.model,
+            max_prompts=args.max_prompts,
+        )
+        print(json.dumps(res, indent=2))
+        return 0
+
+    if args.command == "stream-hf":
+        raw = stream_huggingface_open_source_rows(
+            args.dataset,
+            offset=args.offset,
+            limit=args.limit,
+            allow_network=not args.offline,
+        )
+        verified = normalize_and_verify_streamed_rows(
+            raw,
+            output_path=ctrl.state_dir / "streamed_hf_verified_batch.json",
+        )
+        print(json.dumps(verified, indent=2))
+        return 0
+
+    if args.command == "arena":
+        res = ctrl.run_frontier_arena_evaluation(
+            cycle_index=args.cycle,
+            output_path=ctrl.state_dir / "frontier_arena_scorecard.json",
+        )
+        print(json.dumps(res, indent=2))
+        return 0
+
+    if args.command == "benchmark":
+        from aix_zero.standard_benchmarks import run_standard_ai_benchmark_suites
+        res = run_standard_ai_benchmark_suites(
+            ctrl.state_dir,
+            cycle_index=args.cycle,
+            ai_coding_steps=args.coding_steps,
+        )
+        if getattr(args, "full_json", False):
+            print(json.dumps(res, indent=2))
+            return 0
+        ov = res["overall_summary"]
+        bs = res["benchmark_suites"]
+        ac = res["ai_coding_expression_suite"]
+        sw = res["swe_three_arm_patch_suite"] or {}
+        rn = ov["routed_neural_only"]
+        ba = ov["bounded_alu_assisted"]
+        ns = ov["neuro_symbolic_verified"]
+        print(f"AIX Benchmark : Cycle #{res['cycle_index']} | Checkpoint {res['model_identity']['checkpoint']} ({res['model_identity']['certified_sme_subjects']} SME Subjects)")
+        print(f"Overall Score : {rn['accuracy']*100:.2f}% Routed Neural-Only ({rn['correct']}/{rn['tested']}) | {ba['accuracy']*100:.2f}% Prefix+ALU | {ns['accuracy']*100:.1f}% Neuro-Symbolic")
+        print(f"Math & Quant  : {bs['internal_diag_quant_math']['routed_neural_only_accuracy']*100:.1f}% Neural-Only | {bs['internal_diag_quant_math']['neuro_symbolic_verified_accuracy']*100:.1f}% Verified")
+        print(f"STEM & Logic  : {bs['internal_diag_stem_logic']['routed_neural_only_accuracy']*100:.1f}% Neural-Only | {bs['internal_diag_stem_logic']['neuro_symbolic_verified_accuracy']*100:.1f}% Verified")
+        print(f"ML Systems    : {bs['internal_diag_ml_systems']['routed_neural_only_accuracy']*100:.1f}% Neural-Only | {bs['internal_diag_ml_systems']['neuro_symbolic_verified_accuracy']*100:.1f}% Verified")
+        print(f"Python & SWE  : {bs['internal_diag_python_swe']['routed_neural_only_accuracy']*100:.1f}% Neural-Only | {bs['internal_diag_python_swe']['neuro_symbolic_verified_accuracy']*100:.1f}% Verified")
+        if "internal_diag_discovered_subjects" in bs:
+            ds_b = bs["internal_diag_discovered_subjects"]
+            print(f"Discovered SME: {ds_b['routed_neural_only_accuracy']*100:.1f}% Neural-Only ({ds_b['routed_neural_only_correct']}/{ds_b['tested']}) | {ds_b['neuro_symbolic_verified_accuracy']*100:.1f}% Verified")
+        print(f"AI-Coding AST : Train Fit {ac['train_fit_after']['correct']}/{ac['train_fit_after']['total']} ({ac['train_fit_after']['accuracy']*100:.1f}%) | Dev {ac['dev_before']['correct']}/{ac['dev_before']['total']} -> {ac['dev_after']['correct']}/{ac['dev_after']['total']}")
+        print(f"3-Arm SWE Ctrl: AIX Solo {sw.get('aix_solo_pass_rate',0)*100:.1f}% | Peer Solo {sw.get('peer_solo_pass_rate',0)*100:.1f}% | Collaborative {sw.get('collaborative_pass_rate',0)*100:.1f}% (Heuristic AST Control)")
+        return 0
+
+    if args.command == "py-analyze":
+        if args.file:
+            res = analyze_python_code_quality_and_ast(args.file, is_file_path=True)
+        else:
+            res = analyze_python_code_quality_and_ast(args.code or "def f(x: int) -> int:\n    return x + 1\n", is_file_path=False)
+        print(json.dumps(res, indent=2))
+        return 0
+
+    if args.command == "solve-task":
+        res = solve_python_repo_task_and_emit_diff(ctrl.repo_root)
+        print(json.dumps(res, indent=2))
+        return 0
+
+    if args.command == "grade-patch":
+        res = grade_and_merge_python_patches(ctrl.repo_root)
+        print(json.dumps(res, indent=2))
+        return 0
+
+    if args.command == "subjects":
+        res = ctrl.update_subject_expertise_index(cycle_index=args.cycle)
+        print(json.dumps(res, indent=2))
+        return 0
+
+    if args.command == "learn-subject":
+        disc = ctrl.discover_and_learn_new_subject(
+            subject_name=args.subject,
+            category=args.category,
+            cycle_index=args.cycle,
+            allow_internet_fetch=args.online,
+        )
+        sme = ctrl.update_subject_expertise_index(cycle_index=args.cycle)
+        out = dict(
+            discovered_subject=disc,
+            total_subject_count=sme["total_subject_count"],
+            certified_sme_subject_count=sme["certified_sme_subject_count"],
+            dynamically_discovered_subject_count=sme["dynamically_discovered_subject_count"],
+        )
+        print(json.dumps(out, indent=2))
+        return 0
+
+    if args.command == "self-edit":
+        from aix_zero.autonomous_self_edit import propose_and_verify_self_edit
+        diff_text = Path(args.patch).read_text(encoding="utf-8")
+        res = propose_and_verify_self_edit(
+            ctrl.repo_root,
+            diff_text=diff_text,
+            title=args.title,
+            rationale=args.rationale,
+            allowed_target_files=args.allow_files,
+            test_modules=args.test_modules,
+            state_dir=ctrl.state_dir,
+            open_pr=bool(args.open_pr),
+        )
+        print(json.dumps(res, indent=2))
+        return 0 if res.get("accepted") else 1
+
+    if args.command == "inspect-model":
+        from aix_zero.backend_interface import AIXZeroBackendAdapter, HuggingFaceBackendAdapter
+        target = Path(args.path)
+        if target.is_dir():
+            adapter = HuggingFaceBackendAdapter(target, requested_device=args.device)
+        else:
+            adapter = AIXZeroBackendAdapter(target)
+        print(json.dumps(adapter.inspect_model(), indent=2))
+        return 0
+
+    if args.command == "byom":
+        from aix_zero.byom_pipeline import run_byom_experiment
+        res = run_byom_experiment(
+            model_path=args.model,
+            dataset_path=args.dataset,
+            run_dir=args.run_dir,
+            task_format=args.task_format,
+            steps=args.steps,
+            lr=args.lr,
+            allow_promotion=bool(args.allow_promotion),
+        )
+        print(json.dumps(res, indent=2))
+        return 0
+
+    if args.command == "external-bench":
+        from aix_zero.backend_interface import AIXZeroBackendAdapter, HuggingFaceBackendAdapter
+        from aix_zero.external_benchmark_adapter import (
+            evaluate_backend_on_pinned_external_benchmark,
+            load_pinned_external_benchmark,
+        )
+        m_path = Path(args.model)
+        if m_path.is_dir():
+            backend = HuggingFaceBackendAdapter(m_path)
+        else:
+            backend = AIXZeroBackendAdapter(m_path, state_dict_override_path=args.state_pt)
+        bundle = load_pinned_external_benchmark(Path(args.dataset))
+        rep = evaluate_backend_on_pinned_external_benchmark(
+            backend,
+            bundle,
+            max_new_tokens=args.max_new_tokens,
+            output_path=ctrl.state_dir / "external_benchmark_scorecard.json",
+        )
+        print(json.dumps(rep, indent=2))
+        return 0
+
+    if args.command == "train-scratch":
+        from aix_zero.random_init_baseline import run_random_init_baseline
+        rep = run_random_init_baseline(
+            args.output_dir,
+            steps=args.steps,
+            lr=args.lr,
+            seed=args.seed,
+        )
+        print(json.dumps(rep, indent=2))
         return 0
 
     return 1

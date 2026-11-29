@@ -1,0 +1,138 @@
+{
+  "schema_version": "2.0.0",
+  "evaluation_origin": "internal_synthetic_diagnostic",
+  "legacy_suite_key_mapping": {
+    "math_gsm8k_numinamath": "internal_diag_quant_math",
+    "stem_mmlu_gpqa_theoremqa": "internal_diag_stem_logic",
+    "ml_systems_frontier": "internal_diag_ml_systems",
+    "python_and_swe_systems": "internal_diag_python_swe",
+    "discovered_universal_subjects": "internal_diag_discovered_subjects"
+  },
+  "generated_at_utc": "2026-11-29T15:48:17.608891+00:00",
+  "cycle_index": 321,
+  "elapsed_seconds": 216.899,
+  "model_identity": {
+    "checkpoint": "aix_zero_v12_evolving.pt",
+    "state_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
+    "tokenizer_sha256": "119921a77f6fbcd13d00770c240144dd3714200f7443e520ab41f211f0c00b10",
+    "certified_sme_subjects": 255
+  },
+  "overall_summary": {
+    "total_domain_problems_tested": 340,
+    "routed_neural_only": {
+      "assistance_mode": "neural_only_with_predicted_prefix_cartridge_routing",
+      "inflight_alu": false,
+      "correct": 107,
+      "tested": 340,
+      "accuracy": 0.3147,
+      "wilson_95_ci": [
+        0.2676,
+        0.3659
+      ]
+    },
+    "bounded_alu_assisted": {
+      "assistance_mode": "bounded_alu_assisted",
+      "correct": 160,
+      "tested": 340,
+      "accuracy": 0.4706
+    },
+    "neuro_symbolic_verified": {
+      "assistance_mode": "symbolic_verifier_and_solver",
+      "correct": 340,
+      "tested": 340,
+      "accuracy": 1.0
+    }
+  },
+  "benchmark_suites": {
+    "internal_diag_quant_math": {
+      "tested": 10,
+      "routed_neural_only_accuracy": 0.7,
+      "routed_neural_only_correct": 7,
+      "equation_prefix_valid_rate": 1.0,
+      "bounded_alu_assisted_accuracy": 0.7,
+      "neuro_symbolic_verified_accuracy": 1.0,
+      "wilson_95_ci_neural_only": [
+        0.3968,
+        0.8922
+      ]
+    },
+    "internal_diag_stem_logic": {
+      "tested": 10,
+      "routed_neural_only_accuracy": 1.0,
+      "routed_neural_only_correct": 10,
+      "equation_prefix_valid_rate": 1.0,
+      "bounded_alu_assisted_accuracy": 1.0,
+      "neuro_symbolic_verified_accuracy": 1.0,
+      "wilson_95_ci_neural_only": [
+        0.7225,
+        1.0
+      ]
+    },
+    "internal_diag_ml_systems": {
+      "tested": 74,
+      "routed_neural_only_accuracy": 0.4459,
+      "routed_neural_only_correct": 33,
+      "equation_prefix_valid_rate": 0.8108,
+      "bounded_alu_assisted_accuracy": 0.5135,
+      "neuro_symbolic_verified_accuracy": 1.0,
+      "wilson_95_ci_neural_only": [
+        0.3382,
+        0.5591
+      ]
+    },
+    "internal_diag_python_swe": {
+      "tested": 20,
+      "routed_neural_only_accuracy": 0.6,
+      "routed_neural_only_correct": 12,
+      "equation_prefix_valid_rate": 0.85,
+      "bounded_alu_assisted_accuracy": 0.6,
+      "neuro_symbolic_verified_accuracy": 1.0,
+      "wilson_95_ci_neural_only": [
+        0.3866,
+        0.7812
+      ]
+    },
+    "internal_diag_discovered_subjects": {
+      "tested": 226,
+      "routed_neural_only_accuracy": 0.1991,
+      "routed_neural_only_correct": 45,
+      "equation_prefix_valid_rate": 0.7788,
+      "bounded_alu_assisted_accuracy": 0.4115,
+      "neuro_symbolic_verified_accuracy": 1.0,
+      "wilson_95_ci_neural_only": [
+        0.1523,
+        0.256
+      ]
+    }
+  },
+  "ai_coding_expression_suite": {
+    "assistance_mode": "neural_only",
+    "split_note": "Coefficient-disjoint, template-shared development (k=9..12 vs train k=1..8)",
+    "steps_completed": 25,
+    "initial_loss": 7.312994,
+    "final_loss": 0.080249,
+    "train_fit_after": {
+      "correct": 20,
+      "total": 24,
+      "accuracy": 0.8333
+    },
+    "dev_before": {
+      "correct": 0,
+      "total": 12,
+      "accuracy": 0.0
+    },
+    "dev_after": {
+      "correct": 0,
+      "total": 12,
+      "accuracy": 0.0
+    }
+  },
+  "swe_three_arm_patch_suite": {
+    "attribution_mode": "heuristic_ast_control_not_model_generated",
+    "aix_solo_pass_rate": 0.5,
+    "peer_solo_pass_rate": 0.5,
+    "collaborative_pass_rate": 1.0,
+    "offered_tasks": 2
+  },
+  "scientific_honesty_disclosure": "Routed neural-only accuracy is measured with inflight_alu=False, no retrieval memory, and no reference leakage. ALU-assisted and neuro-symbolic scores are reported in separate fields and never conflated with unassisted neural accuracy."
+}
