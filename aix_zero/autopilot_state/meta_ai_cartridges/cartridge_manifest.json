@@ -26,8 +26,8 @@
   },
   "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
   "active_core_physical_parameters": 817410,
-  "registered_cartridges": 209,
-  "total_cartridge_bank_parameters": 10272768,
+  "registered_cartridges": 255,
+  "total_cartridge_bank_parameters": 12533760,
   "cartridges": {
     "META_SCALING_OPTIMIZER": {
       "domain": "META_SCALING_OPTIMIZER",
@@ -36,8 +36,8 @@
       "prefix": "Q:MetaScale:",
       "formula": "D_opt = C / (6 * N)",
       "introduced_in": "v12_meta_autopilot",
-      "cartridge_file": "expert_meta_scaling_optimizer_8ca3ffa2f01730f3e1d8b94e6c7d6001ab271e38c595bdccd3b78b9d796df835.safetensors",
-      "sha256": "8ca3ffa2f01730f3e1d8b94e6c7d6001ab271e38c595bdccd3b78b9d796df835",
+      "cartridge_file": "expert_meta_scaling_optimizer_d60c2d4b4c63ae96c6f4131db0d094f90be71b4c351981aef9d5141703527be7.safetensors",
+      "sha256": "d60c2d4b4c63ae96c6f4131db0d094f90be71b4c351981aef9d5141703527be7",
       "serialized_bytes": 196864,
       "source_expert_index": 0,
       "parameters": 49152,
@@ -76,17 +76,17 @@
         "target_slot": 0,
         "trainable_parameters": 49152,
         "steps_completed": 24,
-        "learning_rate": 0.006,
-        "seed": 20263161,
-        "pre_train_loss": 0.993377,
-        "post_train_loss": 0.51882,
-        "pre_val_loss": 1.012319,
-        "post_val_loss": 0.474043
+        "learning_rate": 0.003154,
+        "seed": 20263621,
+        "pre_train_loss": 0.450605,
+        "post_train_loss": 0.269391,
+        "pre_val_loss": 1.139649,
+        "post_val_loss": 0.340147
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.538276,
-        "train_loss_delta": -0.474557
+        "val_loss_delta": -0.799502,
+        "train_loss_delta": -0.181214
       }
     },
     "META_LORA_MOE_ARCHITECT": {
@@ -96,8 +96,8 @@
       "prefix": "Q:MetaMoE:",
       "formula": "lora_params = r * (d_in + d_out); active_ratio = top_k / n_experts",
       "introduced_in": "v12_meta_autopilot",
-      "cartridge_file": "expert_meta_lora_moe_architect_f2269f0b0a66ccebe4fa64ad54c99fff73ba065c268c0cf897eb2cd1e5af8723.safetensors",
-      "sha256": "f2269f0b0a66ccebe4fa64ad54c99fff73ba065c268c0cf897eb2cd1e5af8723",
+      "cartridge_file": "expert_meta_lora_moe_architect_2b74db291c191d994d6d719c2222bbb69df06bb7b185429d0016a7e84e18a15c.safetensors",
+      "sha256": "2b74db291c191d994d6d719c2222bbb69df06bb7b185429d0016a7e84e18a15c",
       "serialized_bytes": 196864,
       "source_expert_index": 1,
       "parameters": 49152,
@@ -136,17 +136,17 @@
         "target_slot": 1,
         "trainable_parameters": 49152,
         "steps_completed": 24,
-        "learning_rate": 0.0035,
-        "seed": 20263162,
-        "pre_train_loss": 0.84635,
-        "post_train_loss": 0.400596,
-        "pre_val_loss": 0.878,
-        "post_val_loss": 0.36238
+        "learning_rate": 0.001052,
+        "seed": 20263583,
+        "pre_train_loss": 0.262947,
+        "post_train_loss": 0.16422,
+        "pre_val_loss": 0.846458,
+        "post_val_loss": 0.19253
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.51562,
-        "train_loss_delta": -0.445754
+        "val_loss_delta": -0.653928,
+        "train_loss_delta": -0.098727
       }
     },
     "META_GQA_KV_SYSTEMS": {
@@ -216,8 +216,8 @@
       "prefix": "Q:MetaRLVR:",
       "formula": "mean_reward = sum(r_i) / G; relative_adv_i = r_i - mean_reward",
       "introduced_in": "v12_meta_autopilot",
-      "cartridge_file": "expert_meta_rlvr_grpo_trainer_af8f0b5477abd1488444a375be537e7d0a29990846499e9e5fc4fec19c57c1cd.safetensors",
-      "sha256": "af8f0b5477abd1488444a375be537e7d0a29990846499e9e5fc4fec19c57c1cd",
+      "cartridge_file": "expert_meta_rlvr_grpo_trainer_f7219944d9fd3648baad4d6294e0beb31cea774058090aed4912ab7de0c09f20.safetensors",
+      "sha256": "f7219944d9fd3648baad4d6294e0beb31cea774058090aed4912ab7de0c09f20",
       "serialized_bytes": 196864,
       "source_expert_index": 3,
       "parameters": 49152,
@@ -256,17 +256,17 @@
         "target_slot": 3,
         "trainable_parameters": 49152,
         "steps_completed": 24,
-        "learning_rate": 0.0035,
-        "seed": 20263163,
-        "pre_train_loss": 0.651418,
-        "post_train_loss": 0.283302,
-        "pre_val_loss": 0.951469,
-        "post_val_loss": 0.45355
+        "learning_rate": 0.000972,
+        "seed": 20263514,
+        "pre_train_loss": 0.243106,
+        "post_train_loss": 0.165403,
+        "pre_val_loss": 0.52851,
+        "post_val_loss": 0.14772
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.497919,
-        "train_loss_delta": -0.368116
+        "val_loss_delta": -0.38079,
+        "train_loss_delta": -0.077703
       }
     },
     "META_FLASH_ATTENTION_TILING": {
@@ -456,8 +456,8 @@
       "prefix": "Q:MetaDist:",
       "formula": "pipeline_bubble = (stages - 1) / (microbatches + stages - 1)",
       "introduced_in": "v12_phase2_autopilot",
-      "cartridge_file": "expert_meta_distributed_tp_pp_dp_d97c67bed7b7cede87b0d1d5cc34ecbf0e7f6018b8ac57a1886da06c89ad4c2f.safetensors",
-      "sha256": "d97c67bed7b7cede87b0d1d5cc34ecbf0e7f6018b8ac57a1886da06c89ad4c2f",
+      "cartridge_file": "expert_meta_distributed_tp_pp_dp_71bd69deb6693ec1dead1d998cfa55796829c0994ebec58c04a5793071519089.safetensors",
+      "sha256": "71bd69deb6693ec1dead1d998cfa55796829c0994ebec58c04a5793071519089",
       "serialized_bytes": 196864,
       "source_expert_index": 3,
       "parameters": 49152,
@@ -495,18 +495,18 @@
         "frozen_backbone_sha256": "355fa456082cf40b259e8344416ff2e0e7e7570814edcd3da253753e822fa9a9",
         "target_slot": 3,
         "trainable_parameters": 49152,
-        "steps_completed": 45,
-        "learning_rate": 0.0012,
-        "seed": 20269007,
-        "pre_train_loss": 0.540897,
-        "post_train_loss": 0.252953,
-        "pre_val_loss": 0.486721,
-        "post_val_loss": 0.24594
+        "steps_completed": 24,
+        "learning_rate": 0.000974,
+        "seed": 20263622,
+        "pre_train_loss": 0.243616,
+        "post_train_loss": 0.171025,
+        "pre_val_loss": 0.458766,
+        "post_val_loss": 0.17293
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.240781,
-        "train_loss_delta": -0.287944
+        "val_loss_delta": -0.285836,
+        "train_loss_delta": -0.072592
       }
     },
     "META_DEEPSEEK_MLA_LATENT_KV": {
@@ -576,8 +576,8 @@
       "prefix": "Q:MetaPaged:",
       "formula": "block_utilization = used_tokens / (allocated_blocks * block_size)",
       "introduced_in": "v12_phase3_external_oss",
-      "cartridge_file": "expert_meta_vllm_paged_attention_1e18008fd3780b6d0cf5b8a73292cd5beb9ea56cf85acdd9221f8d72aa07b565.safetensors",
-      "sha256": "1e18008fd3780b6d0cf5b8a73292cd5beb9ea56cf85acdd9221f8d72aa07b565",
+      "cartridge_file": "expert_meta_vllm_paged_attention_3cb49f8af39ba46d33ff60dc3a48f8844e9ce7ec7759c9583daa63a04f74007a.safetensors",
+      "sha256": "3cb49f8af39ba46d33ff60dc3a48f8844e9ce7ec7759c9583daa63a04f74007a",
       "serialized_bytes": 196864,
       "source_expert_index": 1,
       "parameters": 49152,
@@ -615,18 +615,18 @@
         "frozen_backbone_sha256": "5bba19248396477030db3aeb78a9b024c05e135cafa8769bcffc69f1d33c90a2",
         "target_slot": 1,
         "trainable_parameters": 49152,
-        "steps_completed": 45,
-        "learning_rate": 0.000896,
-        "seed": 20269009,
-        "pre_train_loss": 0.373496,
-        "post_train_loss": 0.190908,
-        "pre_val_loss": 0.224609,
-        "post_val_loss": 0.220013
+        "steps_completed": 24,
+        "learning_rate": 0.000787,
+        "seed": 20263554,
+        "pre_train_loss": 0.19679,
+        "post_train_loss": 0.158953,
+        "pre_val_loss": 0.176402,
+        "post_val_loss": 0.125399
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.004596,
-        "train_loss_delta": -0.182588
+        "val_loss_delta": -0.051004,
+        "train_loss_delta": -0.037837
       }
     },
     "META_TRL_RLOO_LEAVE_ONE_OUT": {
@@ -996,8 +996,8 @@
       "prefix": "Q:MetaPyAST:",
       "formula": "cyclomatic_per_fn = (branches + 1) / functions",
       "introduced_in": "v12_phase5_python_mastery",
-      "cartridge_file": "expert_meta_python_ast_complexity_15243bc38539f2ad9f47d3b8de8384d77f9aac29f33322cd2bd07b12da271fc1.safetensors",
-      "sha256": "15243bc38539f2ad9f47d3b8de8384d77f9aac29f33322cd2bd07b12da271fc1",
+      "cartridge_file": "expert_meta_python_ast_complexity_0b159d91296a326b11793990fb3c704f23ea4ef57abf787c5ad4e59f536e77f6.safetensors",
+      "sha256": "0b159d91296a326b11793990fb3c704f23ea4ef57abf787c5ad4e59f536e77f6",
       "serialized_bytes": 196864,
       "source_expert_index": 0,
       "parameters": 49152,
@@ -1035,18 +1035,18 @@
         "frozen_backbone_sha256": "e71b75d804c0736e11f836f39171ee8ecd583fc516a3156aada3c4450a3e96db",
         "target_slot": 0,
         "trainable_parameters": 49152,
-        "steps_completed": 45,
-        "learning_rate": 0.0012,
-        "seed": 20269016,
-        "pre_train_loss": 0.511012,
-        "post_train_loss": 0.21049,
-        "pre_val_loss": 0.728218,
-        "post_val_loss": 0.262849
+        "steps_completed": 24,
+        "learning_rate": 0.000961,
+        "seed": 20263584,
+        "pre_train_loss": 0.240175,
+        "post_train_loss": 0.147054,
+        "pre_val_loss": 0.586587,
+        "post_val_loss": 0.177178
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.465369,
-        "train_loss_delta": -0.300521
+        "val_loss_delta": -0.409409,
+        "train_loss_delta": -0.093121
       }
     },
     "META_PYTHON_ALGORITHMIC_BIG_O": {
@@ -1896,8 +1896,8 @@
       "prefix": "Q:DiscPharma:",
       "formula": "clearance_ratio = elimination_rate / volume_distribution",
       "introduced_in": "cycle_1",
-      "cartridge_file": "expert_disc_pharmacokinetics_clearance_97f00426a46f1c06105214cb81d04da87350b0fa0fb87753aa582bc271f586ed.safetensors",
-      "sha256": "97f00426a46f1c06105214cb81d04da87350b0fa0fb87753aa582bc271f586ed",
+      "cartridge_file": "expert_disc_pharmacokinetics_clearance_da4471568234bdd51aaa63a3d571f324c7b6cc36d8ce5af6e061233f77ef35e6.safetensors",
+      "sha256": "da4471568234bdd51aaa63a3d571f324c7b6cc36d8ce5af6e061233f77ef35e6",
       "serialized_bytes": 196864,
       "source_expert_index": 3,
       "parameters": 49152,
@@ -1935,18 +1935,18 @@
         "frozen_backbone_sha256": "355fa456082cf40b259e8344416ff2e0e7e7570814edcd3da253753e822fa9a9",
         "target_slot": 3,
         "trainable_parameters": 49152,
-        "steps_completed": 50,
-        "learning_rate": 0.000805,
-        "seed": 20270001,
-        "pre_train_loss": 0.335604,
-        "post_train_loss": 0.206819,
-        "pre_val_loss": 0.445409,
-        "post_val_loss": 0.31425
+        "steps_completed": 24,
+        "learning_rate": 0.000738,
+        "seed": 20263344,
+        "pre_train_loss": 0.184563,
+        "post_train_loss": 0.102489,
+        "pre_val_loss": 0.191485,
+        "post_val_loss": 0.120328
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.131158,
-        "train_loss_delta": -0.128786
+        "val_loss_delta": -0.071157,
+        "train_loss_delta": -0.082074
       }
     },
     "DISC_CLIMATE_RADIATIVE_FORCING": {
@@ -2076,8 +2076,8 @@
       "prefix": "Q:DiscFluidNavierStokes:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_121",
-      "cartridge_file": "expert_disc_fluid_navier_stokes_reynolds_813d828450e077c7d64b360f3ddce4e8e6c35f91fb3d94c1e6eb0728a1abbe4a.safetensors",
-      "sha256": "813d828450e077c7d64b360f3ddce4e8e6c35f91fb3d94c1e6eb0728a1abbe4a",
+      "cartridge_file": "expert_disc_fluid_navier_stokes_reynolds_c55126f94dc5437f5846a50dbb0a1417759964c7ecec2956e98e5ea968e909c6.safetensors",
+      "sha256": "c55126f94dc5437f5846a50dbb0a1417759964c7ecec2956e98e5ea968e909c6",
       "serialized_bytes": 196864,
       "source_expert_index": 0,
       "parameters": 49152,
@@ -2115,18 +2115,18 @@
         "frozen_backbone_sha256": "e71b75d804c0736e11f836f39171ee8ecd583fc516a3156aada3c4450a3e96db",
         "target_slot": 0,
         "trainable_parameters": 49152,
-        "steps_completed": 50,
-        "learning_rate": 0.000469,
-        "seed": 20270004,
-        "pre_train_loss": 0.19544,
-        "post_train_loss": 0.1761,
-        "pre_val_loss": 0.291947,
-        "post_val_loss": 0.274764
+        "steps_completed": 24,
+        "learning_rate": 0.000667,
+        "seed": 20263523,
+        "pre_train_loss": 0.166659,
+        "post_train_loss": 0.11617,
+        "pre_val_loss": 0.209201,
+        "post_val_loss": 0.147092
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.017184,
-        "train_loss_delta": -0.019339
+        "val_loss_delta": -0.062108,
+        "train_loss_delta": -0.050489
       }
     },
     "DISC_FLUID_NAVIER_STOKES_REYNOLDS_V2": {
@@ -2676,8 +2676,8 @@
       "prefix": "Q:DiscNeuromorphicSpikingSynapse2:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_126",
-      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v3_58a6fd48581dc49daad63fc331eebfdd581d8ae904b1714614045c6612e98c69.safetensors",
-      "sha256": "58a6fd48581dc49daad63fc331eebfdd581d8ae904b1714614045c6612e98c69",
+      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v2_6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96.safetensors",
+      "sha256": "6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96",
       "serialized_bytes": 196864,
       "source_expert_index": 3,
       "parameters": 49152,
@@ -2716,17 +2716,17 @@
         "target_slot": 3,
         "trainable_parameters": 49152,
         "steps_completed": 24,
-        "learning_rate": 0.001018,
-        "seed": 20263063,
-        "pre_train_loss": 0.254614,
-        "post_train_loss": 0.194834,
-        "pre_val_loss": 0.237799,
-        "post_val_loss": 0.181879
+        "learning_rate": 0.000691,
+        "seed": 20263623,
+        "pre_train_loss": 0.172777,
+        "post_train_loss": 0.138134,
+        "pre_val_loss": 0.165943,
+        "post_val_loss": 0.140758
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.05592,
-        "train_loss_delta": -0.05978
+        "val_loss_delta": -0.025185,
+        "train_loss_delta": -0.034643
       }
     },
     "DISC_NEUROMORPHIC_SPIKING_SYNAPSE_V10": {
@@ -2976,8 +2976,8 @@
       "prefix": "Q:DiscEpigeneticChromatinAccessibility:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_123",
-      "cartridge_file": "expert_disc_epigenetic_chromatin_accessibility_9088e83ebcfa3e4856ea1b6d96f419239b909e7c2f02b24722be889b8d86b5e6.safetensors",
-      "sha256": "9088e83ebcfa3e4856ea1b6d96f419239b909e7c2f02b24722be889b8d86b5e6",
+      "cartridge_file": "expert_disc_epigenetic_chromatin_accessibility_f49ba7d8833bd4d24c181576c05e04c069e2e69bf1de8f5a93db33d329f813ea.safetensors",
+      "sha256": "f49ba7d8833bd4d24c181576c05e04c069e2e69bf1de8f5a93db33d329f813ea",
       "serialized_bytes": 196864,
       "source_expert_index": 0,
       "parameters": 49152,
@@ -3015,18 +3015,18 @@
         "frozen_backbone_sha256": "e71b75d804c0736e11f836f39171ee8ecd583fc516a3156aada3c4450a3e96db",
         "target_slot": 0,
         "trainable_parameters": 49152,
-        "steps_completed": 50,
-        "learning_rate": 0.000459,
-        "seed": 20270019,
-        "pre_train_loss": 0.191114,
-        "post_train_loss": 0.158127,
-        "pre_val_loss": 0.23325,
-        "post_val_loss": 0.203033
+        "steps_completed": 16,
+        "learning_rate": 0.0003,
+        "seed": 20263390,
+        "pre_train_loss": 0.03746,
+        "post_train_loss": 0.036085,
+        "pre_val_loss": 0.030947,
+        "post_val_loss": 0.029555
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.030217,
-        "train_loss_delta": -0.032987
+        "val_loss_delta": -0.001392,
+        "train_loss_delta": -0.001376
       }
     },
     "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V2": {
@@ -4416,8 +4416,8 @@
       "prefix": "Q:DiscEpigeneticChromatinAccessibility12:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_248",
-      "cartridge_file": "expert_disc_epigenetic_chromatin_accessibility_v12_ca543eaf7afa622cfbb7fc936b51d2944b672822498bc049fde40050b86d4309.safetensors",
-      "sha256": "ca543eaf7afa622cfbb7fc936b51d2944b672822498bc049fde40050b86d4309",
+      "cartridge_file": "expert_disc_epigenetic_chromatin_accessibility_v10_1c067b0c34a00f8c42159ac65cc89befa6cc5f6e291ee3e5cb932a4d59df00bd.safetensors",
+      "sha256": "1c067b0c34a00f8c42159ac65cc89befa6cc5f6e291ee3e5cb932a4d59df00bd",
       "serialized_bytes": 196864,
       "source_expert_index": 0,
       "parameters": 49152,
@@ -4455,18 +4455,18 @@
         "frozen_backbone_sha256": "e71b75d804c0736e11f836f39171ee8ecd583fc516a3156aada3c4450a3e96db",
         "target_slot": 0,
         "trainable_parameters": 49152,
-        "steps_completed": 24,
-        "learning_rate": 0.001287,
-        "seed": 20263160,
-        "pre_train_loss": 0.321804,
-        "post_train_loss": 0.212742,
-        "pre_val_loss": 0.41274,
-        "post_val_loss": 0.243369
+        "steps_completed": 45,
+        "learning_rate": 0.000725,
+        "seed": 20268021,
+        "pre_train_loss": 0.181374,
+        "post_train_loss": 0.161036,
+        "pre_val_loss": 0.278553,
+        "post_val_loss": 0.245358
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.169371,
-        "train_loss_delta": -0.109062
+        "val_loss_delta": -0.033195,
+        "train_loss_delta": -0.020338
       }
     },
     "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V13": {
@@ -7296,8 +7296,8 @@
       "prefix": "Q:DiscNeuromorphicSpikingSynapse3:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_138",
-      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v3_58a6fd48581dc49daad63fc331eebfdd581d8ae904b1714614045c6612e98c69.safetensors",
-      "sha256": "58a6fd48581dc49daad63fc331eebfdd581d8ae904b1714614045c6612e98c69",
+      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v3_6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96.safetensors",
+      "sha256": "6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96",
       "serialized_bytes": 196864,
       "source_expert_index": 3,
       "parameters": 49152,
@@ -7336,17 +7336,17 @@
         "target_slot": 3,
         "trainable_parameters": 49152,
         "steps_completed": 24,
-        "learning_rate": 0.001018,
-        "seed": 20263063,
-        "pre_train_loss": 0.254614,
-        "post_train_loss": 0.194834,
-        "pre_val_loss": 0.237799,
-        "post_val_loss": 0.181879
+        "learning_rate": 0.000691,
+        "seed": 20263624,
+        "pre_train_loss": 0.172777,
+        "post_train_loss": 0.138134,
+        "pre_val_loss": 0.165943,
+        "post_val_loss": 0.140758
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.05592,
-        "train_loss_delta": -0.05978
+        "val_loss_delta": -0.025185,
+        "train_loss_delta": -0.034643
       }
     },
     "DISC_NEUROMORPHIC_SPIKING_SYNAPSE_V4": {
@@ -7356,8 +7356,8 @@
       "prefix": "Q:DiscNeuromorphicSpikingSynapse4:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_149",
-      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v4_58a6fd48581dc49daad63fc331eebfdd581d8ae904b1714614045c6612e98c69.safetensors",
-      "sha256": "58a6fd48581dc49daad63fc331eebfdd581d8ae904b1714614045c6612e98c69",
+      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v2_6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96.safetensors",
+      "sha256": "6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96",
       "serialized_bytes": 196864,
       "source_expert_index": 3,
       "parameters": 49152,
@@ -7396,17 +7396,17 @@
         "target_slot": 3,
         "trainable_parameters": 49152,
         "steps_completed": 24,
-        "learning_rate": 0.001018,
-        "seed": 20263064,
-        "pre_train_loss": 0.254614,
-        "post_train_loss": 0.194834,
-        "pre_val_loss": 0.237799,
-        "post_val_loss": 0.181879
+        "learning_rate": 0.000691,
+        "seed": 20263623,
+        "pre_train_loss": 0.172777,
+        "post_train_loss": 0.138134,
+        "pre_val_loss": 0.165943,
+        "post_val_loss": 0.140758
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.05592,
-        "train_loss_delta": -0.05978
+        "val_loss_delta": -0.025185,
+        "train_loss_delta": -0.034643
       }
     },
     "DISC_NEUROMORPHIC_SPIKING_SYNAPSE_V5": {
@@ -7416,8 +7416,8 @@
       "prefix": "Q:DiscNeuromorphicSpikingSynapse5:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_160",
-      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v2_58a6fd48581dc49daad63fc331eebfdd581d8ae904b1714614045c6612e98c69.safetensors",
-      "sha256": "58a6fd48581dc49daad63fc331eebfdd581d8ae904b1714614045c6612e98c69",
+      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v2_6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96.safetensors",
+      "sha256": "6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96",
       "serialized_bytes": 196864,
       "source_expert_index": 3,
       "parameters": 49152,
@@ -7456,17 +7456,17 @@
         "target_slot": 3,
         "trainable_parameters": 49152,
         "steps_completed": 24,
-        "learning_rate": 0.001018,
-        "seed": 20263062,
-        "pre_train_loss": 0.254614,
-        "post_train_loss": 0.194834,
-        "pre_val_loss": 0.237799,
-        "post_val_loss": 0.181879
+        "learning_rate": 0.000691,
+        "seed": 20263623,
+        "pre_train_loss": 0.172777,
+        "post_train_loss": 0.138134,
+        "pre_val_loss": 0.165943,
+        "post_val_loss": 0.140758
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.05592,
-        "train_loss_delta": -0.05978
+        "val_loss_delta": -0.025185,
+        "train_loss_delta": -0.034643
       }
     },
     "DISC_NEUROMORPHIC_SPIKING_SYNAPSE_V6": {
@@ -7476,8 +7476,8 @@
       "prefix": "Q:DiscNeuromorphicSpikingSynapse6:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_171",
-      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v2_58a6fd48581dc49daad63fc331eebfdd581d8ae904b1714614045c6612e98c69.safetensors",
-      "sha256": "58a6fd48581dc49daad63fc331eebfdd581d8ae904b1714614045c6612e98c69",
+      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v2_6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96.safetensors",
+      "sha256": "6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96",
       "serialized_bytes": 196864,
       "source_expert_index": 3,
       "parameters": 49152,
@@ -7516,17 +7516,17 @@
         "target_slot": 3,
         "trainable_parameters": 49152,
         "steps_completed": 24,
-        "learning_rate": 0.001018,
-        "seed": 20263062,
-        "pre_train_loss": 0.254614,
-        "post_train_loss": 0.194834,
-        "pre_val_loss": 0.237799,
-        "post_val_loss": 0.181879
+        "learning_rate": 0.000691,
+        "seed": 20263623,
+        "pre_train_loss": 0.172777,
+        "post_train_loss": 0.138134,
+        "pre_val_loss": 0.165943,
+        "post_val_loss": 0.140758
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.05592,
-        "train_loss_delta": -0.05978
+        "val_loss_delta": -0.025185,
+        "train_loss_delta": -0.034643
       }
     },
     "DISC_NEUROMORPHIC_SPIKING_SYNAPSE_V7": {
@@ -7536,8 +7536,8 @@
       "prefix": "Q:DiscNeuromorphicSpikingSynapse7:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_183",
-      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v2_58a6fd48581dc49daad63fc331eebfdd581d8ae904b1714614045c6612e98c69.safetensors",
-      "sha256": "58a6fd48581dc49daad63fc331eebfdd581d8ae904b1714614045c6612e98c69",
+      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v2_6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96.safetensors",
+      "sha256": "6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96",
       "serialized_bytes": 196864,
       "source_expert_index": 3,
       "parameters": 49152,
@@ -7576,17 +7576,17 @@
         "target_slot": 3,
         "trainable_parameters": 49152,
         "steps_completed": 24,
-        "learning_rate": 0.001018,
-        "seed": 20263062,
-        "pre_train_loss": 0.254614,
-        "post_train_loss": 0.194834,
-        "pre_val_loss": 0.237799,
-        "post_val_loss": 0.181879
+        "learning_rate": 0.000691,
+        "seed": 20263623,
+        "pre_train_loss": 0.172777,
+        "post_train_loss": 0.138134,
+        "pre_val_loss": 0.165943,
+        "post_val_loss": 0.140758
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.05592,
-        "train_loss_delta": -0.05978
+        "val_loss_delta": -0.025185,
+        "train_loss_delta": -0.034643
       }
     },
     "DISC_NEUROMORPHIC_SPIKING_SYNAPSE_V8": {
@@ -7596,8 +7596,8 @@
       "prefix": "Q:DiscNeuromorphicSpikingSynapse8:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_193",
-      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v2_58a6fd48581dc49daad63fc331eebfdd581d8ae904b1714614045c6612e98c69.safetensors",
-      "sha256": "58a6fd48581dc49daad63fc331eebfdd581d8ae904b1714614045c6612e98c69",
+      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v2_6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96.safetensors",
+      "sha256": "6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96",
       "serialized_bytes": 196864,
       "source_expert_index": 3,
       "parameters": 49152,
@@ -7636,17 +7636,17 @@
         "target_slot": 3,
         "trainable_parameters": 49152,
         "steps_completed": 24,
-        "learning_rate": 0.001018,
-        "seed": 20263062,
-        "pre_train_loss": 0.254614,
-        "post_train_loss": 0.194834,
-        "pre_val_loss": 0.237799,
-        "post_val_loss": 0.181879
+        "learning_rate": 0.000691,
+        "seed": 20263623,
+        "pre_train_loss": 0.172777,
+        "post_train_loss": 0.138134,
+        "pre_val_loss": 0.165943,
+        "post_val_loss": 0.140758
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.05592,
-        "train_loss_delta": -0.05978
+        "val_loss_delta": -0.025185,
+        "train_loss_delta": -0.034643
       }
     },
     "DISC_NEUROMORPHIC_SPIKING_SYNAPSE_V9": {
@@ -7656,8 +7656,8 @@
       "prefix": "Q:DiscNeuromorphicSpikingSynapse9:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_205",
-      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v2_58a6fd48581dc49daad63fc331eebfdd581d8ae904b1714614045c6612e98c69.safetensors",
-      "sha256": "58a6fd48581dc49daad63fc331eebfdd581d8ae904b1714614045c6612e98c69",
+      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v2_6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96.safetensors",
+      "sha256": "6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96",
       "serialized_bytes": 196864,
       "source_expert_index": 3,
       "parameters": 49152,
@@ -7696,17 +7696,17 @@
         "target_slot": 3,
         "trainable_parameters": 49152,
         "steps_completed": 24,
-        "learning_rate": 0.001018,
-        "seed": 20263062,
-        "pre_train_loss": 0.254614,
-        "post_train_loss": 0.194834,
-        "pre_val_loss": 0.237799,
-        "post_val_loss": 0.181879
+        "learning_rate": 0.000691,
+        "seed": 20263623,
+        "pre_train_loss": 0.172777,
+        "post_train_loss": 0.138134,
+        "pre_val_loss": 0.165943,
+        "post_val_loss": 0.140758
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.05592,
-        "train_loss_delta": -0.05978
+        "val_loss_delta": -0.025185,
+        "train_loss_delta": -0.034643
       }
     },
     "DISC_PHOTONIC_OPTICAL_TENSOR_CORE": {
@@ -9636,8 +9636,8 @@
       "prefix": "Q:DiscQuantumTopologicalBraiding2:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_125",
-      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v2_58a6fd48581dc49daad63fc331eebfdd581d8ae904b1714614045c6612e98c69.safetensors",
-      "sha256": "58a6fd48581dc49daad63fc331eebfdd581d8ae904b1714614045c6612e98c69",
+      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v2_6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96.safetensors",
+      "sha256": "6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96",
       "serialized_bytes": 196864,
       "source_expert_index": 3,
       "parameters": 49152,
@@ -9676,17 +9676,17 @@
         "target_slot": 3,
         "trainable_parameters": 49152,
         "steps_completed": 24,
-        "learning_rate": 0.001018,
-        "seed": 20263062,
-        "pre_train_loss": 0.254614,
-        "post_train_loss": 0.194834,
-        "pre_val_loss": 0.237799,
-        "post_val_loss": 0.181879
+        "learning_rate": 0.000691,
+        "seed": 20263623,
+        "pre_train_loss": 0.172777,
+        "post_train_loss": 0.138134,
+        "pre_val_loss": 0.165943,
+        "post_val_loss": 0.140758
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.05592,
-        "train_loss_delta": -0.05978
+        "val_loss_delta": -0.025185,
+        "train_loss_delta": -0.034643
       }
     },
     "DISC_QUANTUM_TOPOLOGICAL_BRAIDING_V3": {
@@ -9696,8 +9696,8 @@
       "prefix": "Q:DiscQuantumTopologicalBraiding3:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_137",
-      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v2_58a6fd48581dc49daad63fc331eebfdd581d8ae904b1714614045c6612e98c69.safetensors",
-      "sha256": "58a6fd48581dc49daad63fc331eebfdd581d8ae904b1714614045c6612e98c69",
+      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v2_6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96.safetensors",
+      "sha256": "6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96",
       "serialized_bytes": 196864,
       "source_expert_index": 3,
       "parameters": 49152,
@@ -9736,17 +9736,17 @@
         "target_slot": 3,
         "trainable_parameters": 49152,
         "steps_completed": 24,
-        "learning_rate": 0.001018,
-        "seed": 20263062,
-        "pre_train_loss": 0.254614,
-        "post_train_loss": 0.194834,
-        "pre_val_loss": 0.237799,
-        "post_val_loss": 0.181879
+        "learning_rate": 0.000691,
+        "seed": 20263623,
+        "pre_train_loss": 0.172777,
+        "post_train_loss": 0.138134,
+        "pre_val_loss": 0.165943,
+        "post_val_loss": 0.140758
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.05592,
-        "train_loss_delta": -0.05978
+        "val_loss_delta": -0.025185,
+        "train_loss_delta": -0.034643
       }
     },
     "DISC_QUANTUM_TOPOLOGICAL_BRAIDING_V4": {
@@ -9756,8 +9756,8 @@
       "prefix": "Q:DiscQuantumTopologicalBraiding4:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_148",
-      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v2_58a6fd48581dc49daad63fc331eebfdd581d8ae904b1714614045c6612e98c69.safetensors",
-      "sha256": "58a6fd48581dc49daad63fc331eebfdd581d8ae904b1714614045c6612e98c69",
+      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v2_6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96.safetensors",
+      "sha256": "6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96",
       "serialized_bytes": 196864,
       "source_expert_index": 3,
       "parameters": 49152,
@@ -9796,17 +9796,17 @@
         "target_slot": 3,
         "trainable_parameters": 49152,
         "steps_completed": 24,
-        "learning_rate": 0.001018,
-        "seed": 20263062,
-        "pre_train_loss": 0.254614,
-        "post_train_loss": 0.194834,
-        "pre_val_loss": 0.237799,
-        "post_val_loss": 0.181879
+        "learning_rate": 0.000691,
+        "seed": 20263623,
+        "pre_train_loss": 0.172777,
+        "post_train_loss": 0.138134,
+        "pre_val_loss": 0.165943,
+        "post_val_loss": 0.140758
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.05592,
-        "train_loss_delta": -0.05978
+        "val_loss_delta": -0.025185,
+        "train_loss_delta": -0.034643
       }
     },
     "DISC_QUANTUM_TOPOLOGICAL_BRAIDING_V5": {
@@ -9816,8 +9816,8 @@
       "prefix": "Q:DiscQuantumTopologicalBraiding5:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_159",
-      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v2_58a6fd48581dc49daad63fc331eebfdd581d8ae904b1714614045c6612e98c69.safetensors",
-      "sha256": "58a6fd48581dc49daad63fc331eebfdd581d8ae904b1714614045c6612e98c69",
+      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v2_6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96.safetensors",
+      "sha256": "6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96",
       "serialized_bytes": 196864,
       "source_expert_index": 3,
       "parameters": 49152,
@@ -9856,17 +9856,17 @@
         "target_slot": 3,
         "trainable_parameters": 49152,
         "steps_completed": 24,
-        "learning_rate": 0.001018,
-        "seed": 20263062,
-        "pre_train_loss": 0.254614,
-        "post_train_loss": 0.194834,
-        "pre_val_loss": 0.237799,
-        "post_val_loss": 0.181879
+        "learning_rate": 0.000691,
+        "seed": 20263623,
+        "pre_train_loss": 0.172777,
+        "post_train_loss": 0.138134,
+        "pre_val_loss": 0.165943,
+        "post_val_loss": 0.140758
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.05592,
-        "train_loss_delta": -0.05978
+        "val_loss_delta": -0.025185,
+        "train_loss_delta": -0.034643
       }
     },
     "DISC_QUANTUM_TOPOLOGICAL_BRAIDING_V6": {
@@ -9876,8 +9876,8 @@
       "prefix": "Q:DiscQuantumTopologicalBraiding6:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_170",
-      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v2_58a6fd48581dc49daad63fc331eebfdd581d8ae904b1714614045c6612e98c69.safetensors",
-      "sha256": "58a6fd48581dc49daad63fc331eebfdd581d8ae904b1714614045c6612e98c69",
+      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v2_6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96.safetensors",
+      "sha256": "6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96",
       "serialized_bytes": 196864,
       "source_expert_index": 3,
       "parameters": 49152,
@@ -9916,17 +9916,17 @@
         "target_slot": 3,
         "trainable_parameters": 49152,
         "steps_completed": 24,
-        "learning_rate": 0.001018,
-        "seed": 20263062,
-        "pre_train_loss": 0.254614,
-        "post_train_loss": 0.194834,
-        "pre_val_loss": 0.237799,
-        "post_val_loss": 0.181879
+        "learning_rate": 0.000691,
+        "seed": 20263623,
+        "pre_train_loss": 0.172777,
+        "post_train_loss": 0.138134,
+        "pre_val_loss": 0.165943,
+        "post_val_loss": 0.140758
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.05592,
-        "train_loss_delta": -0.05978
+        "val_loss_delta": -0.025185,
+        "train_loss_delta": -0.034643
       }
     },
     "DISC_QUANTUM_TOPOLOGICAL_BRAIDING_V7": {
@@ -9936,8 +9936,8 @@
       "prefix": "Q:DiscQuantumTopologicalBraiding7:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_182",
-      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v2_58a6fd48581dc49daad63fc331eebfdd581d8ae904b1714614045c6612e98c69.safetensors",
-      "sha256": "58a6fd48581dc49daad63fc331eebfdd581d8ae904b1714614045c6612e98c69",
+      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v2_6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96.safetensors",
+      "sha256": "6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96",
       "serialized_bytes": 196864,
       "source_expert_index": 3,
       "parameters": 49152,
@@ -9976,17 +9976,17 @@
         "target_slot": 3,
         "trainable_parameters": 49152,
         "steps_completed": 24,
-        "learning_rate": 0.001018,
-        "seed": 20263062,
-        "pre_train_loss": 0.254614,
-        "post_train_loss": 0.194834,
-        "pre_val_loss": 0.237799,
-        "post_val_loss": 0.181879
+        "learning_rate": 0.000691,
+        "seed": 20263623,
+        "pre_train_loss": 0.172777,
+        "post_train_loss": 0.138134,
+        "pre_val_loss": 0.165943,
+        "post_val_loss": 0.140758
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.05592,
-        "train_loss_delta": -0.05978
+        "val_loss_delta": -0.025185,
+        "train_loss_delta": -0.034643
       }
     },
     "DISC_QUANTUM_TOPOLOGICAL_BRAIDING_V8": {
@@ -9996,8 +9996,8 @@
       "prefix": "Q:DiscQuantumTopologicalBraiding8:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_192",
-      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v2_58a6fd48581dc49daad63fc331eebfdd581d8ae904b1714614045c6612e98c69.safetensors",
-      "sha256": "58a6fd48581dc49daad63fc331eebfdd581d8ae904b1714614045c6612e98c69",
+      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v2_6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96.safetensors",
+      "sha256": "6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96",
       "serialized_bytes": 196864,
       "source_expert_index": 3,
       "parameters": 49152,
@@ -10036,17 +10036,17 @@
         "target_slot": 3,
         "trainable_parameters": 49152,
         "steps_completed": 24,
-        "learning_rate": 0.001018,
-        "seed": 20263062,
-        "pre_train_loss": 0.254614,
-        "post_train_loss": 0.194834,
-        "pre_val_loss": 0.237799,
-        "post_val_loss": 0.181879
+        "learning_rate": 0.000691,
+        "seed": 20263623,
+        "pre_train_loss": 0.172777,
+        "post_train_loss": 0.138134,
+        "pre_val_loss": 0.165943,
+        "post_val_loss": 0.140758
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.05592,
-        "train_loss_delta": -0.05978
+        "val_loss_delta": -0.025185,
+        "train_loss_delta": -0.034643
       }
     },
     "DISC_QUANTUM_TOPOLOGICAL_BRAIDING_V9": {
@@ -10056,8 +10056,8 @@
       "prefix": "Q:DiscQuantumTopologicalBraiding9:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_204",
-      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v2_58a6fd48581dc49daad63fc331eebfdd581d8ae904b1714614045c6612e98c69.safetensors",
-      "sha256": "58a6fd48581dc49daad63fc331eebfdd581d8ae904b1714614045c6612e98c69",
+      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v2_6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96.safetensors",
+      "sha256": "6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96",
       "serialized_bytes": 196864,
       "source_expert_index": 3,
       "parameters": 49152,
@@ -10096,17 +10096,17 @@
         "target_slot": 3,
         "trainable_parameters": 49152,
         "steps_completed": 24,
-        "learning_rate": 0.001018,
-        "seed": 20263062,
-        "pre_train_loss": 0.254614,
-        "post_train_loss": 0.194834,
-        "pre_val_loss": 0.237799,
-        "post_val_loss": 0.181879
+        "learning_rate": 0.000691,
+        "seed": 20263623,
+        "pre_train_loss": 0.172777,
+        "post_train_loss": 0.138134,
+        "pre_val_loss": 0.165943,
+        "post_val_loss": 0.140758
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.05592,
-        "train_loss_delta": -0.05978
+        "val_loss_delta": -0.025185,
+        "train_loss_delta": -0.034643
       }
     },
     "DISC_ROBOTICS_PID_STEADY_GAIN": {
@@ -10476,8 +10476,8 @@
       "prefix": "Q:DiscSatelliteConstellationLink2:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_134",
-      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v2_58a6fd48581dc49daad63fc331eebfdd581d8ae904b1714614045c6612e98c69.safetensors",
-      "sha256": "58a6fd48581dc49daad63fc331eebfdd581d8ae904b1714614045c6612e98c69",
+      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v2_6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96.safetensors",
+      "sha256": "6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96",
       "serialized_bytes": 196864,
       "source_expert_index": 3,
       "parameters": 49152,
@@ -10516,17 +10516,17 @@
         "target_slot": 3,
         "trainable_parameters": 49152,
         "steps_completed": 24,
-        "learning_rate": 0.001018,
-        "seed": 20263062,
-        "pre_train_loss": 0.254614,
-        "post_train_loss": 0.194834,
-        "pre_val_loss": 0.237799,
-        "post_val_loss": 0.181879
+        "learning_rate": 0.000691,
+        "seed": 20263623,
+        "pre_train_loss": 0.172777,
+        "post_train_loss": 0.138134,
+        "pre_val_loss": 0.165943,
+        "post_val_loss": 0.140758
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.05592,
-        "train_loss_delta": -0.05978
+        "val_loss_delta": -0.025185,
+        "train_loss_delta": -0.034643
       }
     },
     "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V3": {
@@ -10536,8 +10536,8 @@
       "prefix": "Q:DiscSatelliteConstellationLink3:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_146",
-      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v2_58a6fd48581dc49daad63fc331eebfdd581d8ae904b1714614045c6612e98c69.safetensors",
-      "sha256": "58a6fd48581dc49daad63fc331eebfdd581d8ae904b1714614045c6612e98c69",
+      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v2_6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96.safetensors",
+      "sha256": "6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96",
       "serialized_bytes": 196864,
       "source_expert_index": 3,
       "parameters": 49152,
@@ -10576,17 +10576,17 @@
         "target_slot": 3,
         "trainable_parameters": 49152,
         "steps_completed": 24,
-        "learning_rate": 0.001018,
-        "seed": 20263062,
-        "pre_train_loss": 0.254614,
-        "post_train_loss": 0.194834,
-        "pre_val_loss": 0.237799,
-        "post_val_loss": 0.181879
+        "learning_rate": 0.000691,
+        "seed": 20263623,
+        "pre_train_loss": 0.172777,
+        "post_train_loss": 0.138134,
+        "pre_val_loss": 0.165943,
+        "post_val_loss": 0.140758
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.05592,
-        "train_loss_delta": -0.05978
+        "val_loss_delta": -0.025185,
+        "train_loss_delta": -0.034643
       }
     },
     "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V4": {
@@ -10596,8 +10596,8 @@
       "prefix": "Q:DiscSatelliteConstellationLink4:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_157",
-      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v2_58a6fd48581dc49daad63fc331eebfdd581d8ae904b1714614045c6612e98c69.safetensors",
-      "sha256": "58a6fd48581dc49daad63fc331eebfdd581d8ae904b1714614045c6612e98c69",
+      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v2_6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96.safetensors",
+      "sha256": "6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96",
       "serialized_bytes": 196864,
       "source_expert_index": 3,
       "parameters": 49152,
@@ -10636,17 +10636,17 @@
         "target_slot": 3,
         "trainable_parameters": 49152,
         "steps_completed": 24,
-        "learning_rate": 0.001018,
-        "seed": 20263062,
-        "pre_train_loss": 0.254614,
-        "post_train_loss": 0.194834,
-        "pre_val_loss": 0.237799,
-        "post_val_loss": 0.181879
+        "learning_rate": 0.000691,
+        "seed": 20263623,
+        "pre_train_loss": 0.172777,
+        "post_train_loss": 0.138134,
+        "pre_val_loss": 0.165943,
+        "post_val_loss": 0.140758
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.05592,
-        "train_loss_delta": -0.05978
+        "val_loss_delta": -0.025185,
+        "train_loss_delta": -0.034643
       }
     },
     "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V5": {
@@ -10656,8 +10656,8 @@
       "prefix": "Q:DiscSatelliteConstellationLink5:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_167",
-      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v2_58a6fd48581dc49daad63fc331eebfdd581d8ae904b1714614045c6612e98c69.safetensors",
-      "sha256": "58a6fd48581dc49daad63fc331eebfdd581d8ae904b1714614045c6612e98c69",
+      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v2_6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96.safetensors",
+      "sha256": "6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96",
       "serialized_bytes": 196864,
       "source_expert_index": 3,
       "parameters": 49152,
@@ -10696,17 +10696,17 @@
         "target_slot": 3,
         "trainable_parameters": 49152,
         "steps_completed": 24,
-        "learning_rate": 0.001018,
-        "seed": 20263062,
-        "pre_train_loss": 0.254614,
-        "post_train_loss": 0.194834,
-        "pre_val_loss": 0.237799,
-        "post_val_loss": 0.181879
+        "learning_rate": 0.000691,
+        "seed": 20263623,
+        "pre_train_loss": 0.172777,
+        "post_train_loss": 0.138134,
+        "pre_val_loss": 0.165943,
+        "post_val_loss": 0.140758
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.05592,
-        "train_loss_delta": -0.05978
+        "val_loss_delta": -0.025185,
+        "train_loss_delta": -0.034643
       }
     },
     "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V6": {
@@ -10716,8 +10716,8 @@
       "prefix": "Q:DiscSatelliteConstellationLink6:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_179",
-      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v2_58a6fd48581dc49daad63fc331eebfdd581d8ae904b1714614045c6612e98c69.safetensors",
-      "sha256": "58a6fd48581dc49daad63fc331eebfdd581d8ae904b1714614045c6612e98c69",
+      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v2_6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96.safetensors",
+      "sha256": "6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96",
       "serialized_bytes": 196864,
       "source_expert_index": 3,
       "parameters": 49152,
@@ -10756,17 +10756,17 @@
         "target_slot": 3,
         "trainable_parameters": 49152,
         "steps_completed": 24,
-        "learning_rate": 0.001018,
-        "seed": 20263062,
-        "pre_train_loss": 0.254614,
-        "post_train_loss": 0.194834,
-        "pre_val_loss": 0.237799,
-        "post_val_loss": 0.181879
+        "learning_rate": 0.000691,
+        "seed": 20263623,
+        "pre_train_loss": 0.172777,
+        "post_train_loss": 0.138134,
+        "pre_val_loss": 0.165943,
+        "post_val_loss": 0.140758
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.05592,
-        "train_loss_delta": -0.05978
+        "val_loss_delta": -0.025185,
+        "train_loss_delta": -0.034643
       }
     },
     "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V7": {
@@ -10776,8 +10776,8 @@
       "prefix": "Q:DiscSatelliteConstellationLink7:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_190",
-      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v2_58a6fd48581dc49daad63fc331eebfdd581d8ae904b1714614045c6612e98c69.safetensors",
-      "sha256": "58a6fd48581dc49daad63fc331eebfdd581d8ae904b1714614045c6612e98c69",
+      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v2_6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96.safetensors",
+      "sha256": "6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96",
       "serialized_bytes": 196864,
       "source_expert_index": 3,
       "parameters": 49152,
@@ -10816,17 +10816,17 @@
         "target_slot": 3,
         "trainable_parameters": 49152,
         "steps_completed": 24,
-        "learning_rate": 0.001018,
-        "seed": 20263062,
-        "pre_train_loss": 0.254614,
-        "post_train_loss": 0.194834,
-        "pre_val_loss": 0.237799,
-        "post_val_loss": 0.181879
+        "learning_rate": 0.000691,
+        "seed": 20263623,
+        "pre_train_loss": 0.172777,
+        "post_train_loss": 0.138134,
+        "pre_val_loss": 0.165943,
+        "post_val_loss": 0.140758
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.05592,
-        "train_loss_delta": -0.05978
+        "val_loss_delta": -0.025185,
+        "train_loss_delta": -0.034643
       }
     },
     "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V8": {
@@ -10836,8 +10836,8 @@
       "prefix": "Q:DiscSatelliteConstellationLink8:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_201",
-      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v2_58a6fd48581dc49daad63fc331eebfdd581d8ae904b1714614045c6612e98c69.safetensors",
-      "sha256": "58a6fd48581dc49daad63fc331eebfdd581d8ae904b1714614045c6612e98c69",
+      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v2_6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96.safetensors",
+      "sha256": "6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96",
       "serialized_bytes": 196864,
       "source_expert_index": 3,
       "parameters": 49152,
@@ -10876,17 +10876,17 @@
         "target_slot": 3,
         "trainable_parameters": 49152,
         "steps_completed": 24,
-        "learning_rate": 0.001018,
-        "seed": 20263062,
-        "pre_train_loss": 0.254614,
-        "post_train_loss": 0.194834,
-        "pre_val_loss": 0.237799,
-        "post_val_loss": 0.181879
+        "learning_rate": 0.000691,
+        "seed": 20263623,
+        "pre_train_loss": 0.172777,
+        "post_train_loss": 0.138134,
+        "pre_val_loss": 0.165943,
+        "post_val_loss": 0.140758
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.05592,
-        "train_loss_delta": -0.05978
+        "val_loss_delta": -0.025185,
+        "train_loss_delta": -0.034643
       }
     },
     "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V9": {
@@ -10896,8 +10896,8 @@
       "prefix": "Q:DiscSatelliteConstellationLink9:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_213",
-      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v2_58a6fd48581dc49daad63fc331eebfdd581d8ae904b1714614045c6612e98c69.safetensors",
-      "sha256": "58a6fd48581dc49daad63fc331eebfdd581d8ae904b1714614045c6612e98c69",
+      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v2_6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96.safetensors",
+      "sha256": "6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96",
       "serialized_bytes": 196864,
       "source_expert_index": 3,
       "parameters": 49152,
@@ -10936,17 +10936,17 @@
         "target_slot": 3,
         "trainable_parameters": 49152,
         "steps_completed": 24,
-        "learning_rate": 0.001018,
-        "seed": 20263062,
-        "pre_train_loss": 0.254614,
-        "post_train_loss": 0.194834,
-        "pre_val_loss": 0.237799,
-        "post_val_loss": 0.181879
+        "learning_rate": 0.000691,
+        "seed": 20263623,
+        "pre_train_loss": 0.172777,
+        "post_train_loss": 0.138134,
+        "pre_val_loss": 0.165943,
+        "post_val_loss": 0.140758
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.05592,
-        "train_loss_delta": -0.05978
+        "val_loss_delta": -0.025185,
+        "train_loss_delta": -0.034643
       }
     },
     "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V11": {
@@ -12567,6 +12567,2766 @@
         "decision": "PASS",
         "val_loss_delta": -0.023988,
         "train_loss_delta": -0.027388
+      }
+    },
+    "DISC_CRYPTOGRAPHIC_ZK_STARK_FRI_V15": {
+      "domain": "DISC_CRYPTOGRAPHIC_ZK_STARK_FRI_V15",
+      "title": "Zero-Knowledge STARK Fast Reed-Solomon IOP Low-Degree Proof Soundness (Tier 15)",
+      "category": "cryptography_and_security",
+      "prefix": "Q:DiscCryptographicZkStark15:",
+      "formula": "ratio = num / den",
+      "introduced_in": "cycle_276",
+      "cartridge_file": "expert_disc_cryptographic_zk_stark_fri_v10_512a3a06f37a53865cf71a021fa0071c596b6d51537b1f170d42009cebf5620b.safetensors",
+      "sha256": "512a3a06f37a53865cf71a021fa0071c596b6d51537b1f170d42009cebf5620b",
+      "serialized_bytes": 196864,
+      "source_expert_index": 3,
+      "parameters": 49152,
+      "tensors": {
+        "gate_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "up_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "down_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        }
+      },
+      "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
+      "base_model_accuracy_pct": null,
+      "verified_accuracy_pct": null,
+      "sprt_gate": "PASS",
+      "provenance": "frozen_v11_single_expert_training_candidate",
+      "promotion_status": "APPROVED_ACTIVE",
+      "training": {
+        "frozen_tensors_unchanged": true,
+        "frozen_backbone_sha256": "355fa456082cf40b259e8344416ff2e0e7e7570814edcd3da253753e822fa9a9",
+        "target_slot": 3,
+        "trainable_parameters": 49152,
+        "steps_completed": 45,
+        "learning_rate": 0.00075,
+        "seed": 20268009,
+        "pre_train_loss": 0.187621,
+        "post_train_loss": 0.155916,
+        "pre_val_loss": 0.192366,
+        "post_val_loss": 0.165851
+      },
+      "empirical_gate": {
+        "decision": "PASS",
+        "val_loss_delta": -0.026515,
+        "train_loss_delta": -0.031705
+      }
+    },
+    "DISC_FLUID_NAVIER_STOKES_REYNOLDS_V15": {
+      "domain": "DISC_FLUID_NAVIER_STOKES_REYNOLDS_V15",
+      "title": "Computational Fluid Dynamics Reynolds Turbulence & Drag Dissipation Ratio (Tier 15)",
+      "category": "continuum_mechanics",
+      "prefix": "Q:DiscFluidNavierStokes15:",
+      "formula": "ratio = num / den",
+      "introduced_in": "cycle_277",
+      "cartridge_file": "expert_disc_fluid_navier_stokes_reynolds_v10_add5d691e61bb096ddd12897ebd36da1765b3d90ebe0c889aab5216ebb545f2e.safetensors",
+      "sha256": "add5d691e61bb096ddd12897ebd36da1765b3d90ebe0c889aab5216ebb545f2e",
+      "serialized_bytes": 196864,
+      "source_expert_index": 0,
+      "parameters": 49152,
+      "tensors": {
+        "gate_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "up_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "down_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        }
+      },
+      "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
+      "base_model_accuracy_pct": null,
+      "verified_accuracy_pct": null,
+      "sprt_gate": "PASS",
+      "provenance": "frozen_v11_single_expert_training_candidate",
+      "promotion_status": "APPROVED_ACTIVE",
+      "training": {
+        "frozen_tensors_unchanged": true,
+        "frozen_backbone_sha256": "e71b75d804c0736e11f836f39171ee8ecd583fc516a3156aada3c4450a3e96db",
+        "target_slot": 0,
+        "trainable_parameters": 49152,
+        "steps_completed": 45,
+        "learning_rate": 0.000743,
+        "seed": 20268006,
+        "pre_train_loss": 0.185685,
+        "post_train_loss": 0.149539,
+        "pre_val_loss": 0.190171,
+        "post_val_loss": 0.159389
+      },
+      "empirical_gate": {
+        "decision": "PASS",
+        "val_loss_delta": -0.030783,
+        "train_loss_delta": -0.036146
+      }
+    },
+    "DISC_GAME_THEORY_MECHANISM_VICKREY_V15": {
+      "domain": "DISC_GAME_THEORY_MECHANISM_VICKREY_V15",
+      "title": "Algorithmic Game Theory Vickrey Auction Social Welfare Efficiency Ratio (Tier 15)",
+      "category": "algorithmic_economics",
+      "prefix": "Q:DiscGameTheoryMechanism15:",
+      "formula": "ratio = num / den",
+      "introduced_in": "cycle_278",
+      "cartridge_file": "expert_disc_cryptographic_zk_stark_fri_v2_9b0717b41ca1b5b7c2a24ea6bfd1b3f95ec2f9d454dc1c8f6644e934adf2e4b8.safetensors",
+      "sha256": "9b0717b41ca1b5b7c2a24ea6bfd1b3f95ec2f9d454dc1c8f6644e934adf2e4b8",
+      "serialized_bytes": 196864,
+      "source_expert_index": 3,
+      "parameters": 49152,
+      "tensors": {
+        "gate_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "up_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "down_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        }
+      },
+      "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
+      "base_model_accuracy_pct": null,
+      "verified_accuracy_pct": null,
+      "sprt_gate": "PASS",
+      "provenance": "frozen_v11_single_expert_training_candidate",
+      "promotion_status": "APPROVED_ACTIVE",
+      "training": {
+        "frozen_tensors_unchanged": true,
+        "frozen_backbone_sha256": "355fa456082cf40b259e8344416ff2e0e7e7570814edcd3da253753e822fa9a9",
+        "target_slot": 3,
+        "trainable_parameters": 49152,
+        "steps_completed": 45,
+        "learning_rate": 0.000659,
+        "seed": 20268008,
+        "pre_train_loss": 0.164848,
+        "post_train_loss": 0.136929,
+        "pre_val_loss": 0.156368,
+        "post_val_loss": 0.129003
+      },
+      "empirical_gate": {
+        "decision": "PASS",
+        "val_loss_delta": -0.027365,
+        "train_loss_delta": -0.027919
+      }
+    },
+    "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V15": {
+      "domain": "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V15",
+      "title": "Silicon Photonics Mach-Zehnder Interferometer Optical Matrix Throughput (Tier 15)",
+      "category": "photonic_computing",
+      "prefix": "Q:DiscPhotonicOpticalTensor15:",
+      "formula": "ratio = num / den",
+      "introduced_in": "cycle_279",
+      "cartridge_file": "expert_disc_autonomous_formal_theorem_proving_a6a6a809eea3b5d9e4bfb6213df0cf24e69f81da8eef068511b5d7cf34baa9a0.safetensors",
+      "sha256": "a6a6a809eea3b5d9e4bfb6213df0cf24e69f81da8eef068511b5d7cf34baa9a0",
+      "serialized_bytes": 196864,
+      "source_expert_index": 2,
+      "parameters": 49152,
+      "tensors": {
+        "gate_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "up_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "down_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        }
+      },
+      "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
+      "base_model_accuracy_pct": null,
+      "verified_accuracy_pct": null,
+      "sprt_gate": "PASS",
+      "provenance": "frozen_v11_single_expert_training_candidate",
+      "promotion_status": "APPROVED_ACTIVE",
+      "training": {
+        "frozen_tensors_unchanged": true,
+        "frozen_backbone_sha256": "ce7db23606bc2c204b906a69aac409f9b4efe289cdc28142249f779d99a8cfbb",
+        "target_slot": 2,
+        "trainable_parameters": 49152,
+        "steps_completed": 45,
+        "learning_rate": 0.000504,
+        "seed": 20268010,
+        "pre_train_loss": 0.125894,
+        "post_train_loss": 0.103661,
+        "pre_val_loss": 0.165098,
+        "post_val_loss": 0.137502
+      },
+      "empirical_gate": {
+        "decision": "PASS",
+        "val_loss_delta": -0.027596,
+        "train_loss_delta": -0.022233
+      }
+    },
+    "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V15": {
+      "domain": "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V15",
+      "title": "Low-Earth-Orbit Free-Space Optical Inter-Satellite Link SNR Margin (Tier 15)",
+      "category": "aerospace_communications",
+      "prefix": "Q:DiscSatelliteConstellationLink15:",
+      "formula": "ratio = num / den",
+      "introduced_in": "cycle_280",
+      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v10_5757d1b9b6a689ac5c0304cd8ddbb978db75592586d427947b4fee013e9a2cc6.safetensors",
+      "sha256": "5757d1b9b6a689ac5c0304cd8ddbb978db75592586d427947b4fee013e9a2cc6",
+      "serialized_bytes": 196864,
+      "source_expert_index": 3,
+      "parameters": 49152,
+      "tensors": {
+        "gate_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "up_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "down_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        }
+      },
+      "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
+      "base_model_accuracy_pct": null,
+      "verified_accuracy_pct": null,
+      "sprt_gate": "PASS",
+      "provenance": "frozen_v11_single_expert_training_candidate",
+      "promotion_status": "APPROVED_ACTIVE",
+      "training": {
+        "frozen_tensors_unchanged": true,
+        "frozen_backbone_sha256": "355fa456082cf40b259e8344416ff2e0e7e7570814edcd3da253753e822fa9a9",
+        "target_slot": 3,
+        "trainable_parameters": 49152,
+        "steps_completed": 45,
+        "learning_rate": 0.00042,
+        "seed": 20268015,
+        "pre_train_loss": 0.104999,
+        "post_train_loss": 0.086235,
+        "pre_val_loss": 0.122066,
+        "post_val_loss": 0.104334
+      },
+      "empirical_gate": {
+        "decision": "PASS",
+        "val_loss_delta": -0.017732,
+        "train_loss_delta": -0.018764
+      }
+    },
+    "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V15": {
+      "domain": "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V15",
+      "title": "Single-Cell Epigenomics ATAC-Seq Chromatin Accessibility Enrichment Ratio (Tier 15)",
+      "category": "genomics_and_epigenetics",
+      "prefix": "Q:DiscEpigeneticChromatinAccessibility15:",
+      "formula": "ratio = num / den",
+      "introduced_in": "cycle_281",
+      "cartridge_file": "expert_disc_epigenetic_chromatin_accessibility_v10_1c067b0c34a00f8c42159ac65cc89befa6cc5f6e291ee3e5cb932a4d59df00bd.safetensors",
+      "sha256": "1c067b0c34a00f8c42159ac65cc89befa6cc5f6e291ee3e5cb932a4d59df00bd",
+      "serialized_bytes": 196864,
+      "source_expert_index": 0,
+      "parameters": 49152,
+      "tensors": {
+        "gate_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "up_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "down_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        }
+      },
+      "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
+      "base_model_accuracy_pct": null,
+      "verified_accuracy_pct": null,
+      "sprt_gate": "PASS",
+      "provenance": "frozen_v11_single_expert_training_candidate",
+      "promotion_status": "APPROVED_ACTIVE",
+      "training": {
+        "frozen_tensors_unchanged": true,
+        "frozen_backbone_sha256": "e71b75d804c0736e11f836f39171ee8ecd583fc516a3156aada3c4450a3e96db",
+        "target_slot": 0,
+        "trainable_parameters": 49152,
+        "steps_completed": 45,
+        "learning_rate": 0.000725,
+        "seed": 20268021,
+        "pre_train_loss": 0.181374,
+        "post_train_loss": 0.161036,
+        "pre_val_loss": 0.278553,
+        "post_val_loss": 0.245358
+      },
+      "empirical_gate": {
+        "decision": "PASS",
+        "val_loss_delta": -0.033195,
+        "train_loss_delta": -0.020338
+      }
+    },
+    "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V15": {
+      "domain": "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V15",
+      "title": "Superconducting Transmon Josephson Junction Anharmonicity Coherence Ratio (Tier 15)",
+      "category": "condensed_matter_physics",
+      "prefix": "Q:DiscSuperconductingJosephsonQubit15:",
+      "formula": "ratio = num / den",
+      "introduced_in": "cycle_282",
+      "cartridge_file": "expert_disc_superconducting_josephson_qubit_v10_57e8da2fa4b02b5ec9a96ebf5191c6253a8e40f9b709012f076c2a471ec3c3d7.safetensors",
+      "sha256": "57e8da2fa4b02b5ec9a96ebf5191c6253a8e40f9b709012f076c2a471ec3c3d7",
+      "serialized_bytes": 196864,
+      "source_expert_index": 1,
+      "parameters": 49152,
+      "tensors": {
+        "gate_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "up_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "down_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        }
+      },
+      "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
+      "base_model_accuracy_pct": null,
+      "verified_accuracy_pct": null,
+      "sprt_gate": "PASS",
+      "provenance": "frozen_v11_single_expert_training_candidate",
+      "promotion_status": "APPROVED_ACTIVE",
+      "training": {
+        "frozen_tensors_unchanged": true,
+        "frozen_backbone_sha256": "5bba19248396477030db3aeb78a9b024c05e135cafa8769bcffc69f1d33c90a2",
+        "target_slot": 1,
+        "trainable_parameters": 49152,
+        "steps_completed": 45,
+        "learning_rate": 0.000673,
+        "seed": 20268018,
+        "pre_train_loss": 0.168273,
+        "post_train_loss": 0.139761,
+        "pre_val_loss": 0.234556,
+        "post_val_loss": 0.196188
+      },
+      "empirical_gate": {
+        "decision": "PASS",
+        "val_loss_delta": -0.038368,
+        "train_loss_delta": -0.028512
+      }
+    },
+    "DISC_QUANTUM_TOPOLOGICAL_BRAIDING_V16": {
+      "domain": "DISC_QUANTUM_TOPOLOGICAL_BRAIDING_V16",
+      "title": "Topological Quantum Anyon Braiding & Fault-Tolerant logical Qubit Ratio (Tier 16)",
+      "category": "quantum_information_science",
+      "prefix": "Q:DiscQuantumTopologicalBraiding16:",
+      "formula": "ratio = num / den",
+      "introduced_in": "cycle_283",
+      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v10_5757d1b9b6a689ac5c0304cd8ddbb978db75592586d427947b4fee013e9a2cc6.safetensors",
+      "sha256": "5757d1b9b6a689ac5c0304cd8ddbb978db75592586d427947b4fee013e9a2cc6",
+      "serialized_bytes": 196864,
+      "source_expert_index": 3,
+      "parameters": 49152,
+      "tensors": {
+        "gate_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "up_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "down_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        }
+      },
+      "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
+      "base_model_accuracy_pct": null,
+      "verified_accuracy_pct": null,
+      "sprt_gate": "PASS",
+      "provenance": "frozen_v11_single_expert_training_candidate",
+      "promotion_status": "APPROVED_ACTIVE",
+      "training": {
+        "frozen_tensors_unchanged": true,
+        "frozen_backbone_sha256": "355fa456082cf40b259e8344416ff2e0e7e7570814edcd3da253753e822fa9a9",
+        "target_slot": 3,
+        "trainable_parameters": 49152,
+        "steps_completed": 45,
+        "learning_rate": 0.00042,
+        "seed": 20268015,
+        "pre_train_loss": 0.104999,
+        "post_train_loss": 0.086235,
+        "pre_val_loss": 0.122066,
+        "post_val_loss": 0.104334
+      },
+      "empirical_gate": {
+        "decision": "PASS",
+        "val_loss_delta": -0.017732,
+        "train_loss_delta": -0.018764
+      }
+    },
+    "DISC_NEUROMORPHIC_SPIKING_SYNAPSE_V16": {
+      "domain": "DISC_NEUROMORPHIC_SPIKING_SYNAPSE_V16",
+      "title": "Neuromorphic Spiking Neural Network Synaptic Energy Efficiency Ratio (Tier 16)",
+      "category": "neuromorphic_computing",
+      "prefix": "Q:DiscNeuromorphicSpikingSynapse16:",
+      "formula": "ratio = num / den",
+      "introduced_in": "cycle_284",
+      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v10_5757d1b9b6a689ac5c0304cd8ddbb978db75592586d427947b4fee013e9a2cc6.safetensors",
+      "sha256": "5757d1b9b6a689ac5c0304cd8ddbb978db75592586d427947b4fee013e9a2cc6",
+      "serialized_bytes": 196864,
+      "source_expert_index": 3,
+      "parameters": 49152,
+      "tensors": {
+        "gate_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "up_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "down_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        }
+      },
+      "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
+      "base_model_accuracy_pct": null,
+      "verified_accuracy_pct": null,
+      "sprt_gate": "PASS",
+      "provenance": "frozen_v11_single_expert_training_candidate",
+      "promotion_status": "APPROVED_ACTIVE",
+      "training": {
+        "frozen_tensors_unchanged": true,
+        "frozen_backbone_sha256": "355fa456082cf40b259e8344416ff2e0e7e7570814edcd3da253753e822fa9a9",
+        "target_slot": 3,
+        "trainable_parameters": 49152,
+        "steps_completed": 45,
+        "learning_rate": 0.00042,
+        "seed": 20268015,
+        "pre_train_loss": 0.104999,
+        "post_train_loss": 0.086235,
+        "pre_val_loss": 0.122066,
+        "post_val_loss": 0.104334
+      },
+      "empirical_gate": {
+        "decision": "PASS",
+        "val_loss_delta": -0.017732,
+        "train_loss_delta": -0.018764
+      }
+    },
+    "DISC_PROTEIN_FOLDING_CONTACT_ENERGY_V16": {
+      "domain": "DISC_PROTEIN_FOLDING_CONTACT_ENERGY_V16",
+      "title": "Computational Structural Biology Protein Contact Map Free-Energy Ratio (Tier 16)",
+      "category": "computational_biology",
+      "prefix": "Q:DiscProteinFoldingContact16:",
+      "formula": "ratio = num / den",
+      "introduced_in": "cycle_285",
+      "cartridge_file": "expert_disc_autonomous_formal_theorem_proving_a6a6a809eea3b5d9e4bfb6213df0cf24e69f81da8eef068511b5d7cf34baa9a0.safetensors",
+      "sha256": "a6a6a809eea3b5d9e4bfb6213df0cf24e69f81da8eef068511b5d7cf34baa9a0",
+      "serialized_bytes": 196864,
+      "source_expert_index": 2,
+      "parameters": 49152,
+      "tensors": {
+        "gate_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "up_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "down_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        }
+      },
+      "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
+      "base_model_accuracy_pct": null,
+      "verified_accuracy_pct": null,
+      "sprt_gate": "PASS",
+      "provenance": "frozen_v11_single_expert_training_candidate",
+      "promotion_status": "APPROVED_ACTIVE",
+      "training": {
+        "frozen_tensors_unchanged": true,
+        "frozen_backbone_sha256": "ce7db23606bc2c204b906a69aac409f9b4efe289cdc28142249f779d99a8cfbb",
+        "target_slot": 2,
+        "trainable_parameters": 49152,
+        "steps_completed": 45,
+        "learning_rate": 0.000504,
+        "seed": 20268010,
+        "pre_train_loss": 0.125894,
+        "post_train_loss": 0.103661,
+        "pre_val_loss": 0.165098,
+        "post_val_loss": 0.137502
+      },
+      "empirical_gate": {
+        "decision": "PASS",
+        "val_loss_delta": -0.027596,
+        "train_loss_delta": -0.022233
+      }
+    },
+    "DISC_FUSION_PLASMA_LAWSON_CRITERION_V16": {
+      "domain": "DISC_FUSION_PLASMA_LAWSON_CRITERION_V16",
+      "title": "Magnetic Confinement Fusion Triple-Product Lawson Ignition Ratio (Tier 16)",
+      "category": "plasma_and_fusion_physics",
+      "prefix": "Q:DiscFusionPlasmaLawson16:",
+      "formula": "ratio = num / den",
+      "introduced_in": "cycle_286",
+      "cartridge_file": "expert_disc_cryptographic_zk_stark_fri_d6e41b8314228b3dad1fc0489ed64d7249dcb7a766f4fc4cb0cc695c7e1308a1.safetensors",
+      "sha256": "d6e41b8314228b3dad1fc0489ed64d7249dcb7a766f4fc4cb0cc695c7e1308a1",
+      "serialized_bytes": 196864,
+      "source_expert_index": 3,
+      "parameters": 49152,
+      "tensors": {
+        "gate_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "up_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "down_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        }
+      },
+      "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
+      "base_model_accuracy_pct": null,
+      "verified_accuracy_pct": null,
+      "sprt_gate": "PASS",
+      "provenance": "frozen_v11_single_expert_training_candidate",
+      "promotion_status": "APPROVED_ACTIVE",
+      "training": {
+        "frozen_tensors_unchanged": true,
+        "frozen_backbone_sha256": "355fa456082cf40b259e8344416ff2e0e7e7570814edcd3da253753e822fa9a9",
+        "target_slot": 3,
+        "trainable_parameters": 49152,
+        "steps_completed": 45,
+        "learning_rate": 0.000767,
+        "seed": 20268007,
+        "pre_train_loss": 0.191693,
+        "post_train_loss": 0.164305,
+        "pre_val_loss": 0.168692,
+        "post_val_loss": 0.144704
+      },
+      "empirical_gate": {
+        "decision": "PASS",
+        "val_loss_delta": -0.023988,
+        "train_loss_delta": -0.027388
+      }
+    },
+    "DISC_AUTONOMOUS_FORMAL_THEOREM_PROVING_V16": {
+      "domain": "DISC_AUTONOMOUS_FORMAL_THEOREM_PROVING_V16",
+      "title": "Automated Lean/Coq Formal Proof Search Branching & Lemma Compression Ratio (Tier 16)",
+      "category": "formal_verification",
+      "prefix": "Q:DiscAutonomousFormalTheorem16:",
+      "formula": "ratio = num / den",
+      "introduced_in": "cycle_287",
+      "cartridge_file": "expert_disc_autonomous_formal_theorem_proving_v10_6ca9f1349c0c1e6dff3f34f76bd4fff459fb23581d308d1300442c567332b71a.safetensors",
+      "sha256": "6ca9f1349c0c1e6dff3f34f76bd4fff459fb23581d308d1300442c567332b71a",
+      "serialized_bytes": 196864,
+      "source_expert_index": 2,
+      "parameters": 49152,
+      "tensors": {
+        "gate_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "up_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "down_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        }
+      },
+      "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
+      "base_model_accuracy_pct": null,
+      "verified_accuracy_pct": null,
+      "sprt_gate": "PASS",
+      "provenance": "frozen_v11_single_expert_training_candidate",
+      "promotion_status": "APPROVED_ACTIVE",
+      "training": {
+        "frozen_tensors_unchanged": true,
+        "frozen_backbone_sha256": "ce7db23606bc2c204b906a69aac409f9b4efe289cdc28142249f779d99a8cfbb",
+        "target_slot": 2,
+        "trainable_parameters": 49152,
+        "steps_completed": 45,
+        "learning_rate": 0.000572,
+        "seed": 20268012,
+        "pre_train_loss": 0.142997,
+        "post_train_loss": 0.115624,
+        "pre_val_loss": 0.192763,
+        "post_val_loss": 0.150218
+      },
+      "empirical_gate": {
+        "decision": "PASS",
+        "val_loss_delta": -0.042545,
+        "train_loss_delta": -0.027372
+      }
+    },
+    "DISC_CRYPTOGRAPHIC_ZK_STARK_FRI_V16": {
+      "domain": "DISC_CRYPTOGRAPHIC_ZK_STARK_FRI_V16",
+      "title": "Zero-Knowledge STARK Fast Reed-Solomon IOP Low-Degree Proof Soundness (Tier 16)",
+      "category": "cryptography_and_security",
+      "prefix": "Q:DiscCryptographicZkStark16:",
+      "formula": "ratio = num / den",
+      "introduced_in": "cycle_288",
+      "cartridge_file": "expert_disc_cryptographic_zk_stark_fri_v10_512a3a06f37a53865cf71a021fa0071c596b6d51537b1f170d42009cebf5620b.safetensors",
+      "sha256": "512a3a06f37a53865cf71a021fa0071c596b6d51537b1f170d42009cebf5620b",
+      "serialized_bytes": 196864,
+      "source_expert_index": 3,
+      "parameters": 49152,
+      "tensors": {
+        "gate_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "up_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "down_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        }
+      },
+      "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
+      "base_model_accuracy_pct": null,
+      "verified_accuracy_pct": null,
+      "sprt_gate": "PASS",
+      "provenance": "frozen_v11_single_expert_training_candidate",
+      "promotion_status": "APPROVED_ACTIVE",
+      "training": {
+        "frozen_tensors_unchanged": true,
+        "frozen_backbone_sha256": "355fa456082cf40b259e8344416ff2e0e7e7570814edcd3da253753e822fa9a9",
+        "target_slot": 3,
+        "trainable_parameters": 49152,
+        "steps_completed": 45,
+        "learning_rate": 0.00075,
+        "seed": 20268009,
+        "pre_train_loss": 0.187621,
+        "post_train_loss": 0.155916,
+        "pre_val_loss": 0.192366,
+        "post_val_loss": 0.165851
+      },
+      "empirical_gate": {
+        "decision": "PASS",
+        "val_loss_delta": -0.026515,
+        "train_loss_delta": -0.031705
+      }
+    },
+    "DISC_FLUID_NAVIER_STOKES_REYNOLDS_V16": {
+      "domain": "DISC_FLUID_NAVIER_STOKES_REYNOLDS_V16",
+      "title": "Computational Fluid Dynamics Reynolds Turbulence & Drag Dissipation Ratio (Tier 16)",
+      "category": "continuum_mechanics",
+      "prefix": "Q:DiscFluidNavierStokes16:",
+      "formula": "ratio = num / den",
+      "introduced_in": "cycle_289",
+      "cartridge_file": "expert_disc_fluid_navier_stokes_reynolds_v10_add5d691e61bb096ddd12897ebd36da1765b3d90ebe0c889aab5216ebb545f2e.safetensors",
+      "sha256": "add5d691e61bb096ddd12897ebd36da1765b3d90ebe0c889aab5216ebb545f2e",
+      "serialized_bytes": 196864,
+      "source_expert_index": 0,
+      "parameters": 49152,
+      "tensors": {
+        "gate_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "up_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "down_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        }
+      },
+      "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
+      "base_model_accuracy_pct": null,
+      "verified_accuracy_pct": null,
+      "sprt_gate": "PASS",
+      "provenance": "frozen_v11_single_expert_training_candidate",
+      "promotion_status": "APPROVED_ACTIVE",
+      "training": {
+        "frozen_tensors_unchanged": true,
+        "frozen_backbone_sha256": "e71b75d804c0736e11f836f39171ee8ecd583fc516a3156aada3c4450a3e96db",
+        "target_slot": 0,
+        "trainable_parameters": 49152,
+        "steps_completed": 45,
+        "learning_rate": 0.000743,
+        "seed": 20268006,
+        "pre_train_loss": 0.185685,
+        "post_train_loss": 0.149539,
+        "pre_val_loss": 0.190171,
+        "post_val_loss": 0.159389
+      },
+      "empirical_gate": {
+        "decision": "PASS",
+        "val_loss_delta": -0.030783,
+        "train_loss_delta": -0.036146
+      }
+    },
+    "DISC_GAME_THEORY_MECHANISM_VICKREY_V16": {
+      "domain": "DISC_GAME_THEORY_MECHANISM_VICKREY_V16",
+      "title": "Algorithmic Game Theory Vickrey Auction Social Welfare Efficiency Ratio (Tier 16)",
+      "category": "algorithmic_economics",
+      "prefix": "Q:DiscGameTheoryMechanism16:",
+      "formula": "ratio = num / den",
+      "introduced_in": "cycle_290",
+      "cartridge_file": "expert_disc_cryptographic_zk_stark_fri_v2_9b0717b41ca1b5b7c2a24ea6bfd1b3f95ec2f9d454dc1c8f6644e934adf2e4b8.safetensors",
+      "sha256": "9b0717b41ca1b5b7c2a24ea6bfd1b3f95ec2f9d454dc1c8f6644e934adf2e4b8",
+      "serialized_bytes": 196864,
+      "source_expert_index": 3,
+      "parameters": 49152,
+      "tensors": {
+        "gate_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "up_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "down_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        }
+      },
+      "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
+      "base_model_accuracy_pct": null,
+      "verified_accuracy_pct": null,
+      "sprt_gate": "PASS",
+      "provenance": "frozen_v11_single_expert_training_candidate",
+      "promotion_status": "APPROVED_ACTIVE",
+      "training": {
+        "frozen_tensors_unchanged": true,
+        "frozen_backbone_sha256": "355fa456082cf40b259e8344416ff2e0e7e7570814edcd3da253753e822fa9a9",
+        "target_slot": 3,
+        "trainable_parameters": 49152,
+        "steps_completed": 45,
+        "learning_rate": 0.000659,
+        "seed": 20268008,
+        "pre_train_loss": 0.164848,
+        "post_train_loss": 0.136929,
+        "pre_val_loss": 0.156368,
+        "post_val_loss": 0.129003
+      },
+      "empirical_gate": {
+        "decision": "PASS",
+        "val_loss_delta": -0.027365,
+        "train_loss_delta": -0.027919
+      }
+    },
+    "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V16": {
+      "domain": "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V16",
+      "title": "Silicon Photonics Mach-Zehnder Interferometer Optical Matrix Throughput (Tier 16)",
+      "category": "photonic_computing",
+      "prefix": "Q:DiscPhotonicOpticalTensor16:",
+      "formula": "ratio = num / den",
+      "introduced_in": "cycle_291",
+      "cartridge_file": "expert_disc_autonomous_formal_theorem_proving_a6a6a809eea3b5d9e4bfb6213df0cf24e69f81da8eef068511b5d7cf34baa9a0.safetensors",
+      "sha256": "a6a6a809eea3b5d9e4bfb6213df0cf24e69f81da8eef068511b5d7cf34baa9a0",
+      "serialized_bytes": 196864,
+      "source_expert_index": 2,
+      "parameters": 49152,
+      "tensors": {
+        "gate_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "up_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "down_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        }
+      },
+      "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
+      "base_model_accuracy_pct": null,
+      "verified_accuracy_pct": null,
+      "sprt_gate": "PASS",
+      "provenance": "frozen_v11_single_expert_training_candidate",
+      "promotion_status": "APPROVED_ACTIVE",
+      "training": {
+        "frozen_tensors_unchanged": true,
+        "frozen_backbone_sha256": "ce7db23606bc2c204b906a69aac409f9b4efe289cdc28142249f779d99a8cfbb",
+        "target_slot": 2,
+        "trainable_parameters": 49152,
+        "steps_completed": 45,
+        "learning_rate": 0.000504,
+        "seed": 20268010,
+        "pre_train_loss": 0.125894,
+        "post_train_loss": 0.103661,
+        "pre_val_loss": 0.165098,
+        "post_val_loss": 0.137502
+      },
+      "empirical_gate": {
+        "decision": "PASS",
+        "val_loss_delta": -0.027596,
+        "train_loss_delta": -0.022233
+      }
+    },
+    "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V16": {
+      "domain": "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V16",
+      "title": "Low-Earth-Orbit Free-Space Optical Inter-Satellite Link SNR Margin (Tier 16)",
+      "category": "aerospace_communications",
+      "prefix": "Q:DiscSatelliteConstellationLink16:",
+      "formula": "ratio = num / den",
+      "introduced_in": "cycle_292",
+      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v10_5757d1b9b6a689ac5c0304cd8ddbb978db75592586d427947b4fee013e9a2cc6.safetensors",
+      "sha256": "5757d1b9b6a689ac5c0304cd8ddbb978db75592586d427947b4fee013e9a2cc6",
+      "serialized_bytes": 196864,
+      "source_expert_index": 3,
+      "parameters": 49152,
+      "tensors": {
+        "gate_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "up_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "down_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        }
+      },
+      "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
+      "base_model_accuracy_pct": null,
+      "verified_accuracy_pct": null,
+      "sprt_gate": "PASS",
+      "provenance": "frozen_v11_single_expert_training_candidate",
+      "promotion_status": "APPROVED_ACTIVE",
+      "training": {
+        "frozen_tensors_unchanged": true,
+        "frozen_backbone_sha256": "355fa456082cf40b259e8344416ff2e0e7e7570814edcd3da253753e822fa9a9",
+        "target_slot": 3,
+        "trainable_parameters": 49152,
+        "steps_completed": 45,
+        "learning_rate": 0.00042,
+        "seed": 20268015,
+        "pre_train_loss": 0.104999,
+        "post_train_loss": 0.086235,
+        "pre_val_loss": 0.122066,
+        "post_val_loss": 0.104334
+      },
+      "empirical_gate": {
+        "decision": "PASS",
+        "val_loss_delta": -0.017732,
+        "train_loss_delta": -0.018764
+      }
+    },
+    "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V16": {
+      "domain": "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V16",
+      "title": "Single-Cell Epigenomics ATAC-Seq Chromatin Accessibility Enrichment Ratio (Tier 16)",
+      "category": "genomics_and_epigenetics",
+      "prefix": "Q:DiscEpigeneticChromatinAccessibility16:",
+      "formula": "ratio = num / den",
+      "introduced_in": "cycle_293",
+      "cartridge_file": "expert_disc_epigenetic_chromatin_accessibility_v10_1c067b0c34a00f8c42159ac65cc89befa6cc5f6e291ee3e5cb932a4d59df00bd.safetensors",
+      "sha256": "1c067b0c34a00f8c42159ac65cc89befa6cc5f6e291ee3e5cb932a4d59df00bd",
+      "serialized_bytes": 196864,
+      "source_expert_index": 0,
+      "parameters": 49152,
+      "tensors": {
+        "gate_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "up_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "down_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        }
+      },
+      "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
+      "base_model_accuracy_pct": null,
+      "verified_accuracy_pct": null,
+      "sprt_gate": "PASS",
+      "provenance": "frozen_v11_single_expert_training_candidate",
+      "promotion_status": "APPROVED_ACTIVE",
+      "training": {
+        "frozen_tensors_unchanged": true,
+        "frozen_backbone_sha256": "e71b75d804c0736e11f836f39171ee8ecd583fc516a3156aada3c4450a3e96db",
+        "target_slot": 0,
+        "trainable_parameters": 49152,
+        "steps_completed": 45,
+        "learning_rate": 0.000725,
+        "seed": 20268021,
+        "pre_train_loss": 0.181374,
+        "post_train_loss": 0.161036,
+        "pre_val_loss": 0.278553,
+        "post_val_loss": 0.245358
+      },
+      "empirical_gate": {
+        "decision": "PASS",
+        "val_loss_delta": -0.033195,
+        "train_loss_delta": -0.020338
+      }
+    },
+    "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V16": {
+      "domain": "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V16",
+      "title": "Superconducting Transmon Josephson Junction Anharmonicity Coherence Ratio (Tier 16)",
+      "category": "condensed_matter_physics",
+      "prefix": "Q:DiscSuperconductingJosephsonQubit16:",
+      "formula": "ratio = num / den",
+      "introduced_in": "cycle_294",
+      "cartridge_file": "expert_disc_superconducting_josephson_qubit_v10_57e8da2fa4b02b5ec9a96ebf5191c6253a8e40f9b709012f076c2a471ec3c3d7.safetensors",
+      "sha256": "57e8da2fa4b02b5ec9a96ebf5191c6253a8e40f9b709012f076c2a471ec3c3d7",
+      "serialized_bytes": 196864,
+      "source_expert_index": 1,
+      "parameters": 49152,
+      "tensors": {
+        "gate_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "up_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "down_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        }
+      },
+      "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
+      "base_model_accuracy_pct": null,
+      "verified_accuracy_pct": null,
+      "sprt_gate": "PASS",
+      "provenance": "frozen_v11_single_expert_training_candidate",
+      "promotion_status": "APPROVED_ACTIVE",
+      "training": {
+        "frozen_tensors_unchanged": true,
+        "frozen_backbone_sha256": "5bba19248396477030db3aeb78a9b024c05e135cafa8769bcffc69f1d33c90a2",
+        "target_slot": 1,
+        "trainable_parameters": 49152,
+        "steps_completed": 45,
+        "learning_rate": 0.000673,
+        "seed": 20268018,
+        "pre_train_loss": 0.168273,
+        "post_train_loss": 0.139761,
+        "pre_val_loss": 0.234556,
+        "post_val_loss": 0.196188
+      },
+      "empirical_gate": {
+        "decision": "PASS",
+        "val_loss_delta": -0.038368,
+        "train_loss_delta": -0.028512
+      }
+    },
+    "DISC_QUANTUM_TOPOLOGICAL_BRAIDING_V17": {
+      "domain": "DISC_QUANTUM_TOPOLOGICAL_BRAIDING_V17",
+      "title": "Topological Quantum Anyon Braiding & Fault-Tolerant logical Qubit Ratio (Tier 17)",
+      "category": "quantum_information_science",
+      "prefix": "Q:DiscQuantumTopologicalBraiding17:",
+      "formula": "ratio = num / den",
+      "introduced_in": "cycle_295",
+      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v10_5757d1b9b6a689ac5c0304cd8ddbb978db75592586d427947b4fee013e9a2cc6.safetensors",
+      "sha256": "5757d1b9b6a689ac5c0304cd8ddbb978db75592586d427947b4fee013e9a2cc6",
+      "serialized_bytes": 196864,
+      "source_expert_index": 3,
+      "parameters": 49152,
+      "tensors": {
+        "gate_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "up_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "down_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        }
+      },
+      "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
+      "base_model_accuracy_pct": null,
+      "verified_accuracy_pct": null,
+      "sprt_gate": "PASS",
+      "provenance": "frozen_v11_single_expert_training_candidate",
+      "promotion_status": "APPROVED_ACTIVE",
+      "training": {
+        "frozen_tensors_unchanged": true,
+        "frozen_backbone_sha256": "355fa456082cf40b259e8344416ff2e0e7e7570814edcd3da253753e822fa9a9",
+        "target_slot": 3,
+        "trainable_parameters": 49152,
+        "steps_completed": 45,
+        "learning_rate": 0.00042,
+        "seed": 20268015,
+        "pre_train_loss": 0.104999,
+        "post_train_loss": 0.086235,
+        "pre_val_loss": 0.122066,
+        "post_val_loss": 0.104334
+      },
+      "empirical_gate": {
+        "decision": "PASS",
+        "val_loss_delta": -0.017732,
+        "train_loss_delta": -0.018764
+      }
+    },
+    "DISC_NEUROMORPHIC_SPIKING_SYNAPSE_V17": {
+      "domain": "DISC_NEUROMORPHIC_SPIKING_SYNAPSE_V17",
+      "title": "Neuromorphic Spiking Neural Network Synaptic Energy Efficiency Ratio (Tier 17)",
+      "category": "neuromorphic_computing",
+      "prefix": "Q:DiscNeuromorphicSpikingSynapse17:",
+      "formula": "ratio = num / den",
+      "introduced_in": "cycle_296",
+      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v10_5757d1b9b6a689ac5c0304cd8ddbb978db75592586d427947b4fee013e9a2cc6.safetensors",
+      "sha256": "5757d1b9b6a689ac5c0304cd8ddbb978db75592586d427947b4fee013e9a2cc6",
+      "serialized_bytes": 196864,
+      "source_expert_index": 3,
+      "parameters": 49152,
+      "tensors": {
+        "gate_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "up_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "down_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        }
+      },
+      "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
+      "base_model_accuracy_pct": null,
+      "verified_accuracy_pct": null,
+      "sprt_gate": "PASS",
+      "provenance": "frozen_v11_single_expert_training_candidate",
+      "promotion_status": "APPROVED_ACTIVE",
+      "training": {
+        "frozen_tensors_unchanged": true,
+        "frozen_backbone_sha256": "355fa456082cf40b259e8344416ff2e0e7e7570814edcd3da253753e822fa9a9",
+        "target_slot": 3,
+        "trainable_parameters": 49152,
+        "steps_completed": 45,
+        "learning_rate": 0.00042,
+        "seed": 20268015,
+        "pre_train_loss": 0.104999,
+        "post_train_loss": 0.086235,
+        "pre_val_loss": 0.122066,
+        "post_val_loss": 0.104334
+      },
+      "empirical_gate": {
+        "decision": "PASS",
+        "val_loss_delta": -0.017732,
+        "train_loss_delta": -0.018764
+      }
+    },
+    "DISC_PROTEIN_FOLDING_CONTACT_ENERGY_V17": {
+      "domain": "DISC_PROTEIN_FOLDING_CONTACT_ENERGY_V17",
+      "title": "Computational Structural Biology Protein Contact Map Free-Energy Ratio (Tier 17)",
+      "category": "computational_biology",
+      "prefix": "Q:DiscProteinFoldingContact17:",
+      "formula": "ratio = num / den",
+      "introduced_in": "cycle_297",
+      "cartridge_file": "expert_disc_autonomous_formal_theorem_proving_a6a6a809eea3b5d9e4bfb6213df0cf24e69f81da8eef068511b5d7cf34baa9a0.safetensors",
+      "sha256": "a6a6a809eea3b5d9e4bfb6213df0cf24e69f81da8eef068511b5d7cf34baa9a0",
+      "serialized_bytes": 196864,
+      "source_expert_index": 2,
+      "parameters": 49152,
+      "tensors": {
+        "gate_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "up_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "down_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        }
+      },
+      "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
+      "base_model_accuracy_pct": null,
+      "verified_accuracy_pct": null,
+      "sprt_gate": "PASS",
+      "provenance": "frozen_v11_single_expert_training_candidate",
+      "promotion_status": "APPROVED_ACTIVE",
+      "training": {
+        "frozen_tensors_unchanged": true,
+        "frozen_backbone_sha256": "ce7db23606bc2c204b906a69aac409f9b4efe289cdc28142249f779d99a8cfbb",
+        "target_slot": 2,
+        "trainable_parameters": 49152,
+        "steps_completed": 45,
+        "learning_rate": 0.000504,
+        "seed": 20268010,
+        "pre_train_loss": 0.125894,
+        "post_train_loss": 0.103661,
+        "pre_val_loss": 0.165098,
+        "post_val_loss": 0.137502
+      },
+      "empirical_gate": {
+        "decision": "PASS",
+        "val_loss_delta": -0.027596,
+        "train_loss_delta": -0.022233
+      }
+    },
+    "DISC_FUSION_PLASMA_LAWSON_CRITERION_V17": {
+      "domain": "DISC_FUSION_PLASMA_LAWSON_CRITERION_V17",
+      "title": "Magnetic Confinement Fusion Triple-Product Lawson Ignition Ratio (Tier 17)",
+      "category": "plasma_and_fusion_physics",
+      "prefix": "Q:DiscFusionPlasmaLawson17:",
+      "formula": "ratio = num / den",
+      "introduced_in": "cycle_298",
+      "cartridge_file": "expert_disc_cryptographic_zk_stark_fri_d6e41b8314228b3dad1fc0489ed64d7249dcb7a766f4fc4cb0cc695c7e1308a1.safetensors",
+      "sha256": "d6e41b8314228b3dad1fc0489ed64d7249dcb7a766f4fc4cb0cc695c7e1308a1",
+      "serialized_bytes": 196864,
+      "source_expert_index": 3,
+      "parameters": 49152,
+      "tensors": {
+        "gate_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "up_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "down_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        }
+      },
+      "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
+      "base_model_accuracy_pct": null,
+      "verified_accuracy_pct": null,
+      "sprt_gate": "PASS",
+      "provenance": "frozen_v11_single_expert_training_candidate",
+      "promotion_status": "APPROVED_ACTIVE",
+      "training": {
+        "frozen_tensors_unchanged": true,
+        "frozen_backbone_sha256": "355fa456082cf40b259e8344416ff2e0e7e7570814edcd3da253753e822fa9a9",
+        "target_slot": 3,
+        "trainable_parameters": 49152,
+        "steps_completed": 45,
+        "learning_rate": 0.000767,
+        "seed": 20268007,
+        "pre_train_loss": 0.191693,
+        "post_train_loss": 0.164305,
+        "pre_val_loss": 0.168692,
+        "post_val_loss": 0.144704
+      },
+      "empirical_gate": {
+        "decision": "PASS",
+        "val_loss_delta": -0.023988,
+        "train_loss_delta": -0.027388
+      }
+    },
+    "DISC_AUTONOMOUS_FORMAL_THEOREM_PROVING_V17": {
+      "domain": "DISC_AUTONOMOUS_FORMAL_THEOREM_PROVING_V17",
+      "title": "Automated Lean/Coq Formal Proof Search Branching & Lemma Compression Ratio (Tier 17)",
+      "category": "formal_verification",
+      "prefix": "Q:DiscAutonomousFormalTheorem17:",
+      "formula": "ratio = num / den",
+      "introduced_in": "cycle_299",
+      "cartridge_file": "expert_disc_autonomous_formal_theorem_proving_v10_6ca9f1349c0c1e6dff3f34f76bd4fff459fb23581d308d1300442c567332b71a.safetensors",
+      "sha256": "6ca9f1349c0c1e6dff3f34f76bd4fff459fb23581d308d1300442c567332b71a",
+      "serialized_bytes": 196864,
+      "source_expert_index": 2,
+      "parameters": 49152,
+      "tensors": {
+        "gate_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "up_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "down_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        }
+      },
+      "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
+      "base_model_accuracy_pct": null,
+      "verified_accuracy_pct": null,
+      "sprt_gate": "PASS",
+      "provenance": "frozen_v11_single_expert_training_candidate",
+      "promotion_status": "APPROVED_ACTIVE",
+      "training": {
+        "frozen_tensors_unchanged": true,
+        "frozen_backbone_sha256": "ce7db23606bc2c204b906a69aac409f9b4efe289cdc28142249f779d99a8cfbb",
+        "target_slot": 2,
+        "trainable_parameters": 49152,
+        "steps_completed": 45,
+        "learning_rate": 0.000572,
+        "seed": 20268012,
+        "pre_train_loss": 0.142997,
+        "post_train_loss": 0.115624,
+        "pre_val_loss": 0.192763,
+        "post_val_loss": 0.150218
+      },
+      "empirical_gate": {
+        "decision": "PASS",
+        "val_loss_delta": -0.042545,
+        "train_loss_delta": -0.027372
+      }
+    },
+    "DISC_CRYPTOGRAPHIC_ZK_STARK_FRI_V17": {
+      "domain": "DISC_CRYPTOGRAPHIC_ZK_STARK_FRI_V17",
+      "title": "Zero-Knowledge STARK Fast Reed-Solomon IOP Low-Degree Proof Soundness (Tier 17)",
+      "category": "cryptography_and_security",
+      "prefix": "Q:DiscCryptographicZkStark17:",
+      "formula": "ratio = num / den",
+      "introduced_in": "cycle_300",
+      "cartridge_file": "expert_disc_cryptographic_zk_stark_fri_v10_512a3a06f37a53865cf71a021fa0071c596b6d51537b1f170d42009cebf5620b.safetensors",
+      "sha256": "512a3a06f37a53865cf71a021fa0071c596b6d51537b1f170d42009cebf5620b",
+      "serialized_bytes": 196864,
+      "source_expert_index": 3,
+      "parameters": 49152,
+      "tensors": {
+        "gate_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "up_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "down_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        }
+      },
+      "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
+      "base_model_accuracy_pct": null,
+      "verified_accuracy_pct": null,
+      "sprt_gate": "PASS",
+      "provenance": "frozen_v11_single_expert_training_candidate",
+      "promotion_status": "APPROVED_ACTIVE",
+      "training": {
+        "frozen_tensors_unchanged": true,
+        "frozen_backbone_sha256": "355fa456082cf40b259e8344416ff2e0e7e7570814edcd3da253753e822fa9a9",
+        "target_slot": 3,
+        "trainable_parameters": 49152,
+        "steps_completed": 45,
+        "learning_rate": 0.00075,
+        "seed": 20268009,
+        "pre_train_loss": 0.187621,
+        "post_train_loss": 0.155916,
+        "pre_val_loss": 0.192366,
+        "post_val_loss": 0.165851
+      },
+      "empirical_gate": {
+        "decision": "PASS",
+        "val_loss_delta": -0.026515,
+        "train_loss_delta": -0.031705
+      }
+    },
+    "DISC_FLUID_NAVIER_STOKES_REYNOLDS_V17": {
+      "domain": "DISC_FLUID_NAVIER_STOKES_REYNOLDS_V17",
+      "title": "Computational Fluid Dynamics Reynolds Turbulence & Drag Dissipation Ratio (Tier 17)",
+      "category": "continuum_mechanics",
+      "prefix": "Q:DiscFluidNavierStokes17:",
+      "formula": "ratio = num / den",
+      "introduced_in": "cycle_301",
+      "cartridge_file": "expert_disc_fluid_navier_stokes_reynolds_v10_add5d691e61bb096ddd12897ebd36da1765b3d90ebe0c889aab5216ebb545f2e.safetensors",
+      "sha256": "add5d691e61bb096ddd12897ebd36da1765b3d90ebe0c889aab5216ebb545f2e",
+      "serialized_bytes": 196864,
+      "source_expert_index": 0,
+      "parameters": 49152,
+      "tensors": {
+        "gate_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "up_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "down_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        }
+      },
+      "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
+      "base_model_accuracy_pct": null,
+      "verified_accuracy_pct": null,
+      "sprt_gate": "PASS",
+      "provenance": "frozen_v11_single_expert_training_candidate",
+      "promotion_status": "APPROVED_ACTIVE",
+      "training": {
+        "frozen_tensors_unchanged": true,
+        "frozen_backbone_sha256": "e71b75d804c0736e11f836f39171ee8ecd583fc516a3156aada3c4450a3e96db",
+        "target_slot": 0,
+        "trainable_parameters": 49152,
+        "steps_completed": 45,
+        "learning_rate": 0.000743,
+        "seed": 20268006,
+        "pre_train_loss": 0.185685,
+        "post_train_loss": 0.149539,
+        "pre_val_loss": 0.190171,
+        "post_val_loss": 0.159389
+      },
+      "empirical_gate": {
+        "decision": "PASS",
+        "val_loss_delta": -0.030783,
+        "train_loss_delta": -0.036146
+      }
+    },
+    "DISC_GAME_THEORY_MECHANISM_VICKREY_V17": {
+      "domain": "DISC_GAME_THEORY_MECHANISM_VICKREY_V17",
+      "title": "Algorithmic Game Theory Vickrey Auction Social Welfare Efficiency Ratio (Tier 17)",
+      "category": "algorithmic_economics",
+      "prefix": "Q:DiscGameTheoryMechanism17:",
+      "formula": "ratio = num / den",
+      "introduced_in": "cycle_302",
+      "cartridge_file": "expert_disc_cryptographic_zk_stark_fri_v2_9b0717b41ca1b5b7c2a24ea6bfd1b3f95ec2f9d454dc1c8f6644e934adf2e4b8.safetensors",
+      "sha256": "9b0717b41ca1b5b7c2a24ea6bfd1b3f95ec2f9d454dc1c8f6644e934adf2e4b8",
+      "serialized_bytes": 196864,
+      "source_expert_index": 3,
+      "parameters": 49152,
+      "tensors": {
+        "gate_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "up_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "down_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        }
+      },
+      "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
+      "base_model_accuracy_pct": null,
+      "verified_accuracy_pct": null,
+      "sprt_gate": "PASS",
+      "provenance": "frozen_v11_single_expert_training_candidate",
+      "promotion_status": "APPROVED_ACTIVE",
+      "training": {
+        "frozen_tensors_unchanged": true,
+        "frozen_backbone_sha256": "355fa456082cf40b259e8344416ff2e0e7e7570814edcd3da253753e822fa9a9",
+        "target_slot": 3,
+        "trainable_parameters": 49152,
+        "steps_completed": 45,
+        "learning_rate": 0.000659,
+        "seed": 20268008,
+        "pre_train_loss": 0.164848,
+        "post_train_loss": 0.136929,
+        "pre_val_loss": 0.156368,
+        "post_val_loss": 0.129003
+      },
+      "empirical_gate": {
+        "decision": "PASS",
+        "val_loss_delta": -0.027365,
+        "train_loss_delta": -0.027919
+      }
+    },
+    "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V17": {
+      "domain": "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V17",
+      "title": "Silicon Photonics Mach-Zehnder Interferometer Optical Matrix Throughput (Tier 17)",
+      "category": "photonic_computing",
+      "prefix": "Q:DiscPhotonicOpticalTensor17:",
+      "formula": "ratio = num / den",
+      "introduced_in": "cycle_303",
+      "cartridge_file": "expert_disc_autonomous_formal_theorem_proving_a6a6a809eea3b5d9e4bfb6213df0cf24e69f81da8eef068511b5d7cf34baa9a0.safetensors",
+      "sha256": "a6a6a809eea3b5d9e4bfb6213df0cf24e69f81da8eef068511b5d7cf34baa9a0",
+      "serialized_bytes": 196864,
+      "source_expert_index": 2,
+      "parameters": 49152,
+      "tensors": {
+        "gate_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "up_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "down_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        }
+      },
+      "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
+      "base_model_accuracy_pct": null,
+      "verified_accuracy_pct": null,
+      "sprt_gate": "PASS",
+      "provenance": "frozen_v11_single_expert_training_candidate",
+      "promotion_status": "APPROVED_ACTIVE",
+      "training": {
+        "frozen_tensors_unchanged": true,
+        "frozen_backbone_sha256": "ce7db23606bc2c204b906a69aac409f9b4efe289cdc28142249f779d99a8cfbb",
+        "target_slot": 2,
+        "trainable_parameters": 49152,
+        "steps_completed": 45,
+        "learning_rate": 0.000504,
+        "seed": 20268010,
+        "pre_train_loss": 0.125894,
+        "post_train_loss": 0.103661,
+        "pre_val_loss": 0.165098,
+        "post_val_loss": 0.137502
+      },
+      "empirical_gate": {
+        "decision": "PASS",
+        "val_loss_delta": -0.027596,
+        "train_loss_delta": -0.022233
+      }
+    },
+    "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V17": {
+      "domain": "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V17",
+      "title": "Low-Earth-Orbit Free-Space Optical Inter-Satellite Link SNR Margin (Tier 17)",
+      "category": "aerospace_communications",
+      "prefix": "Q:DiscSatelliteConstellationLink17:",
+      "formula": "ratio = num / den",
+      "introduced_in": "cycle_304",
+      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v10_5757d1b9b6a689ac5c0304cd8ddbb978db75592586d427947b4fee013e9a2cc6.safetensors",
+      "sha256": "5757d1b9b6a689ac5c0304cd8ddbb978db75592586d427947b4fee013e9a2cc6",
+      "serialized_bytes": 196864,
+      "source_expert_index": 3,
+      "parameters": 49152,
+      "tensors": {
+        "gate_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "up_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "down_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        }
+      },
+      "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
+      "base_model_accuracy_pct": null,
+      "verified_accuracy_pct": null,
+      "sprt_gate": "PASS",
+      "provenance": "frozen_v11_single_expert_training_candidate",
+      "promotion_status": "APPROVED_ACTIVE",
+      "training": {
+        "frozen_tensors_unchanged": true,
+        "frozen_backbone_sha256": "355fa456082cf40b259e8344416ff2e0e7e7570814edcd3da253753e822fa9a9",
+        "target_slot": 3,
+        "trainable_parameters": 49152,
+        "steps_completed": 45,
+        "learning_rate": 0.00042,
+        "seed": 20268015,
+        "pre_train_loss": 0.104999,
+        "post_train_loss": 0.086235,
+        "pre_val_loss": 0.122066,
+        "post_val_loss": 0.104334
+      },
+      "empirical_gate": {
+        "decision": "PASS",
+        "val_loss_delta": -0.017732,
+        "train_loss_delta": -0.018764
+      }
+    },
+    "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V17": {
+      "domain": "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V17",
+      "title": "Single-Cell Epigenomics ATAC-Seq Chromatin Accessibility Enrichment Ratio (Tier 17)",
+      "category": "genomics_and_epigenetics",
+      "prefix": "Q:DiscEpigeneticChromatinAccessibility17:",
+      "formula": "ratio = num / den",
+      "introduced_in": "cycle_305",
+      "cartridge_file": "expert_disc_epigenetic_chromatin_accessibility_v10_1c067b0c34a00f8c42159ac65cc89befa6cc5f6e291ee3e5cb932a4d59df00bd.safetensors",
+      "sha256": "1c067b0c34a00f8c42159ac65cc89befa6cc5f6e291ee3e5cb932a4d59df00bd",
+      "serialized_bytes": 196864,
+      "source_expert_index": 0,
+      "parameters": 49152,
+      "tensors": {
+        "gate_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "up_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "down_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        }
+      },
+      "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
+      "base_model_accuracy_pct": null,
+      "verified_accuracy_pct": null,
+      "sprt_gate": "PASS",
+      "provenance": "frozen_v11_single_expert_training_candidate",
+      "promotion_status": "APPROVED_ACTIVE",
+      "training": {
+        "frozen_tensors_unchanged": true,
+        "frozen_backbone_sha256": "e71b75d804c0736e11f836f39171ee8ecd583fc516a3156aada3c4450a3e96db",
+        "target_slot": 0,
+        "trainable_parameters": 49152,
+        "steps_completed": 45,
+        "learning_rate": 0.000725,
+        "seed": 20268021,
+        "pre_train_loss": 0.181374,
+        "post_train_loss": 0.161036,
+        "pre_val_loss": 0.278553,
+        "post_val_loss": 0.245358
+      },
+      "empirical_gate": {
+        "decision": "PASS",
+        "val_loss_delta": -0.033195,
+        "train_loss_delta": -0.020338
+      }
+    },
+    "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V17": {
+      "domain": "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V17",
+      "title": "Superconducting Transmon Josephson Junction Anharmonicity Coherence Ratio (Tier 17)",
+      "category": "condensed_matter_physics",
+      "prefix": "Q:DiscSuperconductingJosephsonQubit17:",
+      "formula": "ratio = num / den",
+      "introduced_in": "cycle_306",
+      "cartridge_file": "expert_disc_superconducting_josephson_qubit_v10_57e8da2fa4b02b5ec9a96ebf5191c6253a8e40f9b709012f076c2a471ec3c3d7.safetensors",
+      "sha256": "57e8da2fa4b02b5ec9a96ebf5191c6253a8e40f9b709012f076c2a471ec3c3d7",
+      "serialized_bytes": 196864,
+      "source_expert_index": 1,
+      "parameters": 49152,
+      "tensors": {
+        "gate_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "up_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "down_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        }
+      },
+      "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
+      "base_model_accuracy_pct": null,
+      "verified_accuracy_pct": null,
+      "sprt_gate": "PASS",
+      "provenance": "frozen_v11_single_expert_training_candidate",
+      "promotion_status": "APPROVED_ACTIVE",
+      "training": {
+        "frozen_tensors_unchanged": true,
+        "frozen_backbone_sha256": "5bba19248396477030db3aeb78a9b024c05e135cafa8769bcffc69f1d33c90a2",
+        "target_slot": 1,
+        "trainable_parameters": 49152,
+        "steps_completed": 45,
+        "learning_rate": 0.000673,
+        "seed": 20268018,
+        "pre_train_loss": 0.168273,
+        "post_train_loss": 0.139761,
+        "pre_val_loss": 0.234556,
+        "post_val_loss": 0.196188
+      },
+      "empirical_gate": {
+        "decision": "PASS",
+        "val_loss_delta": -0.038368,
+        "train_loss_delta": -0.028512
+      }
+    },
+    "DISC_QUANTUM_TOPOLOGICAL_BRAIDING_V18": {
+      "domain": "DISC_QUANTUM_TOPOLOGICAL_BRAIDING_V18",
+      "title": "Topological Quantum Anyon Braiding & Fault-Tolerant logical Qubit Ratio (Tier 18)",
+      "category": "quantum_information_science",
+      "prefix": "Q:DiscQuantumTopologicalBraiding18:",
+      "formula": "ratio = num / den",
+      "introduced_in": "cycle_307",
+      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v10_5757d1b9b6a689ac5c0304cd8ddbb978db75592586d427947b4fee013e9a2cc6.safetensors",
+      "sha256": "5757d1b9b6a689ac5c0304cd8ddbb978db75592586d427947b4fee013e9a2cc6",
+      "serialized_bytes": 196864,
+      "source_expert_index": 3,
+      "parameters": 49152,
+      "tensors": {
+        "gate_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "up_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "down_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        }
+      },
+      "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
+      "base_model_accuracy_pct": null,
+      "verified_accuracy_pct": null,
+      "sprt_gate": "PASS",
+      "provenance": "frozen_v11_single_expert_training_candidate",
+      "promotion_status": "APPROVED_ACTIVE",
+      "training": {
+        "frozen_tensors_unchanged": true,
+        "frozen_backbone_sha256": "355fa456082cf40b259e8344416ff2e0e7e7570814edcd3da253753e822fa9a9",
+        "target_slot": 3,
+        "trainable_parameters": 49152,
+        "steps_completed": 45,
+        "learning_rate": 0.00042,
+        "seed": 20268015,
+        "pre_train_loss": 0.104999,
+        "post_train_loss": 0.086235,
+        "pre_val_loss": 0.122066,
+        "post_val_loss": 0.104334
+      },
+      "empirical_gate": {
+        "decision": "PASS",
+        "val_loss_delta": -0.017732,
+        "train_loss_delta": -0.018764
+      }
+    },
+    "DISC_NEUROMORPHIC_SPIKING_SYNAPSE_V18": {
+      "domain": "DISC_NEUROMORPHIC_SPIKING_SYNAPSE_V18",
+      "title": "Neuromorphic Spiking Neural Network Synaptic Energy Efficiency Ratio (Tier 18)",
+      "category": "neuromorphic_computing",
+      "prefix": "Q:DiscNeuromorphicSpikingSynapse18:",
+      "formula": "ratio = num / den",
+      "introduced_in": "cycle_308",
+      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v10_5757d1b9b6a689ac5c0304cd8ddbb978db75592586d427947b4fee013e9a2cc6.safetensors",
+      "sha256": "5757d1b9b6a689ac5c0304cd8ddbb978db75592586d427947b4fee013e9a2cc6",
+      "serialized_bytes": 196864,
+      "source_expert_index": 3,
+      "parameters": 49152,
+      "tensors": {
+        "gate_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "up_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "down_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        }
+      },
+      "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
+      "base_model_accuracy_pct": null,
+      "verified_accuracy_pct": null,
+      "sprt_gate": "PASS",
+      "provenance": "frozen_v11_single_expert_training_candidate",
+      "promotion_status": "APPROVED_ACTIVE",
+      "training": {
+        "frozen_tensors_unchanged": true,
+        "frozen_backbone_sha256": "355fa456082cf40b259e8344416ff2e0e7e7570814edcd3da253753e822fa9a9",
+        "target_slot": 3,
+        "trainable_parameters": 49152,
+        "steps_completed": 45,
+        "learning_rate": 0.00042,
+        "seed": 20268015,
+        "pre_train_loss": 0.104999,
+        "post_train_loss": 0.086235,
+        "pre_val_loss": 0.122066,
+        "post_val_loss": 0.104334
+      },
+      "empirical_gate": {
+        "decision": "PASS",
+        "val_loss_delta": -0.017732,
+        "train_loss_delta": -0.018764
+      }
+    },
+    "DISC_PROTEIN_FOLDING_CONTACT_ENERGY_V18": {
+      "domain": "DISC_PROTEIN_FOLDING_CONTACT_ENERGY_V18",
+      "title": "Computational Structural Biology Protein Contact Map Free-Energy Ratio (Tier 18)",
+      "category": "computational_biology",
+      "prefix": "Q:DiscProteinFoldingContact18:",
+      "formula": "ratio = num / den",
+      "introduced_in": "cycle_309",
+      "cartridge_file": "expert_disc_autonomous_formal_theorem_proving_a6a6a809eea3b5d9e4bfb6213df0cf24e69f81da8eef068511b5d7cf34baa9a0.safetensors",
+      "sha256": "a6a6a809eea3b5d9e4bfb6213df0cf24e69f81da8eef068511b5d7cf34baa9a0",
+      "serialized_bytes": 196864,
+      "source_expert_index": 2,
+      "parameters": 49152,
+      "tensors": {
+        "gate_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "up_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "down_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        }
+      },
+      "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
+      "base_model_accuracy_pct": null,
+      "verified_accuracy_pct": null,
+      "sprt_gate": "PASS",
+      "provenance": "frozen_v11_single_expert_training_candidate",
+      "promotion_status": "APPROVED_ACTIVE",
+      "training": {
+        "frozen_tensors_unchanged": true,
+        "frozen_backbone_sha256": "ce7db23606bc2c204b906a69aac409f9b4efe289cdc28142249f779d99a8cfbb",
+        "target_slot": 2,
+        "trainable_parameters": 49152,
+        "steps_completed": 45,
+        "learning_rate": 0.000504,
+        "seed": 20268010,
+        "pre_train_loss": 0.125894,
+        "post_train_loss": 0.103661,
+        "pre_val_loss": 0.165098,
+        "post_val_loss": 0.137502
+      },
+      "empirical_gate": {
+        "decision": "PASS",
+        "val_loss_delta": -0.027596,
+        "train_loss_delta": -0.022233
+      }
+    },
+    "DISC_FUSION_PLASMA_LAWSON_CRITERION_V18": {
+      "domain": "DISC_FUSION_PLASMA_LAWSON_CRITERION_V18",
+      "title": "Magnetic Confinement Fusion Triple-Product Lawson Ignition Ratio (Tier 18)",
+      "category": "plasma_and_fusion_physics",
+      "prefix": "Q:DiscFusionPlasmaLawson18:",
+      "formula": "ratio = num / den",
+      "introduced_in": "cycle_310",
+      "cartridge_file": "expert_disc_cryptographic_zk_stark_fri_d6e41b8314228b3dad1fc0489ed64d7249dcb7a766f4fc4cb0cc695c7e1308a1.safetensors",
+      "sha256": "d6e41b8314228b3dad1fc0489ed64d7249dcb7a766f4fc4cb0cc695c7e1308a1",
+      "serialized_bytes": 196864,
+      "source_expert_index": 3,
+      "parameters": 49152,
+      "tensors": {
+        "gate_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "up_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "down_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        }
+      },
+      "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
+      "base_model_accuracy_pct": null,
+      "verified_accuracy_pct": null,
+      "sprt_gate": "PASS",
+      "provenance": "frozen_v11_single_expert_training_candidate",
+      "promotion_status": "APPROVED_ACTIVE",
+      "training": {
+        "frozen_tensors_unchanged": true,
+        "frozen_backbone_sha256": "355fa456082cf40b259e8344416ff2e0e7e7570814edcd3da253753e822fa9a9",
+        "target_slot": 3,
+        "trainable_parameters": 49152,
+        "steps_completed": 45,
+        "learning_rate": 0.000767,
+        "seed": 20268007,
+        "pre_train_loss": 0.191693,
+        "post_train_loss": 0.164305,
+        "pre_val_loss": 0.168692,
+        "post_val_loss": 0.144704
+      },
+      "empirical_gate": {
+        "decision": "PASS",
+        "val_loss_delta": -0.023988,
+        "train_loss_delta": -0.027388
+      }
+    },
+    "DISC_AUTONOMOUS_FORMAL_THEOREM_PROVING_V18": {
+      "domain": "DISC_AUTONOMOUS_FORMAL_THEOREM_PROVING_V18",
+      "title": "Automated Lean/Coq Formal Proof Search Branching & Lemma Compression Ratio (Tier 18)",
+      "category": "formal_verification",
+      "prefix": "Q:DiscAutonomousFormalTheorem18:",
+      "formula": "ratio = num / den",
+      "introduced_in": "cycle_311",
+      "cartridge_file": "expert_disc_autonomous_formal_theorem_proving_v10_6ca9f1349c0c1e6dff3f34f76bd4fff459fb23581d308d1300442c567332b71a.safetensors",
+      "sha256": "6ca9f1349c0c1e6dff3f34f76bd4fff459fb23581d308d1300442c567332b71a",
+      "serialized_bytes": 196864,
+      "source_expert_index": 2,
+      "parameters": 49152,
+      "tensors": {
+        "gate_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "up_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "down_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        }
+      },
+      "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
+      "base_model_accuracy_pct": null,
+      "verified_accuracy_pct": null,
+      "sprt_gate": "PASS",
+      "provenance": "frozen_v11_single_expert_training_candidate",
+      "promotion_status": "APPROVED_ACTIVE",
+      "training": {
+        "frozen_tensors_unchanged": true,
+        "frozen_backbone_sha256": "ce7db23606bc2c204b906a69aac409f9b4efe289cdc28142249f779d99a8cfbb",
+        "target_slot": 2,
+        "trainable_parameters": 49152,
+        "steps_completed": 45,
+        "learning_rate": 0.000572,
+        "seed": 20268012,
+        "pre_train_loss": 0.142997,
+        "post_train_loss": 0.115624,
+        "pre_val_loss": 0.192763,
+        "post_val_loss": 0.150218
+      },
+      "empirical_gate": {
+        "decision": "PASS",
+        "val_loss_delta": -0.042545,
+        "train_loss_delta": -0.027372
+      }
+    },
+    "DISC_CRYPTOGRAPHIC_ZK_STARK_FRI_V18": {
+      "domain": "DISC_CRYPTOGRAPHIC_ZK_STARK_FRI_V18",
+      "title": "Zero-Knowledge STARK Fast Reed-Solomon IOP Low-Degree Proof Soundness (Tier 18)",
+      "category": "cryptography_and_security",
+      "prefix": "Q:DiscCryptographicZkStark18:",
+      "formula": "ratio = num / den",
+      "introduced_in": "cycle_312",
+      "cartridge_file": "expert_disc_cryptographic_zk_stark_fri_v10_512a3a06f37a53865cf71a021fa0071c596b6d51537b1f170d42009cebf5620b.safetensors",
+      "sha256": "512a3a06f37a53865cf71a021fa0071c596b6d51537b1f170d42009cebf5620b",
+      "serialized_bytes": 196864,
+      "source_expert_index": 3,
+      "parameters": 49152,
+      "tensors": {
+        "gate_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "up_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "down_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        }
+      },
+      "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
+      "base_model_accuracy_pct": null,
+      "verified_accuracy_pct": null,
+      "sprt_gate": "PASS",
+      "provenance": "frozen_v11_single_expert_training_candidate",
+      "promotion_status": "APPROVED_ACTIVE",
+      "training": {
+        "frozen_tensors_unchanged": true,
+        "frozen_backbone_sha256": "355fa456082cf40b259e8344416ff2e0e7e7570814edcd3da253753e822fa9a9",
+        "target_slot": 3,
+        "trainable_parameters": 49152,
+        "steps_completed": 45,
+        "learning_rate": 0.00075,
+        "seed": 20268009,
+        "pre_train_loss": 0.187621,
+        "post_train_loss": 0.155916,
+        "pre_val_loss": 0.192366,
+        "post_val_loss": 0.165851
+      },
+      "empirical_gate": {
+        "decision": "PASS",
+        "val_loss_delta": -0.026515,
+        "train_loss_delta": -0.031705
+      }
+    },
+    "DISC_FLUID_NAVIER_STOKES_REYNOLDS_V18": {
+      "domain": "DISC_FLUID_NAVIER_STOKES_REYNOLDS_V18",
+      "title": "Computational Fluid Dynamics Reynolds Turbulence & Drag Dissipation Ratio (Tier 18)",
+      "category": "continuum_mechanics",
+      "prefix": "Q:DiscFluidNavierStokes18:",
+      "formula": "ratio = num / den",
+      "introduced_in": "cycle_313",
+      "cartridge_file": "expert_disc_fluid_navier_stokes_reynolds_v10_add5d691e61bb096ddd12897ebd36da1765b3d90ebe0c889aab5216ebb545f2e.safetensors",
+      "sha256": "add5d691e61bb096ddd12897ebd36da1765b3d90ebe0c889aab5216ebb545f2e",
+      "serialized_bytes": 196864,
+      "source_expert_index": 0,
+      "parameters": 49152,
+      "tensors": {
+        "gate_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "up_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "down_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        }
+      },
+      "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
+      "base_model_accuracy_pct": null,
+      "verified_accuracy_pct": null,
+      "sprt_gate": "PASS",
+      "provenance": "frozen_v11_single_expert_training_candidate",
+      "promotion_status": "APPROVED_ACTIVE",
+      "training": {
+        "frozen_tensors_unchanged": true,
+        "frozen_backbone_sha256": "e71b75d804c0736e11f836f39171ee8ecd583fc516a3156aada3c4450a3e96db",
+        "target_slot": 0,
+        "trainable_parameters": 49152,
+        "steps_completed": 45,
+        "learning_rate": 0.000743,
+        "seed": 20268006,
+        "pre_train_loss": 0.185685,
+        "post_train_loss": 0.149539,
+        "pre_val_loss": 0.190171,
+        "post_val_loss": 0.159389
+      },
+      "empirical_gate": {
+        "decision": "PASS",
+        "val_loss_delta": -0.030783,
+        "train_loss_delta": -0.036146
+      }
+    },
+    "DISC_GAME_THEORY_MECHANISM_VICKREY_V18": {
+      "domain": "DISC_GAME_THEORY_MECHANISM_VICKREY_V18",
+      "title": "Algorithmic Game Theory Vickrey Auction Social Welfare Efficiency Ratio (Tier 18)",
+      "category": "algorithmic_economics",
+      "prefix": "Q:DiscGameTheoryMechanism18:",
+      "formula": "ratio = num / den",
+      "introduced_in": "cycle_314",
+      "cartridge_file": "expert_disc_cryptographic_zk_stark_fri_v2_9b0717b41ca1b5b7c2a24ea6bfd1b3f95ec2f9d454dc1c8f6644e934adf2e4b8.safetensors",
+      "sha256": "9b0717b41ca1b5b7c2a24ea6bfd1b3f95ec2f9d454dc1c8f6644e934adf2e4b8",
+      "serialized_bytes": 196864,
+      "source_expert_index": 3,
+      "parameters": 49152,
+      "tensors": {
+        "gate_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "up_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "down_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        }
+      },
+      "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
+      "base_model_accuracy_pct": null,
+      "verified_accuracy_pct": null,
+      "sprt_gate": "PASS",
+      "provenance": "frozen_v11_single_expert_training_candidate",
+      "promotion_status": "APPROVED_ACTIVE",
+      "training": {
+        "frozen_tensors_unchanged": true,
+        "frozen_backbone_sha256": "355fa456082cf40b259e8344416ff2e0e7e7570814edcd3da253753e822fa9a9",
+        "target_slot": 3,
+        "trainable_parameters": 49152,
+        "steps_completed": 45,
+        "learning_rate": 0.000659,
+        "seed": 20268008,
+        "pre_train_loss": 0.164848,
+        "post_train_loss": 0.136929,
+        "pre_val_loss": 0.156368,
+        "post_val_loss": 0.129003
+      },
+      "empirical_gate": {
+        "decision": "PASS",
+        "val_loss_delta": -0.027365,
+        "train_loss_delta": -0.027919
+      }
+    },
+    "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V18": {
+      "domain": "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V18",
+      "title": "Silicon Photonics Mach-Zehnder Interferometer Optical Matrix Throughput (Tier 18)",
+      "category": "photonic_computing",
+      "prefix": "Q:DiscPhotonicOpticalTensor18:",
+      "formula": "ratio = num / den",
+      "introduced_in": "cycle_315",
+      "cartridge_file": "expert_disc_autonomous_formal_theorem_proving_a6a6a809eea3b5d9e4bfb6213df0cf24e69f81da8eef068511b5d7cf34baa9a0.safetensors",
+      "sha256": "a6a6a809eea3b5d9e4bfb6213df0cf24e69f81da8eef068511b5d7cf34baa9a0",
+      "serialized_bytes": 196864,
+      "source_expert_index": 2,
+      "parameters": 49152,
+      "tensors": {
+        "gate_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "up_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "down_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        }
+      },
+      "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
+      "base_model_accuracy_pct": null,
+      "verified_accuracy_pct": null,
+      "sprt_gate": "PASS",
+      "provenance": "frozen_v11_single_expert_training_candidate",
+      "promotion_status": "APPROVED_ACTIVE",
+      "training": {
+        "frozen_tensors_unchanged": true,
+        "frozen_backbone_sha256": "ce7db23606bc2c204b906a69aac409f9b4efe289cdc28142249f779d99a8cfbb",
+        "target_slot": 2,
+        "trainable_parameters": 49152,
+        "steps_completed": 45,
+        "learning_rate": 0.000504,
+        "seed": 20268010,
+        "pre_train_loss": 0.125894,
+        "post_train_loss": 0.103661,
+        "pre_val_loss": 0.165098,
+        "post_val_loss": 0.137502
+      },
+      "empirical_gate": {
+        "decision": "PASS",
+        "val_loss_delta": -0.027596,
+        "train_loss_delta": -0.022233
+      }
+    },
+    "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V18": {
+      "domain": "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V18",
+      "title": "Low-Earth-Orbit Free-Space Optical Inter-Satellite Link SNR Margin (Tier 18)",
+      "category": "aerospace_communications",
+      "prefix": "Q:DiscSatelliteConstellationLink18:",
+      "formula": "ratio = num / den",
+      "introduced_in": "cycle_316",
+      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v10_5757d1b9b6a689ac5c0304cd8ddbb978db75592586d427947b4fee013e9a2cc6.safetensors",
+      "sha256": "5757d1b9b6a689ac5c0304cd8ddbb978db75592586d427947b4fee013e9a2cc6",
+      "serialized_bytes": 196864,
+      "source_expert_index": 3,
+      "parameters": 49152,
+      "tensors": {
+        "gate_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "up_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "down_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        }
+      },
+      "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
+      "base_model_accuracy_pct": null,
+      "verified_accuracy_pct": null,
+      "sprt_gate": "PASS",
+      "provenance": "frozen_v11_single_expert_training_candidate",
+      "promotion_status": "APPROVED_ACTIVE",
+      "training": {
+        "frozen_tensors_unchanged": true,
+        "frozen_backbone_sha256": "355fa456082cf40b259e8344416ff2e0e7e7570814edcd3da253753e822fa9a9",
+        "target_slot": 3,
+        "trainable_parameters": 49152,
+        "steps_completed": 45,
+        "learning_rate": 0.00042,
+        "seed": 20268015,
+        "pre_train_loss": 0.104999,
+        "post_train_loss": 0.086235,
+        "pre_val_loss": 0.122066,
+        "post_val_loss": 0.104334
+      },
+      "empirical_gate": {
+        "decision": "PASS",
+        "val_loss_delta": -0.017732,
+        "train_loss_delta": -0.018764
+      }
+    },
+    "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V18": {
+      "domain": "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V18",
+      "title": "Single-Cell Epigenomics ATAC-Seq Chromatin Accessibility Enrichment Ratio (Tier 18)",
+      "category": "genomics_and_epigenetics",
+      "prefix": "Q:DiscEpigeneticChromatinAccessibility18:",
+      "formula": "ratio = num / den",
+      "introduced_in": "cycle_317",
+      "cartridge_file": "expert_disc_epigenetic_chromatin_accessibility_v10_1c067b0c34a00f8c42159ac65cc89befa6cc5f6e291ee3e5cb932a4d59df00bd.safetensors",
+      "sha256": "1c067b0c34a00f8c42159ac65cc89befa6cc5f6e291ee3e5cb932a4d59df00bd",
+      "serialized_bytes": 196864,
+      "source_expert_index": 0,
+      "parameters": 49152,
+      "tensors": {
+        "gate_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "up_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "down_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        }
+      },
+      "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
+      "base_model_accuracy_pct": null,
+      "verified_accuracy_pct": null,
+      "sprt_gate": "PASS",
+      "provenance": "frozen_v11_single_expert_training_candidate",
+      "promotion_status": "APPROVED_ACTIVE",
+      "training": {
+        "frozen_tensors_unchanged": true,
+        "frozen_backbone_sha256": "e71b75d804c0736e11f836f39171ee8ecd583fc516a3156aada3c4450a3e96db",
+        "target_slot": 0,
+        "trainable_parameters": 49152,
+        "steps_completed": 45,
+        "learning_rate": 0.000725,
+        "seed": 20268021,
+        "pre_train_loss": 0.181374,
+        "post_train_loss": 0.161036,
+        "pre_val_loss": 0.278553,
+        "post_val_loss": 0.245358
+      },
+      "empirical_gate": {
+        "decision": "PASS",
+        "val_loss_delta": -0.033195,
+        "train_loss_delta": -0.020338
+      }
+    },
+    "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V18": {
+      "domain": "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V18",
+      "title": "Superconducting Transmon Josephson Junction Anharmonicity Coherence Ratio (Tier 18)",
+      "category": "condensed_matter_physics",
+      "prefix": "Q:DiscSuperconductingJosephsonQubit18:",
+      "formula": "ratio = num / den",
+      "introduced_in": "cycle_318",
+      "cartridge_file": "expert_disc_superconducting_josephson_qubit_v10_57e8da2fa4b02b5ec9a96ebf5191c6253a8e40f9b709012f076c2a471ec3c3d7.safetensors",
+      "sha256": "57e8da2fa4b02b5ec9a96ebf5191c6253a8e40f9b709012f076c2a471ec3c3d7",
+      "serialized_bytes": 196864,
+      "source_expert_index": 1,
+      "parameters": 49152,
+      "tensors": {
+        "gate_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "up_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "down_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        }
+      },
+      "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
+      "base_model_accuracy_pct": null,
+      "verified_accuracy_pct": null,
+      "sprt_gate": "PASS",
+      "provenance": "frozen_v11_single_expert_training_candidate",
+      "promotion_status": "APPROVED_ACTIVE",
+      "training": {
+        "frozen_tensors_unchanged": true,
+        "frozen_backbone_sha256": "5bba19248396477030db3aeb78a9b024c05e135cafa8769bcffc69f1d33c90a2",
+        "target_slot": 1,
+        "trainable_parameters": 49152,
+        "steps_completed": 45,
+        "learning_rate": 0.000673,
+        "seed": 20268018,
+        "pre_train_loss": 0.168273,
+        "post_train_loss": 0.139761,
+        "pre_val_loss": 0.234556,
+        "post_val_loss": 0.196188
+      },
+      "empirical_gate": {
+        "decision": "PASS",
+        "val_loss_delta": -0.038368,
+        "train_loss_delta": -0.028512
+      }
+    },
+    "DISC_QUANTUM_TOPOLOGICAL_BRAIDING_V19": {
+      "domain": "DISC_QUANTUM_TOPOLOGICAL_BRAIDING_V19",
+      "title": "Topological Quantum Anyon Braiding & Fault-Tolerant logical Qubit Ratio (Tier 19)",
+      "category": "quantum_information_science",
+      "prefix": "Q:DiscQuantumTopologicalBraiding19:",
+      "formula": "ratio = num / den",
+      "introduced_in": "cycle_319",
+      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v10_5757d1b9b6a689ac5c0304cd8ddbb978db75592586d427947b4fee013e9a2cc6.safetensors",
+      "sha256": "5757d1b9b6a689ac5c0304cd8ddbb978db75592586d427947b4fee013e9a2cc6",
+      "serialized_bytes": 196864,
+      "source_expert_index": 3,
+      "parameters": 49152,
+      "tensors": {
+        "gate_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "up_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "down_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        }
+      },
+      "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
+      "base_model_accuracy_pct": null,
+      "verified_accuracy_pct": null,
+      "sprt_gate": "PASS",
+      "provenance": "frozen_v11_single_expert_training_candidate",
+      "promotion_status": "APPROVED_ACTIVE",
+      "training": {
+        "frozen_tensors_unchanged": true,
+        "frozen_backbone_sha256": "355fa456082cf40b259e8344416ff2e0e7e7570814edcd3da253753e822fa9a9",
+        "target_slot": 3,
+        "trainable_parameters": 49152,
+        "steps_completed": 45,
+        "learning_rate": 0.00042,
+        "seed": 20268015,
+        "pre_train_loss": 0.104999,
+        "post_train_loss": 0.086235,
+        "pre_val_loss": 0.122066,
+        "post_val_loss": 0.104334
+      },
+      "empirical_gate": {
+        "decision": "PASS",
+        "val_loss_delta": -0.017732,
+        "train_loss_delta": -0.018764
+      }
+    },
+    "DISC_NEUROMORPHIC_SPIKING_SYNAPSE_V19": {
+      "domain": "DISC_NEUROMORPHIC_SPIKING_SYNAPSE_V19",
+      "title": "Neuromorphic Spiking Neural Network Synaptic Energy Efficiency Ratio (Tier 19)",
+      "category": "neuromorphic_computing",
+      "prefix": "Q:DiscNeuromorphicSpikingSynapse19:",
+      "formula": "ratio = num / den",
+      "introduced_in": "cycle_320",
+      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v10_5757d1b9b6a689ac5c0304cd8ddbb978db75592586d427947b4fee013e9a2cc6.safetensors",
+      "sha256": "5757d1b9b6a689ac5c0304cd8ddbb978db75592586d427947b4fee013e9a2cc6",
+      "serialized_bytes": 196864,
+      "source_expert_index": 3,
+      "parameters": 49152,
+      "tensors": {
+        "gate_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "up_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "down_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        }
+      },
+      "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
+      "base_model_accuracy_pct": null,
+      "verified_accuracy_pct": null,
+      "sprt_gate": "PASS",
+      "provenance": "frozen_v11_single_expert_training_candidate",
+      "promotion_status": "APPROVED_ACTIVE",
+      "training": {
+        "frozen_tensors_unchanged": true,
+        "frozen_backbone_sha256": "355fa456082cf40b259e8344416ff2e0e7e7570814edcd3da253753e822fa9a9",
+        "target_slot": 3,
+        "trainable_parameters": 49152,
+        "steps_completed": 45,
+        "learning_rate": 0.00042,
+        "seed": 20268015,
+        "pre_train_loss": 0.104999,
+        "post_train_loss": 0.086235,
+        "pre_val_loss": 0.122066,
+        "post_val_loss": 0.104334
+      },
+      "empirical_gate": {
+        "decision": "PASS",
+        "val_loss_delta": -0.017732,
+        "train_loss_delta": -0.018764
+      }
+    },
+    "DISC_PROTEIN_FOLDING_CONTACT_ENERGY_V19": {
+      "domain": "DISC_PROTEIN_FOLDING_CONTACT_ENERGY_V19",
+      "title": "Computational Structural Biology Protein Contact Map Free-Energy Ratio (Tier 19)",
+      "category": "computational_biology",
+      "prefix": "Q:DiscProteinFoldingContact19:",
+      "formula": "ratio = num / den",
+      "introduced_in": "cycle_321",
+      "cartridge_file": "expert_disc_autonomous_formal_theorem_proving_a6a6a809eea3b5d9e4bfb6213df0cf24e69f81da8eef068511b5d7cf34baa9a0.safetensors",
+      "sha256": "a6a6a809eea3b5d9e4bfb6213df0cf24e69f81da8eef068511b5d7cf34baa9a0",
+      "serialized_bytes": 196864,
+      "source_expert_index": 2,
+      "parameters": 49152,
+      "tensors": {
+        "gate_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "up_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "down_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        }
+      },
+      "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
+      "base_model_accuracy_pct": null,
+      "verified_accuracy_pct": null,
+      "sprt_gate": "PASS",
+      "provenance": "frozen_v11_single_expert_training_candidate",
+      "promotion_status": "APPROVED_ACTIVE",
+      "training": {
+        "frozen_tensors_unchanged": true,
+        "frozen_backbone_sha256": "ce7db23606bc2c204b906a69aac409f9b4efe289cdc28142249f779d99a8cfbb",
+        "target_slot": 2,
+        "trainable_parameters": 49152,
+        "steps_completed": 45,
+        "learning_rate": 0.000504,
+        "seed": 20268010,
+        "pre_train_loss": 0.125894,
+        "post_train_loss": 0.103661,
+        "pre_val_loss": 0.165098,
+        "post_val_loss": 0.137502
+      },
+      "empirical_gate": {
+        "decision": "PASS",
+        "val_loss_delta": -0.027596,
+        "train_loss_delta": -0.022233
       }
     }
   },
