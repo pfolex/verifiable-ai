@@ -3201,23 +3201,23 @@ class AutonomousSelfImprovementController:
                 )
                 tier_idx = len(subjects_map) - len(UNIVERSAL_DISCOVERY_CATALOG)
                 base_slug, base_title, base_cat, wiki_s, arxiv_q = open_ended_topics[tier_idx % len(open_ended_topics)]
-                gen_round = (tier_idx // len(open_ended_topics)) + 1
-                suffix = f"_V{gen_round}" if gen_round > 1 else ""
-                subj_id = f"DISC_{base_slug}{suffix}"
-                while subj_id in subjects_map:
-                    gen_round += 1
-                    subj_id = f"DISC_{base_slug}_V{gen_round}"
-                camel = "".join(w.capitalize() for w in base_slug.split("_")[:3]) + (str(gen_round) if gen_round > 1 else "")
-                selected_spec = {
-                    "subject_id": subj_id,
-                    "title": f"{base_title} (Tier {gen_round})" if gen_round > 1 else base_title,
-                    "category": base_cat,
-                    "prefix": f"Q:Disc{camel}:",
-                    "formula": "ratio = num / den",
-                    "wikipedia_slug": wiki_s,
-                    "arxiv_query": arxiv_q,
-                    "expert_slot": len(subjects_map) % 4,
-                }
+                subj_id = f"DISC_{base_slug}"
+                existing = subjects_map.get(subj_id)
+                if existing is not None:
+                    selected_spec = dict(existing)
+                    selected_spec["subject_id"] = subj_id
+                else:
+                    camel = "".join(w.capitalize() for w in base_slug.split("_")[:3])
+                    selected_spec = {
+                        "subject_id": subj_id,
+                        "title": base_title,
+                        "category": base_cat,
+                        "prefix": f"Q:Disc{camel}:",
+                        "formula": "ratio = num / den",
+                        "wikipedia_slug": wiki_s,
+                        "arxiv_query": arxiv_q,
+                        "expert_slot": len(subjects_map) % 4,
+                    }
 
         subj_id = selected_spec["subject_id"]
         pref = selected_spec["prefix"]
@@ -3235,15 +3235,37 @@ class AutonomousSelfImprovementController:
             except Exception:
                 pass
 
-        # Synthesize R1-verified curriculum items for this discovered subject (DISCOVER-02 / #350)
+        # Synthesize R1-verified curriculum items across all 4 diverse templates for this discovered subject (DISCOVER-02 / #350, #454)
         curriculum_items: List[Dict[str, Any]] = []
-        for mult in (2, 3, 4, 5):
-            den_v = 4 + (c_idx % 4) + mult
-            num_v = mult * 2
-            f_val = Fraction(num_v, den_v)
-            gold = str(f_val.numerator) if f_val.denominator == 1 else f"{f_val.numerator}/{f_val.denominator}"
-            prompt = f"{pref}num={num_v};den={den_v}->ratio?"
-            trace = f"<think>ratio={num_v}/{den_v}={gold}</think><ans>{gold}</ans>"
+        for tpl_idx, mult in enumerate((2, 3, 4, 5)):
+            if tpl_idx == 0:
+                den_v = 4 + (c_idx % 4) + mult
+                num_v = mult * 2
+                f_val = Fraction(num_v, den_v)
+                gold = str(f_val.numerator) if f_val.denominator == 1 else f"{f_val.numerator}/{f_val.denominator}"
+                prompt = f"{pref}num={num_v};den={den_v}->ratio?"
+                trace = f"<think>ratio={num_v}/{den_v}={gold}</think><ans>{gold}</ans>"
+            elif tpl_idx == 1:
+                a_v, x_v, b_v = 2 + (c_idx % 5), mult + 2, 1 + (c_idx % 7)
+                prod_v = a_v * x_v
+                y_v = prod_v + b_v
+                gold = str(y_v)
+                prompt = f"{pref}a={a_v};x={x_v};b={b_v}->y?"
+                trace = f"<think>{a_v}*{x_v}={prod_v};{prod_v}+{b_v}={y_v}</think><ans>{gold}</ans>"
+            elif tpl_idx == 2:
+                a_v, b_v, c_v = 2 + (c_idx % 4), mult + 3, 2 + (mult % 4)
+                prod_v = a_v * b_v
+                f_val = Fraction(prod_v, c_v)
+                gold = str(f_val.numerator) if f_val.denominator == 1 else f"{f_val.numerator}/{f_val.denominator}"
+                prompt = f"{pref}a={a_v};b={b_v};c={c_v}->prod_ratio?"
+                trace = f"<think>{a_v}*{b_v}={prod_v};{prod_v}/{c_v}={gold}</think><ans>{gold}</ans>"
+            else:
+                x_v, y_v, m_v = 11 + (c_idx % 11), 7 + mult * 2, 3 + (c_idx % 5)
+                sum_v = x_v + y_v
+                rem_v = sum_v % m_v
+                gold = str(rem_v)
+                prompt = f"{pref}x={x_v};y={y_v};m={m_v}->mod_sum?"
+                trace = f"<think>{x_v}+{y_v}={sum_v};{sum_v}%{m_v}={rem_v}</think><ans>{gold}</ans>"
             r1 = verify_r1_reasoning_trace(trace, gold)
             if not r1["fully_verified"]:
                 raise ValueError(f"Discovered subject trace failed verification: {prompt}")
@@ -3273,6 +3295,9 @@ class AutonomousSelfImprovementController:
         }
         reg["dynamically_discovered_subject_count"] = len(subjects_map)
         write_json(reg, reg_path)
+        from aix_zero.skill_registry import migrate_discovered_registry_to_canonical
+        canonical_summary = migrate_discovered_registry_to_canonical(reg_path)
+        write_json(canonical_summary, self.state_dir / "canonical_skill_registry.json")
         return {
             "subject_id": subj_id,
             "title": selected_spec["title"],
@@ -3280,6 +3305,8 @@ class AutonomousSelfImprovementController:
             "newly_discovered": is_new,
             "verified_problem_count": len(curriculum_items),
             "dynamically_discovered_subject_count": len(subjects_map),
+            "canonical_skill_count": canonical_summary.get("registered_canonical_skill_count", 0),
+            "normalized_alias_count": canonical_summary.get("normalized_alias_count", 0),
             "curriculum_items": curriculum_items,
             "web_reference": web_reference,
         }
@@ -4041,6 +4068,31 @@ class AutonomousSelfImprovementController:
             if len(rotating_specialist_domains) >= 5:
                 break
 
+        from aix_zero.skill_registry import CanonicalSkillRegistry, normalize_skill_id_and_alias
+        from aix_zero.mixed_skill_scheduler import MixedSkillCurriculumScheduler
+
+        canon_sched_reg = CanonicalSkillRegistry()
+        examples_by_canon_skill: Dict[str, List[Dict[str, Any]]] = {}
+        for item in specialist_train_pool:
+            canon_sid, _ = normalize_skill_id_and_alias(str(item.get("domain", "UNKNOWN")))
+            if canon_sid not in canon_sched_reg.skills:
+                s_meta = all_subjects_catalog.get(canon_sid) or all_subjects_catalog.get(str(item.get("domain", "")), {})
+                canon_sched_reg.register_skill(
+                    skill_id=canon_sid,
+                    title=str(s_meta.get("title", canon_sid)),
+                    domain=str(s_meta.get("category", "meta_ai")),
+                    definition=str(s_meta.get("formula", "ratio = num / den")),
+                    task_family="verifiable_symbolic",
+                    validator_id="verify_r1_reasoning_trace",
+                    evaluation_protocol="heldout_neural_only_exact_match",
+                )
+            examples_by_canon_skill.setdefault(canon_sid, []).append(
+                {"prompt": item["prompt"], "completion": item["completion"], "token_count": max(16, len(item["prompt"]) // 3)}
+            )
+        mixed_scheduler = MixedSkillCurriculumScheduler(canon_sched_reg, seed=cycles)
+        mixed_batch = mixed_scheduler.schedule_batch(examples_by_canon_skill, max_examples=32, max_tokens=4096)
+        mixed_skill_batch_size = len(mixed_batch)
+
         from aix_zero.specialist_validation import train_with_disjoint_validation
         specialist_split_reports = []
 
@@ -4266,6 +4318,9 @@ class AutonomousSelfImprovementController:
             "shard_hash_prefixes": shard_hashes,
             "active_coaching_domain": active_coaching_domain,
             "peer_coaching_prompt": peer_prompt["peer_coaching_prompt"],
+            "canonical_skill_count": discovery_report.get("canonical_skill_count", 0),
+            "normalized_alias_count": discovery_report.get("normalized_alias_count", 0),
+            "mixed_skill_batch_size": mixed_skill_batch_size,
             "github_issue_url": gh_issue_url,
             "updated_at_utc": datetime.now(timezone.utc).isoformat(),
         }

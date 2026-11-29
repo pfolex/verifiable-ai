@@ -15,3 +15,11 @@ This register tracks reproducible investigations into open-model and AIX-Zero be
 - **Root Cause:** `compute_model_state_sha256` hashed `str(val.dtype)` (`'torch.float32'`) while `run_frontier_arena_evaluation` hashed `value.dtype` (`torch.float32`).
 - **Bounded Remedy:** Aligned `compute_model_state_sha256` to hash `val.dtype`.
 - **Measured Outcome:** Unassisted Raw Neural Arena jumped from `4.39%` to `44.74%` (`51/114` at Cycle `#243`).
+
+## 3. `AIX-ZERO-DISJOINT-GENERALIZATION-03` (`training_data_limitation`)
+- **Target:** `pfolex/verifiable-ai` (`AIXZeroModel` scratch-initialized `d_model=64`, MoE vs. Dense)
+- **Symptom:** Random-initialized models memorize in-distribution training examples (`16/16` / `100%` at `100` steps, `lr=4e-3`, `4.9041 -> 0.0059` loss) but score `0/4` (`0.0%`, Wilson 95% CI `[0.0, 0.3244]`) on disjoint task families.
+- **Preregistered MoE vs. Dense Comparison (`steps=40`, `lr=3e-3`, `seeds=(101, 202)`):**
+  - `moe_reasoning` (`180,034` params, `80.02B` est. FLOPs, `27.066s`): `8/16` (`50.0%`) & `3/16` (`18.75%`) train fit; `0/4` development, `0/4` retention.
+  - `dense_transformer` (`204,354` params, `90.83B` est. FLOPs, `19.401s`): `4/16` (`25.0%`) & `0/16` (`0.0%`) train fit; `0/4` development, `0/4` retention.
+- **Conclusion:** Sparse MoE optimizes training loss faster per FLOP than Dense, but zero-shot transfer to unseen task families requires multi-family pretraining diversity rather than longer single-family optimization.

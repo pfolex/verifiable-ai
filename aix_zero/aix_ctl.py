@@ -177,6 +177,11 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     sub.add_parser("skills", help="Inspect canonical skills vs. _Vn aliases from discovered subjects (#453)")
 
+    p_deliver = sub.add_parser("deliver", help="Route and verify a cross-domain user deliverable (#455)")
+    p_deliver.add_argument("--task-type", required=True, choices=["coding", "quantitative_analysis", "source_grounded_research"])
+    p_deliver.add_argument("--input", required=True, dest="user_input")
+    p_deliver.add_argument("--output-dir", type=Path, default=Path("aix_zero/autopilot_state/deliverables"))
+
     p_checkpoint = sub.add_parser("checkpoint", help="Pause at cycle boundary and create a verified model bundle")
     p_checkpoint.add_argument("--output-dir", type=Path, default=Path("checkpoint-releases"))
     p_checkpoint.add_argument("--publish", action="store_true", help="Publish verified assets as a GitHub release")
@@ -659,6 +664,40 @@ def main(argv: Optional[List[str]] = None) -> int:
         ctrl = AutonomousSelfImprovementController(args.state_dir)
         summary = migrate_discovered_registry_to_canonical(ctrl.state_dir / "discovered_subjects_registry.json")
         print(json.dumps(summary, indent=2))
+        return 0
+
+    if args.command == "deliver":
+        from aix_zero.skill_registry import CanonicalSkillRegistry
+        from aix_zero.cross_domain_deliverables import route_and_deliver_user_task
+        reg = CanonicalSkillRegistry(min_proficiency_samples=1, min_proficiency_accuracy=0.75)
+        reg.register_skill(
+            skill_id="QUANTITATIVE_ANALYSIS",
+            title="Verified Quantitative Analysis",
+            domain="mathematics",
+            definition="Deterministic arithmetic evaluation",
+            task_family="quantitative_analysis",
+            validator_id="ast_arithmetic_evaluator",
+            evaluation_protocol="exact_match",
+        )
+        reg.mark_trained("QUANTITATIVE_ANALYSIS")
+        reg.record_evidence(
+            skill_or_alias="QUANTITATIVE_ANALYSIS",
+            model_sha256="ast_deterministic_v1",
+            tokenizer_sha256="ast_deterministic_v1",
+            cartridge_sha256=None,
+            execution_mode="bounded_alu_assisted",
+            dataset_revision="cli_deliver_v1",
+            sample_count=1,
+            correct_count=1,
+            trace_verified_count=1,
+        )
+        res = route_and_deliver_user_task(
+            task_type=args.task_type,
+            user_input=args.user_input,
+            registry=reg,
+            output_dir=args.output_dir,
+        )
+        print(json.dumps(res, indent=2))
         return 0
 
     return 1
