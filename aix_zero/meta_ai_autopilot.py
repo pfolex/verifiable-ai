@@ -3964,6 +3964,9 @@ class AutonomousSelfImprovementController:
             if len(rotating_specialist_domains) >= 5:
                 break
 
+        from aix_zero.specialist_validation import train_with_disjoint_validation
+        specialist_split_reports = []
+
         for rot_idx, rot_dom in enumerate(rotating_specialist_domains):
             if self.should_stop():
                 break
@@ -3981,20 +3984,20 @@ class AutonomousSelfImprovementController:
             if dom_train:
                 cur_loss = float(current_carts.get(rot_dom, {}).get("training", {}).get("post_train_loss", 10.0))
                 rot_lr = 2.0e-3 if cur_loss < 0.25 else (3.5e-3 if cur_loss < 0.50 else 6.0e-3)
-                train_isolated_domain_cartridge(
+                specialist_split_reports.append(train_with_disjoint_validation(
+                    train_isolated_domain_cartridge,
                     model,
                     tokenizer,
                     bank,
                     domain=rot_dom,
                     train_items=dom_train,
-                    val_items=dom_train[:2],
                     domain_meta=all_subjects_catalog.get(rot_dom),
                     slot=int(all_subjects_catalog.get(rot_dom, {}).get("expert_slot", 0)),
                     steps=24 if cur_loss > 0.12 else 16,
                     lr=rot_lr,
                     seed=20260410 + cycles * 10 + rot_idx,
                     active_base_checkpoint_sha256=active_base_sha,
-                )
+                ))
         disc_subj_id = discovery_report["subject_id"]
         disc_plen = len(str(all_subjects_catalog.get(disc_subj_id, {}).get("prefix", f"Q:{disc_subj_id}:")))
         same_len_disc_doms = {
@@ -4008,20 +4011,22 @@ class AutonomousSelfImprovementController:
         if disc_items and not self.should_stop():
             disc_cur_loss = float(current_carts.get(disc_subj_id, {}).get("training", {}).get("post_train_loss", 10.0))
             disc_lr = 2.0e-3 if disc_cur_loss < 0.25 else (3.5e-3 if disc_cur_loss < 0.50 else 6.0e-3)
-            train_isolated_domain_cartridge(
+            specialist_split_reports.append(train_with_disjoint_validation(
+                train_isolated_domain_cartridge,
                 model,
                 tokenizer,
                 bank,
                 domain=disc_subj_id,
                 train_items=disc_items,
-                val_items=disc_items[:2],
                 domain_meta=all_subjects_catalog.get(disc_subj_id),
                 slot=int(all_subjects_catalog.get(disc_subj_id, {}).get("expert_slot", 0)),
                 steps=24,
                 lr=disc_lr,
                 seed=20260999 + cycles,
                 active_base_checkpoint_sha256=active_base_sha,
-            )
+            ))
+        write_json({"cycle": cycles, "splits": specialist_split_reports},
+                   self.state_dir / "specialist_validation_report.json")
         ensure_catalog_and_rebind_base_sha256(
             model,
             bank,
