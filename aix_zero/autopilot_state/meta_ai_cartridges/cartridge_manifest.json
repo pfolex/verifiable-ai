@@ -36,8 +36,8 @@
       "prefix": "Q:MetaScale:",
       "formula": "D_opt = C / (6 * N)",
       "introduced_in": "v12_meta_autopilot",
-      "cartridge_file": "expert_meta_scaling_optimizer_d56f222ffe99e82fb8d6924a6c8678b04ad0cc015ad8a220f2a3339b22cae32e.safetensors",
-      "sha256": "d56f222ffe99e82fb8d6924a6c8678b04ad0cc015ad8a220f2a3339b22cae32e",
+      "cartridge_file": "expert_meta_scaling_optimizer_2692161115dba5b2578717b976a1478a04502fe8e6fd0c387f98b87b92cb5ebd.safetensors",
+      "sha256": "2692161115dba5b2578717b976a1478a04502fe8e6fd0c387f98b87b92cb5ebd",
       "serialized_bytes": 196864,
       "source_expert_index": 0,
       "parameters": 49152,
@@ -76,17 +76,17 @@
         "target_slot": 0,
         "trainable_parameters": 49152,
         "steps_completed": 24,
-        "learning_rate": 0.001767,
-        "seed": 20263831,
-        "pre_train_loss": 0.441794,
-        "post_train_loss": 0.24228,
-        "pre_val_loss": 0.896813,
-        "post_val_loss": 0.880927
+        "learning_rate": 0.001839,
+        "seed": 20263841,
+        "pre_train_loss": 0.459688,
+        "post_train_loss": 0.242733,
+        "pre_val_loss": 0.940212,
+        "post_val_loss": 0.893332
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.015886,
-        "train_loss_delta": -0.199514
+        "val_loss_delta": -0.04688,
+        "train_loss_delta": -0.216954
       }
     },
     "META_LORA_MOE_ARCHITECT": {
