@@ -1,51 +1,51 @@
 {
-  "active_coaching_domain": "DISC_CRYPTOGRAPHIC_ZK_STARK_FRI_V3",
+  "active_coaching_domain": "DISC_CRYPTOGRAPHIC_ZK_STARK_FRI_V2",
   "alu_assisted_heldout_exact_match": 1.0,
   "arena_evaluation_mode": "neural_only",
-  "arena_overall_accuracy": 0.3586,
+  "arena_overall_accuracy": 0.3218,
   "arena_routing_assistance_mode": "predicted_prefix_cartridge",
   "arena_sprt_status": "NOT_EVALUATED",
-  "certified_sme_subject_count": 259,
+  "certified_sme_subject_count": 264,
   "checkpoint_cartridge_bank_dir": "/Users/alexpfeil/.gemini/antigravity/scratch/verifiable-ai/aix_zero/autopilot_state/meta_ai_cartridges",
   "checkpoint_cycle_phase": "interrupted",
-  "checkpoint_guard_pid": 6396,
+  "checkpoint_guard_pid": 7391,
   "checkpoint_protocol_version": 1,
-  "checkpoint_runtime_source_sha256": "08d624c3b407c85e9728eb5d023f08b6a771df6b91f8d6a40d4cccf9f2fc5390",
+  "checkpoint_runtime_source_sha256": "3f1e4cdcf585cc472d6f22d5ba1f3570fed310df0f4a60562d0e957bd82bba57",
   "code_synthesis_total_count": 9,
   "code_synthesis_verified_count": 9,
-  "codebase_index_sha256": "b933ca738eff9fc66c5c34601fcb3f4b06c48e61a32aee8e244d568402763524",
-  "current_lora_rank": 14592,
-  "curriculum_sha256": "7708d41afdad42ab8d2ebc9614a4d7e309f4594ab615c3477550ea56a5d761f4",
-  "curriculum_total_count": 345,
-  "curriculum_verified_count": 345,
+  "codebase_index_sha256": "35911d4dc89fd3abb6d037e4c0944d120c00d5c6263e5e097ef21c1661940e34",
+  "current_lora_rank": 14912,
+  "curriculum_sha256": "809446e7b80cc04cc4b5906abbc9ac92b5b6aa8acf72c71b0fd90f29cc599858",
+  "curriculum_total_count": 350,
+  "curriculum_verified_count": 350,
   "cycle_focused_files": [
     {
-      "classes": 1,
-      "functions": 4,
-      "lines": 72,
-      "rel_path": "rlvr-forge/tests/test_rlvr_forge.py"
+      "classes": 2,
+      "functions": 11,
+      "lines": 243,
+      "rel_path": "steerlens/src/steerlens/sae.py"
+    },
+    {
+      "classes": 2,
+      "functions": 11,
+      "lines": 205,
+      "rel_path": "steerlens/src/steerlens/steering.py"
     },
     {
       "classes": 0,
       "functions": 0,
-      "lines": 20,
-      "rel_path": "branchbox/src/branchbox/__init__.py"
-    },
-    {
-      "classes": 3,
-      "functions": 16,
-      "lines": 347,
-      "rel_path": "branchbox/src/branchbox/dag.py"
+      "lines": 1,
+      "rel_path": "steerlens/tests/__init__.py"
     }
   ],
-  "cycles_completed": 324,
+  "cycles_completed": 328,
   "daemon_state": "STOPPED",
-  "discovered_subject_id": "DISC_FLUID_NAVIER_STOKES_REYNOLDS_V19",
-  "dynamically_discovered_subject_count": 229,
-  "effective_system_parameters": 58374402,
+  "discovered_subject_id": "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V19",
+  "dynamically_discovered_subject_count": 234,
+  "effective_system_parameters": 59603202,
   "executed": true,
-  "expert_post_update_loss": 1.764384,
-  "expert_pre_update_loss": 1.873482,
+  "expert_post_update_loss": 1.781472,
+  "expert_pre_update_loss": 1.807213,
   "exported_all_subject_shards": [
     "META_SCALING_OPTIMIZER",
     "META_LORA_MOE_ARCHITECT",
@@ -128,6 +128,7 @@
     "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V16",
     "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V17",
     "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V18",
+    "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V19",
     "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V2",
     "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V3",
     "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V4",
@@ -184,6 +185,7 @@
     "DISC_GAME_THEORY_MECHANISM_VICKREY_V16",
     "DISC_GAME_THEORY_MECHANISM_VICKREY_V17",
     "DISC_GAME_THEORY_MECHANISM_VICKREY_V18",
+    "DISC_GAME_THEORY_MECHANISM_VICKREY_V19",
     "DISC_GAME_THEORY_MECHANISM_VICKREY_V2",
     "DISC_GAME_THEORY_MECHANISM_VICKREY_V3",
     "DISC_GAME_THEORY_MECHANISM_VICKREY_V4",
@@ -222,6 +224,7 @@
     "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V16",
     "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V17",
     "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V18",
+    "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V19",
     "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V2",
     "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V3",
     "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V4",
@@ -280,6 +283,7 @@
     "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V16",
     "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V17",
     "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V18",
+    "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V19",
     "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V2",
     "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V3",
     "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V4",
@@ -298,6 +302,7 @@
     "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V16",
     "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V17",
     "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V18",
+    "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V19",
     "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V2",
     "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V3",
     "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V4",
@@ -389,6 +394,7 @@
     "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V16",
     "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V17",
     "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V18",
+    "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V19",
     "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V2",
     "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V3",
     "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V4",
@@ -445,6 +451,7 @@
     "DISC_GAME_THEORY_MECHANISM_VICKREY_V16",
     "DISC_GAME_THEORY_MECHANISM_VICKREY_V17",
     "DISC_GAME_THEORY_MECHANISM_VICKREY_V18",
+    "DISC_GAME_THEORY_MECHANISM_VICKREY_V19",
     "DISC_GAME_THEORY_MECHANISM_VICKREY_V2",
     "DISC_GAME_THEORY_MECHANISM_VICKREY_V3",
     "DISC_GAME_THEORY_MECHANISM_VICKREY_V4",
@@ -483,6 +490,7 @@
     "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V16",
     "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V17",
     "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V18",
+    "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V19",
     "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V2",
     "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V3",
     "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V4",
@@ -541,6 +549,7 @@
     "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V16",
     "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V17",
     "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V18",
+    "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V19",
     "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V2",
     "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V3",
     "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V4",
@@ -559,6 +568,7 @@
     "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V16",
     "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V17",
     "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V18",
+    "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V19",
     "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V2",
     "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V3",
     "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V4",
@@ -574,18 +584,18 @@
   "halted_by_kill_switch": false,
   "harvested_open_source_items_verified": 5,
   "heldout_exact_match_tested": 20,
-  "heldout_val_post_loss": 1.290592,
-  "heldout_val_pre_loss": 1.293018,
+  "heldout_val_post_loss": 1.212124,
+  "heldout_val_pre_loss": 1.212744,
   "indexed_package_count": 17,
-  "knowledge_graph_sha256": "72032e08028a5db1945ce1e6f354d96b0743c6d6e0a5455e5ca594df1a314f1e",
+  "knowledge_graph_sha256": "e950e1804a94959e6f6c7ebbb8df09d91b8e1a3e7ad751a0556329dd35388e7b",
   "last_stop_reason": "USER_SHUTDOWN_REQUEST",
   "max_cpu_threads": 1,
-  "merge_method_selected": "ties_dare_conservative_0.2",
-  "peer_coaching_prompt": "[AIX-Zero Peer-AI Symbiotic Upgrade | Domain: DISC_CRYPTOGRAPHIC_ZK_STARK_FRI_V3]\nObjective: Improve peer AI reasoning using exact reference formula `ratio = num / den`.\nProtocol: Emit step-by-step rational equations inside `<think>...</think>` so every intermediate claim can be checked by a deterministic verifier before emitting `<ans>...</ans>`.",
+  "merge_method_selected": "ties_dare_micro_0.05",
+  "peer_coaching_prompt": "[AIX-Zero Peer-AI Symbiotic Upgrade | Domain: DISC_CRYPTOGRAPHIC_ZK_STARK_FRI_V2]\nObjective: Improve peer AI reasoning using exact reference formula `ratio = num / den`.\nProtocol: Emit step-by-step rational equations inside `<think>...</think>` so every intermediate claim can be checked by a deterministic verifier before emitting `<ans>...</ans>`.",
   "plateau_detected": false,
   "promoted_on_heldout_val": true,
   "python_refactor_verified": true,
-  "raw_neural_heldout_exact_match": 0.5,
+  "raw_neural_heldout_exact_match": 0.55,
   "reflected_heldout_exact_match": 1.0,
   "reflection_assistance_mode": "symbolic_solver",
   "replay_buffer_sampled_count": 6,
@@ -642,6 +652,7 @@
     "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V16": "1c067b0c34a00f8c",
     "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V17": "1c067b0c34a00f8c",
     "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V18": "1c067b0c34a00f8c",
+    "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V19": "1c067b0c34a00f8c",
     "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V2": "406a4a4c0af522f6",
     "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V3": "406a4a4c0af522f6",
     "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V4": "406a4a4c0af522f6",
@@ -698,6 +709,7 @@
     "DISC_GAME_THEORY_MECHANISM_VICKREY_V16": "9b0717b41ca1b5b7",
     "DISC_GAME_THEORY_MECHANISM_VICKREY_V17": "9b0717b41ca1b5b7",
     "DISC_GAME_THEORY_MECHANISM_VICKREY_V18": "9b0717b41ca1b5b7",
+    "DISC_GAME_THEORY_MECHANISM_VICKREY_V19": "9b0717b41ca1b5b7",
     "DISC_GAME_THEORY_MECHANISM_VICKREY_V2": "d6e41b8314228b3d",
     "DISC_GAME_THEORY_MECHANISM_VICKREY_V3": "d6e41b8314228b3d",
     "DISC_GAME_THEORY_MECHANISM_VICKREY_V4": "d6e41b8314228b3d",
@@ -736,6 +748,7 @@
     "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V16": "a6a6a809eea3b5d9",
     "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V17": "a6a6a809eea3b5d9",
     "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V18": "a6a6a809eea3b5d9",
+    "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V19": "a6a6a809eea3b5d9",
     "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V2": "512a3a06f37a5386",
     "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V3": "512a3a06f37a5386",
     "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V4": "512a3a06f37a5386",
@@ -794,6 +807,7 @@
     "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V16": "5757d1b9b6a689ac",
     "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V17": "5757d1b9b6a689ac",
     "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V18": "5757d1b9b6a689ac",
+    "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V19": "5757d1b9b6a689ac",
     "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V2": "6cb4c5b6a1feb2ff",
     "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V3": "6cb4c5b6a1feb2ff",
     "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V4": "6cb4c5b6a1feb2ff",
@@ -812,6 +826,7 @@
     "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V16": "57e8da2fa4b02b5e",
     "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V17": "57e8da2fa4b02b5e",
     "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V18": "57e8da2fa4b02b5e",
+    "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V19": "57e8da2fa4b02b5e",
     "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V2": "4471ed0412932a74",
     "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V3": "4471ed0412932a74",
     "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V4": "4471ed0412932a74",
@@ -845,7 +860,7 @@
     "META_PYTORCH_TENSOR_MEMORY_STRIDES": "015dd0e466de5143",
     "META_QUANTIZATION_FP8_INT4": "e47340a4517cda08",
     "META_RLVR_GRPO_TRAINER": "af3ba07203a0fe63",
-    "META_SCALING_OPTIMIZER": "5b8b4744846408f7",
+    "META_SCALING_OPTIMIZER": "c709c4b16d0bf168",
     "META_SPECULATIVE_DECODING": "d463b6fdd7c5b576",
     "META_SWE_PATCH_TEST_COVERAGE": "b4e3cba035dc4444",
     "META_TRL_RLOO_LEAVE_ONE_OUT": "5385283734a8fe02",
@@ -853,16 +868,16 @@
   },
   "sibling_open_source_repos_detected": 10,
   "stop_sentinel_present": true,
-  "streamed_hf_dataset": "HuggingFaceFW/fineweb-edu",
+  "streamed_hf_dataset": "bigcode/the-stack-smol",
   "streamed_hf_verified_count": 4,
   "subject_categories": {
     "aerospace_communications": {
-      "certified_sme_count": 18,
-      "subject_count": 18
+      "certified_sme_count": 19,
+      "subject_count": 19
     },
     "algorithmic_economics": {
-      "certified_sme_count": 18,
-      "subject_count": 18
+      "certified_sme_count": 19,
+      "subject_count": 19
     },
     "astrophysics_and_ orbital_mechanics": {
       "certified_sme_count": 1,
@@ -881,8 +896,8 @@
       "subject_count": 19
     },
     "condensed_matter_physics": {
-      "certified_sme_count": 18,
-      "subject_count": 18
+      "certified_sme_count": 19,
+      "subject_count": 19
     },
     "continuum_mechanics": {
       "certified_sme_count": 19,
@@ -909,8 +924,8 @@
       "subject_count": 4
     },
     "genomics_and_epigenetics": {
-      "certified_sme_count": 18,
-      "subject_count": 18
+      "certified_sme_count": 19,
+      "subject_count": 19
     },
     "master_python_programmer_phase5": {
       "certified_sme_count": 4,
@@ -925,8 +940,8 @@
       "subject_count": 19
     },
     "photonic_computing": {
-      "certified_sme_count": 18,
-      "subject_count": 18
+      "certified_sme_count": 19,
+      "subject_count": 19
     },
     "plasma_and_fusion_physics": {
       "certified_sme_count": 19,
@@ -948,13 +963,13 @@
   "swe_patch_source": "predefined_reference_fixtures",
   "swe_patch_total_count": 2,
   "swe_patch_verified_count": 2,
-  "total_subject_count": 259,
+  "total_subject_count": 264,
   "training_encoding": {
     "encoded": 52,
     "offered": 52,
     "skipped_overlength": 0
   },
-  "updated_at_utc": "2026-11-29T17:33:48.575773+00:00",
+  "updated_at_utc": "2026-11-29T17:54:23.867613+00:00",
   "validation_encoding": {
     "encoded": 36,
     "offered": 36,
