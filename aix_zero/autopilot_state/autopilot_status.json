@@ -1,51 +1,51 @@
 {
-  "active_coaching_domain": "DISC_CRYPTOGRAPHIC_ZK_STARK_FRI_V2",
+  "active_coaching_domain": "DISC_CRYPTOGRAPHIC_ZK_STARK_FRI_V18",
   "alu_assisted_heldout_exact_match": 1.0,
   "arena_evaluation_mode": "neural_only",
-  "arena_overall_accuracy": 0.3218,
+  "arena_overall_accuracy": 0.3729,
   "arena_routing_assistance_mode": "predicted_prefix_cartridge",
   "arena_sprt_status": "NOT_EVALUATED",
-  "certified_sme_subject_count": 264,
+  "certified_sme_subject_count": 278,
   "checkpoint_cartridge_bank_dir": "/Users/alexpfeil/.gemini/antigravity/scratch/verifiable-ai/aix_zero/autopilot_state/meta_ai_cartridges",
-  "checkpoint_cycle_phase": "interrupted",
-  "checkpoint_guard_pid": 7391,
+  "checkpoint_cycle_phase": "active",
+  "checkpoint_guard_pid": 7655,
   "checkpoint_protocol_version": 1,
   "checkpoint_runtime_source_sha256": "3f1e4cdcf585cc472d6f22d5ba1f3570fed310df0f4a60562d0e957bd82bba57",
   "code_synthesis_total_count": 9,
   "code_synthesis_verified_count": 9,
   "codebase_index_sha256": "35911d4dc89fd3abb6d037e4c0944d120c00d5c6263e5e097ef21c1661940e34",
-  "current_lora_rank": 14912,
-  "curriculum_sha256": "809446e7b80cc04cc4b5906abbc9ac92b5b6aa8acf72c71b0fd90f29cc599858",
-  "curriculum_total_count": 350,
-  "curriculum_verified_count": 350,
+  "current_lora_rank": 15808,
+  "curriculum_sha256": "1f4d1bee5fbff53b9b11e0523ccfa4cc303f8edd5b1c035931006bd0e8fab894",
+  "curriculum_total_count": 361,
+  "curriculum_verified_count": 361,
   "cycle_focused_files": [
     {
-      "classes": 2,
-      "functions": 11,
-      "lines": 243,
-      "rel_path": "steerlens/src/steerlens/sae.py"
-    },
-    {
-      "classes": 2,
-      "functions": 11,
-      "lines": 205,
-      "rel_path": "steerlens/src/steerlens/steering.py"
+      "classes": 0,
+      "functions": 6,
+      "lines": 46,
+      "rel_path": "external_workspace/r1-verifiers/tests/test_format.py"
     },
     {
       "classes": 0,
-      "functions": 0,
-      "lines": 1,
-      "rel_path": "steerlens/tests/__init__.py"
+      "functions": 3,
+      "lines": 44,
+      "rel_path": "external_workspace/r1-verifiers/tests/test_grpo.py"
+    },
+    {
+      "classes": 0,
+      "functions": 6,
+      "lines": 47,
+      "rel_path": "external_workspace/r1-verifiers/tests/test_math.py"
     }
   ],
-  "cycles_completed": 328,
+  "cycles_completed": 341,
   "daemon_state": "STOPPED",
-  "discovered_subject_id": "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V19",
-  "dynamically_discovered_subject_count": 234,
-  "effective_system_parameters": 59603202,
+  "discovered_subject_id": "DISC_NEUROMORPHIC_SPIKING_SYNAPSE_V21",
+  "dynamically_discovered_subject_count": 248,
+  "effective_system_parameters": 63043842,
   "executed": true,
-  "expert_post_update_loss": 1.781472,
-  "expert_pre_update_loss": 1.807213,
+  "expert_post_update_loss": 1.846966,
+  "expert_pre_update_loss": 1.875603,
   "exported_all_subject_shards": [
     "META_SCALING_OPTIMIZER",
     "META_LORA_MOE_ARCHITECT",
@@ -90,6 +90,7 @@
     "DISC_AUTONOMOUS_FORMAL_THEOREM_PROVING_V18",
     "DISC_AUTONOMOUS_FORMAL_THEOREM_PROVING_V19",
     "DISC_AUTONOMOUS_FORMAL_THEOREM_PROVING_V2",
+    "DISC_AUTONOMOUS_FORMAL_THEOREM_PROVING_V20",
     "DISC_AUTONOMOUS_FORMAL_THEOREM_PROVING_V3",
     "DISC_AUTONOMOUS_FORMAL_THEOREM_PROVING_V4",
     "DISC_AUTONOMOUS_FORMAL_THEOREM_PROVING_V5",
@@ -111,6 +112,7 @@
     "DISC_CRYPTOGRAPHIC_ZK_STARK_FRI_V18",
     "DISC_CRYPTOGRAPHIC_ZK_STARK_FRI_V19",
     "DISC_CRYPTOGRAPHIC_ZK_STARK_FRI_V2",
+    "DISC_CRYPTOGRAPHIC_ZK_STARK_FRI_V20",
     "DISC_CRYPTOGRAPHIC_ZK_STARK_FRI_V3",
     "DISC_CRYPTOGRAPHIC_ZK_STARK_FRI_V4",
     "DISC_CRYPTOGRAPHIC_ZK_STARK_FRI_V5",
@@ -130,6 +132,7 @@
     "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V18",
     "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V19",
     "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V2",
+    "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V20",
     "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V3",
     "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V4",
     "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V5",
@@ -149,6 +152,7 @@
     "DISC_FLUID_NAVIER_STOKES_REYNOLDS_V18",
     "DISC_FLUID_NAVIER_STOKES_REYNOLDS_V19",
     "DISC_FLUID_NAVIER_STOKES_REYNOLDS_V2",
+    "DISC_FLUID_NAVIER_STOKES_REYNOLDS_V20",
     "DISC_FLUID_NAVIER_STOKES_REYNOLDS_V3",
     "DISC_FLUID_NAVIER_STOKES_REYNOLDS_V4",
     "DISC_FLUID_NAVIER_STOKES_REYNOLDS_V5",
@@ -168,6 +172,7 @@
     "DISC_FUSION_PLASMA_LAWSON_CRITERION_V18",
     "DISC_FUSION_PLASMA_LAWSON_CRITERION_V19",
     "DISC_FUSION_PLASMA_LAWSON_CRITERION_V2",
+    "DISC_FUSION_PLASMA_LAWSON_CRITERION_V20",
     "DISC_FUSION_PLASMA_LAWSON_CRITERION_V3",
     "DISC_FUSION_PLASMA_LAWSON_CRITERION_V4",
     "DISC_FUSION_PLASMA_LAWSON_CRITERION_V5",
@@ -187,6 +192,7 @@
     "DISC_GAME_THEORY_MECHANISM_VICKREY_V18",
     "DISC_GAME_THEORY_MECHANISM_VICKREY_V19",
     "DISC_GAME_THEORY_MECHANISM_VICKREY_V2",
+    "DISC_GAME_THEORY_MECHANISM_VICKREY_V20",
     "DISC_GAME_THEORY_MECHANISM_VICKREY_V3",
     "DISC_GAME_THEORY_MECHANISM_VICKREY_V4",
     "DISC_GAME_THEORY_MECHANISM_VICKREY_V5",
@@ -206,6 +212,8 @@
     "DISC_NEUROMORPHIC_SPIKING_SYNAPSE_V18",
     "DISC_NEUROMORPHIC_SPIKING_SYNAPSE_V19",
     "DISC_NEUROMORPHIC_SPIKING_SYNAPSE_V2",
+    "DISC_NEUROMORPHIC_SPIKING_SYNAPSE_V20",
+    "DISC_NEUROMORPHIC_SPIKING_SYNAPSE_V21",
     "DISC_NEUROMORPHIC_SPIKING_SYNAPSE_V3",
     "DISC_NEUROMORPHIC_SPIKING_SYNAPSE_V4",
     "DISC_NEUROMORPHIC_SPIKING_SYNAPSE_V5",
@@ -226,6 +234,7 @@
     "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V18",
     "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V19",
     "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V2",
+    "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V20",
     "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V3",
     "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V4",
     "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V5",
@@ -245,6 +254,7 @@
     "DISC_PROTEIN_FOLDING_CONTACT_ENERGY_V18",
     "DISC_PROTEIN_FOLDING_CONTACT_ENERGY_V19",
     "DISC_PROTEIN_FOLDING_CONTACT_ENERGY_V2",
+    "DISC_PROTEIN_FOLDING_CONTACT_ENERGY_V20",
     "DISC_PROTEIN_FOLDING_CONTACT_ENERGY_V3",
     "DISC_PROTEIN_FOLDING_CONTACT_ENERGY_V4",
     "DISC_PROTEIN_FOLDING_CONTACT_ENERGY_V5",
@@ -265,6 +275,8 @@
     "DISC_QUANTUM_TOPOLOGICAL_BRAIDING_V18",
     "DISC_QUANTUM_TOPOLOGICAL_BRAIDING_V19",
     "DISC_QUANTUM_TOPOLOGICAL_BRAIDING_V2",
+    "DISC_QUANTUM_TOPOLOGICAL_BRAIDING_V20",
+    "DISC_QUANTUM_TOPOLOGICAL_BRAIDING_V21",
     "DISC_QUANTUM_TOPOLOGICAL_BRAIDING_V3",
     "DISC_QUANTUM_TOPOLOGICAL_BRAIDING_V4",
     "DISC_QUANTUM_TOPOLOGICAL_BRAIDING_V5",
@@ -285,6 +297,7 @@
     "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V18",
     "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V19",
     "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V2",
+    "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V20",
     "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V3",
     "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V4",
     "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V5",
@@ -304,6 +317,7 @@
     "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V18",
     "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V19",
     "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V2",
+    "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V20",
     "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V3",
     "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V4",
     "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V5",
@@ -356,6 +370,7 @@
     "DISC_AUTONOMOUS_FORMAL_THEOREM_PROVING_V18",
     "DISC_AUTONOMOUS_FORMAL_THEOREM_PROVING_V19",
     "DISC_AUTONOMOUS_FORMAL_THEOREM_PROVING_V2",
+    "DISC_AUTONOMOUS_FORMAL_THEOREM_PROVING_V20",
     "DISC_AUTONOMOUS_FORMAL_THEOREM_PROVING_V3",
     "DISC_AUTONOMOUS_FORMAL_THEOREM_PROVING_V4",
     "DISC_AUTONOMOUS_FORMAL_THEOREM_PROVING_V5",
@@ -377,6 +392,7 @@
     "DISC_CRYPTOGRAPHIC_ZK_STARK_FRI_V18",
     "DISC_CRYPTOGRAPHIC_ZK_STARK_FRI_V19",
     "DISC_CRYPTOGRAPHIC_ZK_STARK_FRI_V2",
+    "DISC_CRYPTOGRAPHIC_ZK_STARK_FRI_V20",
     "DISC_CRYPTOGRAPHIC_ZK_STARK_FRI_V3",
     "DISC_CRYPTOGRAPHIC_ZK_STARK_FRI_V4",
     "DISC_CRYPTOGRAPHIC_ZK_STARK_FRI_V5",
@@ -396,6 +412,7 @@
     "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V18",
     "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V19",
     "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V2",
+    "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V20",
     "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V3",
     "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V4",
     "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V5",
@@ -415,6 +432,7 @@
     "DISC_FLUID_NAVIER_STOKES_REYNOLDS_V18",
     "DISC_FLUID_NAVIER_STOKES_REYNOLDS_V19",
     "DISC_FLUID_NAVIER_STOKES_REYNOLDS_V2",
+    "DISC_FLUID_NAVIER_STOKES_REYNOLDS_V20",
     "DISC_FLUID_NAVIER_STOKES_REYNOLDS_V3",
     "DISC_FLUID_NAVIER_STOKES_REYNOLDS_V4",
     "DISC_FLUID_NAVIER_STOKES_REYNOLDS_V5",
@@ -434,6 +452,7 @@
     "DISC_FUSION_PLASMA_LAWSON_CRITERION_V18",
     "DISC_FUSION_PLASMA_LAWSON_CRITERION_V19",
     "DISC_FUSION_PLASMA_LAWSON_CRITERION_V2",
+    "DISC_FUSION_PLASMA_LAWSON_CRITERION_V20",
     "DISC_FUSION_PLASMA_LAWSON_CRITERION_V3",
     "DISC_FUSION_PLASMA_LAWSON_CRITERION_V4",
     "DISC_FUSION_PLASMA_LAWSON_CRITERION_V5",
@@ -453,6 +472,7 @@
     "DISC_GAME_THEORY_MECHANISM_VICKREY_V18",
     "DISC_GAME_THEORY_MECHANISM_VICKREY_V19",
     "DISC_GAME_THEORY_MECHANISM_VICKREY_V2",
+    "DISC_GAME_THEORY_MECHANISM_VICKREY_V20",
     "DISC_GAME_THEORY_MECHANISM_VICKREY_V3",
     "DISC_GAME_THEORY_MECHANISM_VICKREY_V4",
     "DISC_GAME_THEORY_MECHANISM_VICKREY_V5",
@@ -472,6 +492,8 @@
     "DISC_NEUROMORPHIC_SPIKING_SYNAPSE_V18",
     "DISC_NEUROMORPHIC_SPIKING_SYNAPSE_V19",
     "DISC_NEUROMORPHIC_SPIKING_SYNAPSE_V2",
+    "DISC_NEUROMORPHIC_SPIKING_SYNAPSE_V20",
+    "DISC_NEUROMORPHIC_SPIKING_SYNAPSE_V21",
     "DISC_NEUROMORPHIC_SPIKING_SYNAPSE_V3",
     "DISC_NEUROMORPHIC_SPIKING_SYNAPSE_V4",
     "DISC_NEUROMORPHIC_SPIKING_SYNAPSE_V5",
@@ -492,6 +514,7 @@
     "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V18",
     "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V19",
     "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V2",
+    "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V20",
     "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V3",
     "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V4",
     "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V5",
@@ -511,6 +534,7 @@
     "DISC_PROTEIN_FOLDING_CONTACT_ENERGY_V18",
     "DISC_PROTEIN_FOLDING_CONTACT_ENERGY_V19",
     "DISC_PROTEIN_FOLDING_CONTACT_ENERGY_V2",
+    "DISC_PROTEIN_FOLDING_CONTACT_ENERGY_V20",
     "DISC_PROTEIN_FOLDING_CONTACT_ENERGY_V3",
     "DISC_PROTEIN_FOLDING_CONTACT_ENERGY_V4",
     "DISC_PROTEIN_FOLDING_CONTACT_ENERGY_V5",
@@ -531,6 +555,8 @@
     "DISC_QUANTUM_TOPOLOGICAL_BRAIDING_V18",
     "DISC_QUANTUM_TOPOLOGICAL_BRAIDING_V19",
     "DISC_QUANTUM_TOPOLOGICAL_BRAIDING_V2",
+    "DISC_QUANTUM_TOPOLOGICAL_BRAIDING_V20",
+    "DISC_QUANTUM_TOPOLOGICAL_BRAIDING_V21",
     "DISC_QUANTUM_TOPOLOGICAL_BRAIDING_V3",
     "DISC_QUANTUM_TOPOLOGICAL_BRAIDING_V4",
     "DISC_QUANTUM_TOPOLOGICAL_BRAIDING_V5",
@@ -551,6 +577,7 @@
     "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V18",
     "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V19",
     "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V2",
+    "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V20",
     "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V3",
     "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V4",
     "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V5",
@@ -570,6 +597,7 @@
     "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V18",
     "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V19",
     "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V2",
+    "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V20",
     "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V3",
     "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V4",
     "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V5",
@@ -584,18 +612,17 @@
   "halted_by_kill_switch": false,
   "harvested_open_source_items_verified": 5,
   "heldout_exact_match_tested": 20,
-  "heldout_val_post_loss": 1.212124,
-  "heldout_val_pre_loss": 1.212744,
+  "heldout_val_post_loss": 1.211081,
+  "heldout_val_pre_loss": 1.210994,
   "indexed_package_count": 17,
   "knowledge_graph_sha256": "e950e1804a94959e6f6c7ebbb8df09d91b8e1a3e7ad751a0556329dd35388e7b",
-  "last_stop_reason": "USER_SHUTDOWN_REQUEST",
   "max_cpu_threads": 1,
   "merge_method_selected": "ties_dare_micro_0.05",
-  "peer_coaching_prompt": "[AIX-Zero Peer-AI Symbiotic Upgrade | Domain: DISC_CRYPTOGRAPHIC_ZK_STARK_FRI_V2]\nObjective: Improve peer AI reasoning using exact reference formula `ratio = num / den`.\nProtocol: Emit step-by-step rational equations inside `<think>...</think>` so every intermediate claim can be checked by a deterministic verifier before emitting `<ans>...</ans>`.",
-  "plateau_detected": false,
-  "promoted_on_heldout_val": true,
+  "peer_coaching_prompt": "[AIX-Zero Peer-AI Symbiotic Upgrade | Domain: DISC_CRYPTOGRAPHIC_ZK_STARK_FRI_V18]\nObjective: Improve peer AI reasoning using exact reference formula `ratio = num / den`.\nProtocol: Emit step-by-step rational equations inside `<think>...</think>` so every intermediate claim can be checked by a deterministic verifier before emitting `<ans>...</ans>`.",
+  "plateau_detected": true,
+  "promoted_on_heldout_val": false,
   "python_refactor_verified": true,
-  "raw_neural_heldout_exact_match": 0.55,
+  "raw_neural_heldout_exact_match": 0.65,
   "reflected_heldout_exact_match": 1.0,
   "reflection_assistance_mode": "symbolic_solver",
   "replay_buffer_sampled_count": 6,
@@ -614,6 +641,7 @@
     "DISC_AUTONOMOUS_FORMAL_THEOREM_PROVING_V18": "6ca9f1349c0c1e6d",
     "DISC_AUTONOMOUS_FORMAL_THEOREM_PROVING_V19": "6ca9f1349c0c1e6d",
     "DISC_AUTONOMOUS_FORMAL_THEOREM_PROVING_V2": "d04dd6fb45ad934d",
+    "DISC_AUTONOMOUS_FORMAL_THEOREM_PROVING_V20": "6ca9f1349c0c1e6d",
     "DISC_AUTONOMOUS_FORMAL_THEOREM_PROVING_V3": "d04dd6fb45ad934d",
     "DISC_AUTONOMOUS_FORMAL_THEOREM_PROVING_V4": "d04dd6fb45ad934d",
     "DISC_AUTONOMOUS_FORMAL_THEOREM_PROVING_V5": "d04dd6fb45ad934d",
@@ -635,6 +663,7 @@
     "DISC_CRYPTOGRAPHIC_ZK_STARK_FRI_V18": "512a3a06f37a5386",
     "DISC_CRYPTOGRAPHIC_ZK_STARK_FRI_V19": "512a3a06f37a5386",
     "DISC_CRYPTOGRAPHIC_ZK_STARK_FRI_V2": "9b0717b41ca1b5b7",
+    "DISC_CRYPTOGRAPHIC_ZK_STARK_FRI_V20": "512a3a06f37a5386",
     "DISC_CRYPTOGRAPHIC_ZK_STARK_FRI_V3": "9b0717b41ca1b5b7",
     "DISC_CRYPTOGRAPHIC_ZK_STARK_FRI_V4": "9b0717b41ca1b5b7",
     "DISC_CRYPTOGRAPHIC_ZK_STARK_FRI_V5": "9b0717b41ca1b5b7",
@@ -654,6 +683,7 @@
     "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V18": "1c067b0c34a00f8c",
     "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V19": "1c067b0c34a00f8c",
     "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V2": "406a4a4c0af522f6",
+    "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V20": "1c067b0c34a00f8c",
     "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V3": "406a4a4c0af522f6",
     "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V4": "406a4a4c0af522f6",
     "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V5": "406a4a4c0af522f6",
@@ -673,6 +703,7 @@
     "DISC_FLUID_NAVIER_STOKES_REYNOLDS_V18": "add5d691e61bb096",
     "DISC_FLUID_NAVIER_STOKES_REYNOLDS_V19": "add5d691e61bb096",
     "DISC_FLUID_NAVIER_STOKES_REYNOLDS_V2": "dd41aec4b913f243",
+    "DISC_FLUID_NAVIER_STOKES_REYNOLDS_V20": "add5d691e61bb096",
     "DISC_FLUID_NAVIER_STOKES_REYNOLDS_V3": "dd41aec4b913f243",
     "DISC_FLUID_NAVIER_STOKES_REYNOLDS_V4": "dd41aec4b913f243",
     "DISC_FLUID_NAVIER_STOKES_REYNOLDS_V5": "dd41aec4b913f243",
@@ -692,6 +723,7 @@
     "DISC_FUSION_PLASMA_LAWSON_CRITERION_V18": "d6e41b8314228b3d",
     "DISC_FUSION_PLASMA_LAWSON_CRITERION_V19": "d6e41b8314228b3d",
     "DISC_FUSION_PLASMA_LAWSON_CRITERION_V2": "add5d691e61bb096",
+    "DISC_FUSION_PLASMA_LAWSON_CRITERION_V20": "d6e41b8314228b3d",
     "DISC_FUSION_PLASMA_LAWSON_CRITERION_V3": "add5d691e61bb096",
     "DISC_FUSION_PLASMA_LAWSON_CRITERION_V4": "add5d691e61bb096",
     "DISC_FUSION_PLASMA_LAWSON_CRITERION_V5": "add5d691e61bb096",
@@ -711,6 +743,7 @@
     "DISC_GAME_THEORY_MECHANISM_VICKREY_V18": "9b0717b41ca1b5b7",
     "DISC_GAME_THEORY_MECHANISM_VICKREY_V19": "9b0717b41ca1b5b7",
     "DISC_GAME_THEORY_MECHANISM_VICKREY_V2": "d6e41b8314228b3d",
+    "DISC_GAME_THEORY_MECHANISM_VICKREY_V20": "9b0717b41ca1b5b7",
     "DISC_GAME_THEORY_MECHANISM_VICKREY_V3": "d6e41b8314228b3d",
     "DISC_GAME_THEORY_MECHANISM_VICKREY_V4": "d6e41b8314228b3d",
     "DISC_GAME_THEORY_MECHANISM_VICKREY_V5": "d6e41b8314228b3d",
@@ -730,6 +763,8 @@
     "DISC_NEUROMORPHIC_SPIKING_SYNAPSE_V18": "5757d1b9b6a689ac",
     "DISC_NEUROMORPHIC_SPIKING_SYNAPSE_V19": "5757d1b9b6a689ac",
     "DISC_NEUROMORPHIC_SPIKING_SYNAPSE_V2": "6cb4c5b6a1feb2ff",
+    "DISC_NEUROMORPHIC_SPIKING_SYNAPSE_V20": "5757d1b9b6a689ac",
+    "DISC_NEUROMORPHIC_SPIKING_SYNAPSE_V21": "5757d1b9b6a689ac",
     "DISC_NEUROMORPHIC_SPIKING_SYNAPSE_V3": "6cb4c5b6a1feb2ff",
     "DISC_NEUROMORPHIC_SPIKING_SYNAPSE_V4": "6cb4c5b6a1feb2ff",
     "DISC_NEUROMORPHIC_SPIKING_SYNAPSE_V5": "6cb4c5b6a1feb2ff",
@@ -750,6 +785,7 @@
     "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V18": "a6a6a809eea3b5d9",
     "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V19": "a6a6a809eea3b5d9",
     "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V2": "512a3a06f37a5386",
+    "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V20": "a6a6a809eea3b5d9",
     "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V3": "512a3a06f37a5386",
     "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V4": "512a3a06f37a5386",
     "DISC_PHOTONIC_OPTICAL_TENSOR_CORE_V5": "512a3a06f37a5386",
@@ -769,6 +805,7 @@
     "DISC_PROTEIN_FOLDING_CONTACT_ENERGY_V18": "a6a6a809eea3b5d9",
     "DISC_PROTEIN_FOLDING_CONTACT_ENERGY_V19": "a6a6a809eea3b5d9",
     "DISC_PROTEIN_FOLDING_CONTACT_ENERGY_V2": "512a3a06f37a5386",
+    "DISC_PROTEIN_FOLDING_CONTACT_ENERGY_V20": "a6a6a809eea3b5d9",
     "DISC_PROTEIN_FOLDING_CONTACT_ENERGY_V3": "512a3a06f37a5386",
     "DISC_PROTEIN_FOLDING_CONTACT_ENERGY_V4": "512a3a06f37a5386",
     "DISC_PROTEIN_FOLDING_CONTACT_ENERGY_V5": "512a3a06f37a5386",
@@ -789,6 +826,8 @@
     "DISC_QUANTUM_TOPOLOGICAL_BRAIDING_V18": "5757d1b9b6a689ac",
     "DISC_QUANTUM_TOPOLOGICAL_BRAIDING_V19": "5757d1b9b6a689ac",
     "DISC_QUANTUM_TOPOLOGICAL_BRAIDING_V2": "6cb4c5b6a1feb2ff",
+    "DISC_QUANTUM_TOPOLOGICAL_BRAIDING_V20": "5757d1b9b6a689ac",
+    "DISC_QUANTUM_TOPOLOGICAL_BRAIDING_V21": "5757d1b9b6a689ac",
     "DISC_QUANTUM_TOPOLOGICAL_BRAIDING_V3": "6cb4c5b6a1feb2ff",
     "DISC_QUANTUM_TOPOLOGICAL_BRAIDING_V4": "6cb4c5b6a1feb2ff",
     "DISC_QUANTUM_TOPOLOGICAL_BRAIDING_V5": "6cb4c5b6a1feb2ff",
@@ -809,6 +848,7 @@
     "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V18": "5757d1b9b6a689ac",
     "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V19": "5757d1b9b6a689ac",
     "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V2": "6cb4c5b6a1feb2ff",
+    "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V20": "5757d1b9b6a689ac",
     "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V3": "6cb4c5b6a1feb2ff",
     "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V4": "6cb4c5b6a1feb2ff",
     "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V5": "6cb4c5b6a1feb2ff",
@@ -828,6 +868,7 @@
     "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V18": "57e8da2fa4b02b5e",
     "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V19": "57e8da2fa4b02b5e",
     "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V2": "4471ed0412932a74",
+    "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V20": "57e8da2fa4b02b5e",
     "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V3": "4471ed0412932a74",
     "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V4": "4471ed0412932a74",
     "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V5": "4471ed0412932a74",
@@ -860,7 +901,7 @@
     "META_PYTORCH_TENSOR_MEMORY_STRIDES": "015dd0e466de5143",
     "META_QUANTIZATION_FP8_INT4": "e47340a4517cda08",
     "META_RLVR_GRPO_TRAINER": "af3ba07203a0fe63",
-    "META_SCALING_OPTIMIZER": "c709c4b16d0bf168",
+    "META_SCALING_OPTIMIZER": "d2b6f1790a30f4d6",
     "META_SPECULATIVE_DECODING": "d463b6fdd7c5b576",
     "META_SWE_PATCH_TEST_COVERAGE": "b4e3cba035dc4444",
     "META_TRL_RLOO_LEAVE_ONE_OUT": "5385283734a8fe02",
@@ -868,16 +909,16 @@
   },
   "sibling_open_source_repos_detected": 10,
   "stop_sentinel_present": true,
-  "streamed_hf_dataset": "bigcode/the-stack-smol",
+  "streamed_hf_dataset": "TIGER-Lab/TheoremQA",
   "streamed_hf_verified_count": 4,
   "subject_categories": {
     "aerospace_communications": {
-      "certified_sme_count": 19,
-      "subject_count": 19
+      "certified_sme_count": 20,
+      "subject_count": 20
     },
     "algorithmic_economics": {
-      "certified_sme_count": 19,
-      "subject_count": 19
+      "certified_sme_count": 20,
+      "subject_count": 20
     },
     "astrophysics_and_ orbital_mechanics": {
       "certified_sme_count": 1,
@@ -892,20 +933,20 @@
       "subject_count": 1
     },
     "computational_biology": {
-      "certified_sme_count": 19,
-      "subject_count": 19
+      "certified_sme_count": 20,
+      "subject_count": 20
     },
     "condensed_matter_physics": {
-      "certified_sme_count": 19,
-      "subject_count": 19
+      "certified_sme_count": 20,
+      "subject_count": 20
     },
     "continuum_mechanics": {
-      "certified_sme_count": 19,
-      "subject_count": 19
+      "certified_sme_count": 20,
+      "subject_count": 20
     },
     "cryptography_and_security": {
-      "certified_sme_count": 19,
-      "subject_count": 19
+      "certified_sme_count": 20,
+      "subject_count": 20
     },
     "earth_and_climate_physics": {
       "certified_sme_count": 1,
@@ -916,16 +957,16 @@
       "subject_count": 4
     },
     "formal_verification": {
-      "certified_sme_count": 19,
-      "subject_count": 19
+      "certified_sme_count": 20,
+      "subject_count": 20
     },
     "frontier_phase4_expansion": {
       "certified_sme_count": 4,
       "subject_count": 4
     },
     "genomics_and_epigenetics": {
-      "certified_sme_count": 19,
-      "subject_count": 19
+      "certified_sme_count": 20,
+      "subject_count": 20
     },
     "master_python_programmer_phase5": {
       "certified_sme_count": 4,
@@ -936,20 +977,20 @@
       "subject_count": 8
     },
     "neuromorphic_computing": {
-      "certified_sme_count": 19,
-      "subject_count": 19
+      "certified_sme_count": 21,
+      "subject_count": 21
     },
     "photonic_computing": {
-      "certified_sme_count": 19,
-      "subject_count": 19
-    },
-    "plasma_and_fusion_physics": {
-      "certified_sme_count": 19,
-      "subject_count": 19
-    },
-    "quantum_information_science": {
       "certified_sme_count": 20,
       "subject_count": 20
+    },
+    "plasma_and_fusion_physics": {
+      "certified_sme_count": 20,
+      "subject_count": 20
+    },
+    "quantum_information_science": {
+      "certified_sme_count": 22,
+      "subject_count": 22
     },
     "robotics_and_control_systems": {
       "certified_sme_count": 1,
@@ -963,16 +1004,17 @@
   "swe_patch_source": "predefined_reference_fixtures",
   "swe_patch_total_count": 2,
   "swe_patch_verified_count": 2,
-  "total_subject_count": 264,
+  "total_subject_count": 278,
   "training_encoding": {
     "encoded": 52,
     "offered": 52,
     "skipped_overlength": 0
   },
-  "updated_at_utc": "2026-11-29T17:54:23.867613+00:00",
+  "updated_at_utc": "2026-11-29T18:36:05.218013+00:00",
   "validation_encoding": {
     "encoded": 36,
     "offered": 36,
     "skipped_overlength": 0
-  }
+  },
+  "last_stop_reason": "USER_SHUTDOWN_REQUEST"
 }
