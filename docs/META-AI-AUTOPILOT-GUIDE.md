@@ -6,7 +6,22 @@ This guide documents how to run, monitor, query, use for peer-AI coaching, and i
 
 ## 1. Quickstart Commands (Run from Any Directory)
 
-If you are using the configured local environment (`/Users/alexpfeil/.gemini/antigravity/scratch/trl/.venv/bin/python` or `/Users/alexpfeil/.local/bin/aix-ctl`), you can run all commands below from **any folder on your machine**:
+With the global `aix` (or `aix-ctl`) launcher installed in `~/.local/bin`, you only need **three commands** from any directory on your Mac:
+
+- **1. Start automatic training & subject discovery:**
+  ```bash
+  aix run
+  ```
+- **2. Check live status, subject mastery, and parameter growth:**
+  ```bash
+  aix status
+  ```
+- **3. Stop immediately (before shutting down your computer):**
+  ```bash
+  aix stop
+  ```
+
+If you are calling Python directly (`/Users/alexpfeil/.gemini/antigravity/scratch/verifiable-ai/.venv-training/bin/python` or `/Users/alexpfeil/.local/bin/aix-ctl`), you can also run the detailed subcommands below from **any folder on your machine**:
 
 ### A. Run One Self-Improvement Cycle
 Runs one progressive cycle (generates 30 new Meta-AI tasks, inspects 3 rotating open-source Python files via AST, verifies 4 executable code-synthesis tasks, trains the 817,410-parameter `v12_evolving` MoE weights with completion-masked cross-entropy, gates promotion on unseen held-out validation loss, exports updated `.safetensors` expert shards, and optionally opens/closes an auditable GitHub issue):
@@ -43,22 +58,95 @@ Runs interactive neuro-symbolic inference on the evolving `aix_zero_v12_evolving
 /Users/alexpfeil/.gemini/antigravity/scratch/trl/.venv/bin/python -m aix_zero.aix_ctl query \
   --prompt "Q:MetaScale:C=144;N=4->D_opt?"
 ```
-Supported Meta-AI prompt templates:
-- **Chinchilla Compute-Optimal Scaling (`META_SCALING_OPTIMIZER`):**
-  `Q:MetaScale:C=144;N=4->D_opt?`
-- **LoRA & Sparse MoE Active Fraction (`META_LORA_MOE_ARCHITECT`):**
-  `Q:MetaMoE:top_k=2;n_experts=8->active_fraction?`
-- **Grouped-Query Attention KV-Cache Compression (`META_GQA_KV_SYSTEMS`):**
-  `Q:MetaKV:n_kv=2;n_heads=16->kv_ratio?`
-- **RLVR Group-Relative Policy Optimization Advantage (`META_RLVR_GRPO_TRAINER`):**
-  `Q:MetaRLVR:r=1;successes=2;group=8->grpo_advantage?`
+Supported 12-Domain Meta-AI & External Open-Source Breakthrough prompt templates:
+1. **Chinchilla Compute-Optimal Scaling (`META_SCALING_OPTIMIZER` / `karpathy/llm.c`):**
+   `Q:MetaScale:C=144;N=4->D_opt?`
+2. **LoRA & Sparse MoE Active Fraction (`META_LORA_MOE_ARCHITECT`):**
+   `Q:MetaMoE:top_k=2;n_experts=8->active_fraction?`
+3. **Grouped-Query Attention KV-Cache Compression (`META_GQA_KV_SYSTEMS` / `ml-explore/mlx`):**
+   `Q:MetaKV:n_kv=2;n_heads=16->kv_ratio?`
+4. **RLVR Group-Relative Policy Optimization Advantage (`META_RLVR_GRPO_TRAINER` / `deepseek-ai/DeepSeek-R1`):**
+   `Q:MetaRLVR:r=1;successes=2;group=8->grpo_advantage?`
+5. **FlashAttention SRAM Tiling & HBM I/O Reduction (`META_FLASH_ATTENTION_TILING` / `Dao-AILab/flash-attention`):**
+   `Q:MetaFlash:seq_len=2048;tile_block=128->io_reduction?`
+6. **Speculative Decoding Draft Acceptance Ratio (`META_SPECULATIVE_DECODING`):**
+   `Q:MetaSpec:accepted=3;window=4->accept_ratio?`
+7. **FP8/INT4 Weight & KV-Cache Quantization Compression (`META_QUANTIZATION_FP8_INT4` / `ggml-org/llama.cpp`):**
+   `Q:MetaQuant:fp16_bits=16;quant_bits=4->compression?`
+8. **3D Distributed Parallelism Pipeline Bubble Fraction (`META_DISTRIBUTED_TP_PP_DP`):**
+   `Q:MetaDist:stages=4;microbatches=12->bubble_fraction?`
+9. **DeepSeek-V3 Multi-Head Latent Attention KV Compression (`META_DEEPSEEK_MLA_LATENT_KV` / `deepseek-ai/DeepSeek-V3`):**
+   `Q:MetaMLA:latent=512;n_heads=32;head_dim=64->mla_ratio?`
+10. **vLLM PagedAttention KV-Block Utilization (`META_VLLM_PAGED_ATTENTION` / `vllm-project/vllm`):**
+    `Q:MetaPaged:tokens=50;blocks=4;block_size=16->utilization?`
+11. **Hugging Face TRL Leave-One-Out Policy Gradient Advantage (`META_TRL_RLOO_LEAVE_ONE_OUT` / `huggingface/trl`):**
+    `Q:MetaRLOO:r1=1;other_sum=1;k=4->rloo_advantage?`
+12. **MergeKit TIES/DARE Effective Parameter Density (`META_MERGEKIT_TIES_DARE` / `arcee-ai/mergekit`):**
+    `Q:MetaMerge:keep_num=3;keep_den=4;topk_num=1;topk_den=5->effective_density?`
+13. **Muon Orthogonalized Momentum Optimizer State Memory Ratio (`META_MUON_ORTHOGONAL_OPTIMIZER` / `KellerJordan/Muon`):**
+    `Q:MetaMuon:muon_states=1;adam_states=2->state_ratio?`
+14. **Open-R1 Length-Regularized Verifiable Reward (`META_OPENR1_LENGTH_PENALTY_REWARD` / `open-r1/OpenR1-Math-220k`):**
+    `Q:MetaLenR1:acc=1;used_toks=200;max_toks=1000->len_reward?`
+15. **Stanford DSPy MIPRO Demonstration Pass Rate (`META_DSPY_MIPRO_PROMPT_OPT` / `stanfordnlp/dspy`):**
+    `Q:MetaDSPy:passed_demos=7;total_demos=8->mipro_score?`
+16. **Autonomous SWE Bug-Fix Patch Verification Coverage (`META_SWE_PATCH_TEST_COVERAGE`):**
+    `Q:MetaSWE:passed_tests=15;total_tests=16->patch_pass_rate?`
+17. **Python AST Cyclomatic Complexity & Symbol Density (`META_PYTHON_AST_COMPLEXITY`):**
+    `Q:MetaPyAST:branches=5;functions=2->cyclomatic_ratio?`
+18. **Python Algorithmic Big-O & Hash/Memoization Speedup (`META_PYTHON_ALGORITHMIC_BIG_O`):**
+    `Q:MetaPyAlgo:hash_ops=8;scan_ops=64->speedup_ratio?`
+19. **PyTorch Tensor Contiguous Memory & Activation Checkpointing (`META_PYTORCH_TENSOR_MEMORY_STRIDES`):**
+    `Q:MetaPyTorch:ckpt_layers=4;total_layers=16->mem_ratio?`
+20. **Python Asyncio, Contextlib & Concurrency Throughput (`META_PYTHON_TYPE_CONCURRENCY_ASYNC`):**
+    `Q:MetaPyAsync:seq_ms=120;async_ms=30->concurrency_gain?`
 
-### F. Grade & Coach Another Conversing AI (`coach`)
-Evaluates a peer AI's `<think>...</think><ans>...</ans>` response against the deterministic reference verifier and generates a targeted corrective coaching prompt:
+### F. Grade & Coach Another Conversing AI (`coach` & `peer-session`)
+Evaluates a peer AI's `<think>...</think><ans>...</ans>` response against the deterministic reference verifier (`verify_r1_reasoning_trace`) and generates a targeted corrective coaching prompt:
 ```bash
 /Users/alexpfeil/.gemini/antigravity/scratch/trl/.venv/bin/python -m aix_zero.aix_ctl coach \
   --prompt "Q:MetaRLVR:r=1;successes=2;group=8->grpo_advantage?" \
   --peer-response "<think>mean=2/8;adv=1-2/8=5/8</think><ans>5/8</ans>"
+```
+Or run a multi-turn **Peer-AI Symbiosis & Mutual Distillation Session** (`peer-session`) against a local Ollama endpoint (`http://localhost:11434/api/generate`), an OpenAI-compatible endpoint, or the built-in simulated peer AI (which coaches the peer to 100% accuracy and ingests verified peer trajectories into AIX's replay buffer):
+```bash
+/Users/alexpfeil/.gemini/antigravity/scratch/trl/.venv/bin/python -m aix_zero.aix_ctl peer-session
+```
+
+### G. Harvest External Open-Source AI Projects (`harvest-external`)
+Catalogs and indexes external frontier open-source AI repositories (`deepseek-ai/DeepSeek-V3`, `deepseek-ai/DeepSeek-R1`, `vllm-project/vllm`, `Dao-AILab/flash-attention`, `huggingface/trl`, `arcee-ai/mergekit`, `karpathy/llm.c`, `KellerJordan/Muon`, `ml-explore/mlx`, `ggml-org/llama.cpp`) plus all 10 sibling open-source AI repositories in your workspace (`aix-evolver`, `r1-verifiers`, `r1_reward_lab`, `math-verify`, `mergekit`, `model_merging`, `trl`, `smolagents`, `lighteval`, `ollama-python`), and optionally shallow-clones new GitHub repositories into `open_source_corpus/`:
+```bash
+/Users/alexpfeil/.gemini/antigravity/scratch/trl/.venv/bin/python -m aix_zero.aix_ctl harvest-external
+```
+
+### H. Stream Live Open-Source Reasoning Databases from Hugging Face (`stream-hf`)
+Streams micro-batches over HTTPS from Hugging Face (`open-r1/OpenR1-Math-220k`, `AI-MO/NuminaMath-1.5`, `open-thoughts/OpenThoughts-114k`, `HuggingFaceFW/fineweb-edu`) with zero local terabyte disk usage, normalizes them into `<think>...</think><ans>...</ans>` traces, and filters every trace through `verify_r1_reasoning_trace()`:
+```bash
+/Users/alexpfeil/.gemini/antigravity/scratch/trl/.venv/bin/python -m aix_zero.aix_ctl stream-hf \
+  --dataset "open-r1/OpenR1-Math-220k" \
+  --offset 0 \
+  --limit 4
+```
+
+### I. Run the 20-Domain Frontier Benchmark Arena (`arena`)
+Benchmarks AIX across all 20 Meta-AI, External Open-Source & Master Python domains plus autonomous SWE code-patching tasks and writes `aix_zero/autopilot_state/frontier_arena_scorecard.json`:
+```bash
+/Users/alexpfeil/.gemini/antigravity/scratch/trl/.venv/bin/python -m aix_zero.aix_ctl arena
+```
+
+### J. Master Python & PyTorch Code Analyzer, Repo-Task Solver & Patch Grader (`py-analyze`, `solve-task`, `grade-patch`)
+Inspect Python files or snippets with Python's `ast` and `dis` (bytecode disassembler) modules, verify `SparseExpertCartridgeBank.execute_routed_request` against all routed-request contract invariants, or grade collaborative patches:
+```bash
+/Users/alexpfeil/.gemini/antigravity/scratch/trl/.venv/bin/python -m aix_zero.aix_ctl py-analyze --file aix_zero/sparse_cartridge_bank.py
+/Users/alexpfeil/.gemini/antigravity/scratch/trl/.venv/bin/python -m aix_zero.aix_ctl solve-task
+/Users/alexpfeil/.gemini/antigravity/scratch/trl/.venv/bin/python -m aix_zero.aix_ctl grade-patch
+```
+
+### K. Universal Multi-Subject Tree of Knowledge & Subject-Matter Expertise (SME) Index (`subjects`, `learn-subject`)
+Inspect the full Subject-Matter Expertise Index across all 30 core universal domains and all dynamically discovered subjects (`subject_expertise_index.json`), or trigger on-demand autonomous subject discovery and curriculum synthesis (`discovered_subjects_registry.json`):
+```bash
+./.venv-training/bin/python -m aix_zero.aix_ctl subjects
+./.venv-training/bin/python -m aix_zero.aix_ctl learn-subject --subject "Quantum Error Correction" --category "quantum_computing"
+./.venv-training/bin/python -m aix_zero.aix_ctl learn-subject --online
 ```
 
 ---
