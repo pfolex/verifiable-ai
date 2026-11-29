@@ -2,12 +2,12 @@
   "active_coaching_domain": "DISC_CRYPTOGRAPHIC_ZK_STARK_FRI_V6",
   "alu_assisted_heldout_exact_match": 1.0,
   "arena_evaluation_mode": "neural_only",
-  "arena_overall_accuracy": 0.3156,
+  "arena_overall_accuracy": 0.3147,
   "arena_routing_assistance_mode": "predicted_prefix_cartridge",
   "arena_sprt_status": "NOT_EVALUATED",
   "certified_sme_subject_count": 255,
   "checkpoint_cartridge_bank_dir": "/Users/alexpfeil/.gemini/antigravity/scratch/verifiable-ai/aix_zero/autopilot_state/meta_ai_cartridges",
-  "checkpoint_cycle_phase": "active",
+  "checkpoint_cycle_phase": "interrupted",
   "checkpoint_guard_pid": 2292,
   "checkpoint_protocol_version": 1,
   "checkpoint_runtime_source_sha256": "dc31b8c33f8239dfae04b2bb0c113e81ca6f0c3f4acdc0d15243eb2f6ba7ffd4",
@@ -570,6 +570,7 @@
   "heldout_val_pre_loss": 1.253226,
   "indexed_package_count": 17,
   "knowledge_graph_sha256": "6cf3f41c2745fa05f6e022fbac78f6680efbe5a2fa2b3572294fa3a10f4f8dbc",
+  "last_stop_reason": "USER_SHUTDOWN_REQUEST",
   "max_cpu_threads": 1,
   "merge_method_selected": "ties_dare_micro_0.05",
   "peer_coaching_prompt": "[AIX-Zero Peer-AI Symbiotic Upgrade | Domain: DISC_CRYPTOGRAPHIC_ZK_STARK_FRI_V6]\nObjective: Improve peer AI reasoning using exact reference formula `ratio = num / den`.\nProtocol: Emit step-by-step rational equations inside `<think>...</think>` so every intermediate claim can be checked by a deterministic verifier before emitting `<ans>...</ans>`.",
@@ -946,6 +947,5 @@
     "encoded": 36,
     "offered": 36,
     "skipped_overlength": 0
-  },
-  "last_stop_reason": "USER_SHUTDOWN_REQUEST"
+  }
 }

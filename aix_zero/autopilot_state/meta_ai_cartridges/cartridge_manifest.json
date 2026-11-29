@@ -26,8 +26,8 @@
   },
   "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
   "active_core_physical_parameters": 817410,
-  "registered_cartridges": 255,
-  "total_cartridge_bank_parameters": 12533760,
+  "registered_cartridges": 256,
+  "total_cartridge_bank_parameters": 12582912,
   "cartridges": {
     "META_SCALING_OPTIMIZER": {
       "domain": "META_SCALING_OPTIMIZER",
@@ -36,8 +36,8 @@
       "prefix": "Q:MetaScale:",
       "formula": "D_opt = C / (6 * N)",
       "introduced_in": "v12_meta_autopilot",
-      "cartridge_file": "expert_meta_scaling_optimizer_d60c2d4b4c63ae96c6f4131db0d094f90be71b4c351981aef9d5141703527be7.safetensors",
-      "sha256": "d60c2d4b4c63ae96c6f4131db0d094f90be71b4c351981aef9d5141703527be7",
+      "cartridge_file": "expert_meta_scaling_optimizer_bfba22ad74d7948282e801948170c30441ddbac112266bbfcf20e46e6a146b49.safetensors",
+      "sha256": "bfba22ad74d7948282e801948170c30441ddbac112266bbfcf20e46e6a146b49",
       "serialized_bytes": 196864,
       "source_expert_index": 0,
       "parameters": 49152,
@@ -75,18 +75,18 @@
         "frozen_backbone_sha256": "e71b75d804c0736e11f836f39171ee8ecd583fc516a3156aada3c4450a3e96db",
         "target_slot": 0,
         "trainable_parameters": 49152,
-        "steps_completed": 24,
-        "learning_rate": 0.003154,
-        "seed": 20263621,
-        "pre_train_loss": 0.450605,
-        "post_train_loss": 0.269391,
-        "pre_val_loss": 1.139649,
-        "post_val_loss": 0.340147
+        "steps_completed": 45,
+        "learning_rate": 0.000808,
+        "seed": 20271000,
+        "pre_train_loss": 0.269391,
+        "post_train_loss": 0.202751,
+        "pre_val_loss": 0.340147,
+        "post_val_loss": 0.235317
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.799502,
-        "train_loss_delta": -0.181214
+        "val_loss_delta": -0.10483,
+        "train_loss_delta": -0.06664
       }
     },
     "META_LORA_MOE_ARCHITECT": {
@@ -96,8 +96,8 @@
       "prefix": "Q:MetaMoE:",
       "formula": "lora_params = r * (d_in + d_out); active_ratio = top_k / n_experts",
       "introduced_in": "v12_meta_autopilot",
-      "cartridge_file": "expert_meta_lora_moe_architect_2b74db291c191d994d6d719c2222bbb69df06bb7b185429d0016a7e84e18a15c.safetensors",
-      "sha256": "2b74db291c191d994d6d719c2222bbb69df06bb7b185429d0016a7e84e18a15c",
+      "cartridge_file": "expert_meta_lora_moe_architect_dbd77c0e7d3287f9fe137192c15cab635069914e6cf3b81b5377da0bff8f5463.safetensors",
+      "sha256": "dbd77c0e7d3287f9fe137192c15cab635069914e6cf3b81b5377da0bff8f5463",
       "serialized_bytes": 196864,
       "source_expert_index": 1,
       "parameters": 49152,
@@ -135,18 +135,18 @@
         "frozen_backbone_sha256": "5bba19248396477030db3aeb78a9b024c05e135cafa8769bcffc69f1d33c90a2",
         "target_slot": 1,
         "trainable_parameters": 49152,
-        "steps_completed": 24,
-        "learning_rate": 0.001052,
-        "seed": 20263583,
-        "pre_train_loss": 0.262947,
-        "post_train_loss": 0.16422,
-        "pre_val_loss": 0.846458,
-        "post_val_loss": 0.19253
+        "steps_completed": 45,
+        "learning_rate": 0.00121,
+        "seed": 20271001,
+        "pre_train_loss": 0.403479,
+        "post_train_loss": 0.158192,
+        "pre_val_loss": 1.059568,
+        "post_val_loss": 0.248004
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.653928,
-        "train_loss_delta": -0.098727
+        "val_loss_delta": -0.811564,
+        "train_loss_delta": -0.245287
       }
     },
     "META_GQA_KV_SYSTEMS": {
@@ -156,8 +156,8 @@
       "prefix": "Q:MetaKV:",
       "formula": "kv_compression_ratio = n_heads / n_kv_heads",
       "introduced_in": "v12_meta_autopilot",
-      "cartridge_file": "expert_meta_gqa_kv_systems_2a8395fba9cb0e4d975e58a36fd5736224e821dd62d6eb0dc43e902ca546eb34.safetensors",
-      "sha256": "2a8395fba9cb0e4d975e58a36fd5736224e821dd62d6eb0dc43e902ca546eb34",
+      "cartridge_file": "expert_meta_gqa_kv_systems_f2b2deb2d78ea37e5c1d76aaaf5a91dfb2720ab99602f57138da4712879be953.safetensors",
+      "sha256": "f2b2deb2d78ea37e5c1d76aaaf5a91dfb2720ab99602f57138da4712879be953",
       "serialized_bytes": 196864,
       "source_expert_index": 2,
       "parameters": 49152,
@@ -196,17 +196,17 @@
         "target_slot": 2,
         "trainable_parameters": 49152,
         "steps_completed": 45,
-        "learning_rate": 0.000481,
-        "seed": 20269002,
-        "pre_train_loss": 0.200487,
-        "post_train_loss": 0.160752,
-        "pre_val_loss": 0.13927,
-        "post_val_loss": 0.130712
+        "learning_rate": 0.000458,
+        "seed": 20271002,
+        "pre_train_loss": 0.152758,
+        "post_train_loss": 0.130904,
+        "pre_val_loss": 0.12979,
+        "post_val_loss": 0.121154
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.008558,
-        "train_loss_delta": -0.039735
+        "val_loss_delta": -0.008635,
+        "train_loss_delta": -0.021854
       }
     },
     "META_RLVR_GRPO_TRAINER": {
@@ -216,8 +216,8 @@
       "prefix": "Q:MetaRLVR:",
       "formula": "mean_reward = sum(r_i) / G; relative_adv_i = r_i - mean_reward",
       "introduced_in": "v12_meta_autopilot",
-      "cartridge_file": "expert_meta_rlvr_grpo_trainer_f7219944d9fd3648baad4d6294e0beb31cea774058090aed4912ab7de0c09f20.safetensors",
-      "sha256": "f7219944d9fd3648baad4d6294e0beb31cea774058090aed4912ab7de0c09f20",
+      "cartridge_file": "expert_meta_rlvr_grpo_trainer_d229955967538da9611cb2f3f8e461ea45804d5b5e339dcc484f0f0db5b32896.safetensors",
+      "sha256": "d229955967538da9611cb2f3f8e461ea45804d5b5e339dcc484f0f0db5b32896",
       "serialized_bytes": 196864,
       "source_expert_index": 3,
       "parameters": 49152,
@@ -255,18 +255,18 @@
         "frozen_backbone_sha256": "355fa456082cf40b259e8344416ff2e0e7e7570814edcd3da253753e822fa9a9",
         "target_slot": 3,
         "trainable_parameters": 49152,
-        "steps_completed": 24,
-        "learning_rate": 0.000972,
-        "seed": 20263514,
-        "pre_train_loss": 0.243106,
-        "post_train_loss": 0.165403,
-        "pre_val_loss": 0.52851,
-        "post_val_loss": 0.14772
+        "steps_completed": 45,
+        "learning_rate": 0.0015,
+        "seed": 20271003,
+        "pre_train_loss": 0.674119,
+        "post_train_loss": 0.186581,
+        "pre_val_loss": 0.616759,
+        "post_val_loss": 0.093587
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.38079,
-        "train_loss_delta": -0.077703
+        "val_loss_delta": -0.523172,
+        "train_loss_delta": -0.487538
       }
     },
     "META_FLASH_ATTENTION_TILING": {
@@ -336,8 +336,8 @@
       "prefix": "Q:MetaSpec:",
       "formula": "expected_accepted_ratio = accepted_drafts / draft_window",
       "introduced_in": "v12_phase2_autopilot",
-      "cartridge_file": "expert_meta_speculative_decoding_fe0d7b97db9819639be360b28862631cb89283d7e6b518389f38d21db4f833d4.safetensors",
-      "sha256": "fe0d7b97db9819639be360b28862631cb89283d7e6b518389f38d21db4f833d4",
+      "cartridge_file": "expert_meta_speculative_decoding_d463b6fdd7c5b57643b5782631662d86a30455ad69c9101f500ad44f41720268.safetensors",
+      "sha256": "d463b6fdd7c5b57643b5782631662d86a30455ad69c9101f500ad44f41720268",
       "serialized_bytes": 196864,
       "source_expert_index": 1,
       "parameters": 49152,
@@ -375,18 +375,18 @@
         "frozen_backbone_sha256": "5bba19248396477030db3aeb78a9b024c05e135cafa8769bcffc69f1d33c90a2",
         "target_slot": 1,
         "trainable_parameters": 49152,
-        "steps_completed": 40,
-        "learning_rate": 0.000539,
-        "seed": 20267005,
-        "pre_train_loss": 0.134727,
-        "post_train_loss": 0.097557,
-        "pre_val_loss": 0.062842,
-        "post_val_loss": 0.050213
+        "steps_completed": 45,
+        "learning_rate": 0.000293,
+        "seed": 20271005,
+        "pre_train_loss": 0.097557,
+        "post_train_loss": 0.081424,
+        "pre_val_loss": 0.105912,
+        "post_val_loss": 0.085152
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.012629,
-        "train_loss_delta": -0.03717
+        "val_loss_delta": -0.020759,
+        "train_loss_delta": -0.016133
       }
     },
     "META_QUANTIZATION_FP8_INT4": {
@@ -456,8 +456,8 @@
       "prefix": "Q:MetaDist:",
       "formula": "pipeline_bubble = (stages - 1) / (microbatches + stages - 1)",
       "introduced_in": "v12_phase2_autopilot",
-      "cartridge_file": "expert_meta_distributed_tp_pp_dp_71bd69deb6693ec1dead1d998cfa55796829c0994ebec58c04a5793071519089.safetensors",
-      "sha256": "71bd69deb6693ec1dead1d998cfa55796829c0994ebec58c04a5793071519089",
+      "cartridge_file": "expert_meta_distributed_tp_pp_dp_8a659450bd33f0c4928795d4186bc2b2b9254a0318b61946e755e13be2f38355.safetensors",
+      "sha256": "8a659450bd33f0c4928795d4186bc2b2b9254a0318b61946e755e13be2f38355",
       "serialized_bytes": 196864,
       "source_expert_index": 3,
       "parameters": 49152,
@@ -495,18 +495,18 @@
         "frozen_backbone_sha256": "355fa456082cf40b259e8344416ff2e0e7e7570814edcd3da253753e822fa9a9",
         "target_slot": 3,
         "trainable_parameters": 49152,
-        "steps_completed": 24,
-        "learning_rate": 0.000974,
-        "seed": 20263622,
-        "pre_train_loss": 0.243616,
-        "post_train_loss": 0.171025,
-        "pre_val_loss": 0.458766,
-        "post_val_loss": 0.17293
+        "steps_completed": 45,
+        "learning_rate": 0.000513,
+        "seed": 20271007,
+        "pre_train_loss": 0.171025,
+        "post_train_loss": 0.138116,
+        "pre_val_loss": 0.17293,
+        "post_val_loss": 0.129651
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.285836,
-        "train_loss_delta": -0.072592
+        "val_loss_delta": -0.043279,
+        "train_loss_delta": -0.032909
       }
     },
     "META_DEEPSEEK_MLA_LATENT_KV": {
@@ -516,8 +516,8 @@
       "prefix": "Q:MetaMLA:",
       "formula": "mla_compression = latent_dim / (2 * n_heads * head_dim)",
       "introduced_in": "v12_phase3_external_oss",
-      "cartridge_file": "expert_meta_deepseek_mla_latent_kv_a9dfc5ccd67ff063dbc7e91d2778f76345a78a37ddce57d74d8c67504ed3b149.safetensors",
-      "sha256": "a9dfc5ccd67ff063dbc7e91d2778f76345a78a37ddce57d74d8c67504ed3b149",
+      "cartridge_file": "expert_meta_deepseek_mla_latent_kv_c6c297e911529dd87eeb52ddf3f63eb667d2eaf0fd518c1d66d31bb50e497de1.safetensors",
+      "sha256": "c6c297e911529dd87eeb52ddf3f63eb667d2eaf0fd518c1d66d31bb50e497de1",
       "serialized_bytes": 196864,
       "source_expert_index": 0,
       "parameters": 49152,
@@ -555,18 +555,18 @@
         "frozen_backbone_sha256": "e71b75d804c0736e11f836f39171ee8ecd583fc516a3156aada3c4450a3e96db",
         "target_slot": 0,
         "trainable_parameters": 49152,
-        "steps_completed": 40,
-        "learning_rate": 0.000513,
-        "seed": 20267008,
-        "pre_train_loss": 0.12836,
-        "post_train_loss": 0.114076,
-        "pre_val_loss": 0.112049,
-        "post_val_loss": 0.098914
+        "steps_completed": 45,
+        "learning_rate": 0.000342,
+        "seed": 20271008,
+        "pre_train_loss": 0.114076,
+        "post_train_loss": 0.106044,
+        "pre_val_loss": 0.13413,
+        "post_val_loss": 0.124744
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.013135,
-        "train_loss_delta": -0.014284
+        "val_loss_delta": -0.009385,
+        "train_loss_delta": -0.008032
       }
     },
     "META_VLLM_PAGED_ATTENTION": {
@@ -576,8 +576,8 @@
       "prefix": "Q:MetaPaged:",
       "formula": "block_utilization = used_tokens / (allocated_blocks * block_size)",
       "introduced_in": "v12_phase3_external_oss",
-      "cartridge_file": "expert_meta_vllm_paged_attention_3cb49f8af39ba46d33ff60dc3a48f8844e9ce7ec7759c9583daa63a04f74007a.safetensors",
-      "sha256": "3cb49f8af39ba46d33ff60dc3a48f8844e9ce7ec7759c9583daa63a04f74007a",
+      "cartridge_file": "expert_meta_vllm_paged_attention_dfa8a38d4b624a92c50acd2721da72169e7e58b9082f3695f5ec474776447f88.safetensors",
+      "sha256": "dfa8a38d4b624a92c50acd2721da72169e7e58b9082f3695f5ec474776447f88",
       "serialized_bytes": 196864,
       "source_expert_index": 1,
       "parameters": 49152,
@@ -615,18 +615,18 @@
         "frozen_backbone_sha256": "5bba19248396477030db3aeb78a9b024c05e135cafa8769bcffc69f1d33c90a2",
         "target_slot": 1,
         "trainable_parameters": 49152,
-        "steps_completed": 24,
-        "learning_rate": 0.000787,
-        "seed": 20263554,
-        "pre_train_loss": 0.19679,
-        "post_train_loss": 0.158953,
-        "pre_val_loss": 0.176402,
-        "post_val_loss": 0.125399
+        "steps_completed": 45,
+        "learning_rate": 0.00065,
+        "seed": 20271009,
+        "pre_train_loss": 0.216714,
+        "post_train_loss": 0.135725,
+        "pre_val_loss": 0.120764,
+        "post_val_loss": 0.117377
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.051004,
-        "train_loss_delta": -0.037837
+        "val_loss_delta": -0.003388,
+        "train_loss_delta": -0.080989
       }
     },
     "META_TRL_RLOO_LEAVE_ONE_OUT": {
@@ -636,8 +636,8 @@
       "prefix": "Q:MetaRLOO:",
       "formula": "rloo_adv_1 = r_1 - (sum_other_rewards / (K - 1))",
       "introduced_in": "v12_phase3_external_oss",
-      "cartridge_file": "expert_meta_trl_rloo_leave_one_out_520ba0831b5497beb493a1cdfb1e4f61b30c8062dc94e6ec9afd75758794671c.safetensors",
-      "sha256": "520ba0831b5497beb493a1cdfb1e4f61b30c8062dc94e6ec9afd75758794671c",
+      "cartridge_file": "expert_meta_trl_rloo_leave_one_out_5385283734a8fe02084dd7091d47a427e81b4f23ea764f8f8d5151509bd6091c.safetensors",
+      "sha256": "5385283734a8fe02084dd7091d47a427e81b4f23ea764f8f8d5151509bd6091c",
       "serialized_bytes": 196864,
       "source_expert_index": 2,
       "parameters": 49152,
@@ -675,18 +675,18 @@
         "frozen_backbone_sha256": "ce7db23606bc2c204b906a69aac409f9b4efe289cdc28142249f779d99a8cfbb",
         "target_slot": 2,
         "trainable_parameters": 49152,
-        "steps_completed": 40,
-        "learning_rate": 0.000499,
-        "seed": 20267010,
-        "pre_train_loss": 0.124779,
-        "post_train_loss": 0.102333,
-        "pre_val_loss": 0.182201,
-        "post_val_loss": 0.156355
+        "steps_completed": 45,
+        "learning_rate": 0.000307,
+        "seed": 20271010,
+        "pre_train_loss": 0.102333,
+        "post_train_loss": 0.084749,
+        "pre_val_loss": 0.085411,
+        "post_val_loss": 0.07176
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.025846,
-        "train_loss_delta": -0.022446
+        "val_loss_delta": -0.013651,
+        "train_loss_delta": -0.017583
       }
     },
     "META_MERGEKIT_TIES_DARE": {
@@ -696,8 +696,8 @@
       "prefix": "Q:MetaMerge:",
       "formula": "effective_density = (1 - drop_rate) * top_k_density",
       "introduced_in": "v12_phase3_external_oss",
-      "cartridge_file": "expert_meta_mergekit_ties_dare_6fa50b440ad36a3562c2d6e97f439f34a136e50e2dfd48985ec4df027ac5ce68.safetensors",
-      "sha256": "6fa50b440ad36a3562c2d6e97f439f34a136e50e2dfd48985ec4df027ac5ce68",
+      "cartridge_file": "expert_meta_mergekit_ties_dare_1154abf41ecda737741552df1c8b02890b985ab56e269f5ddc745481db9a3c70.safetensors",
+      "sha256": "1154abf41ecda737741552df1c8b02890b985ab56e269f5ddc745481db9a3c70",
       "serialized_bytes": 196864,
       "source_expert_index": 3,
       "parameters": 49152,
@@ -735,18 +735,18 @@
         "frozen_backbone_sha256": "355fa456082cf40b259e8344416ff2e0e7e7570814edcd3da253753e822fa9a9",
         "target_slot": 3,
         "trainable_parameters": 49152,
-        "steps_completed": 40,
-        "learning_rate": 0.000539,
-        "seed": 20267011,
-        "pre_train_loss": 0.134843,
-        "post_train_loss": 0.117365,
-        "pre_val_loss": 0.197422,
-        "post_val_loss": 0.179971
+        "steps_completed": 45,
+        "learning_rate": 0.000352,
+        "seed": 20271011,
+        "pre_train_loss": 0.117365,
+        "post_train_loss": 0.103828,
+        "pre_val_loss": 0.080749,
+        "post_val_loss": 0.070499
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.01745,
-        "train_loss_delta": -0.017478
+        "val_loss_delta": -0.01025,
+        "train_loss_delta": -0.013537
       }
     },
     "META_MUON_ORTHOGONAL_OPTIMIZER": {
@@ -816,8 +816,8 @@
       "prefix": "Q:MetaLenR1:",
       "formula": "length_reg_reward = acc_reward - (used_tokens / max_tokens)",
       "introduced_in": "v12_phase4_frontier",
-      "cartridge_file": "expert_meta_openr1_length_penalty_reward_f469d0881326f67956f65165f38425542bf1a1ef317f04a3693cb7f1f7c897e9.safetensors",
-      "sha256": "f469d0881326f67956f65165f38425542bf1a1ef317f04a3693cb7f1f7c897e9",
+      "cartridge_file": "expert_meta_openr1_length_penalty_reward_e9b1798d9bc2e0b34cb45f48f1732f36e1e3d6f7574ca412af39e96ae13375f6.safetensors",
+      "sha256": "e9b1798d9bc2e0b34cb45f48f1732f36e1e3d6f7574ca412af39e96ae13375f6",
       "serialized_bytes": 196864,
       "source_expert_index": 1,
       "parameters": 49152,
@@ -855,18 +855,18 @@
         "frozen_backbone_sha256": "5bba19248396477030db3aeb78a9b024c05e135cafa8769bcffc69f1d33c90a2",
         "target_slot": 1,
         "trainable_parameters": 49152,
-        "steps_completed": 40,
-        "learning_rate": 0.000586,
-        "seed": 20267013,
-        "pre_train_loss": 0.146588,
-        "post_train_loss": 0.112413,
-        "pre_val_loss": 0.173057,
-        "post_val_loss": 0.134972
+        "steps_completed": 45,
+        "learning_rate": 0.000337,
+        "seed": 20271013,
+        "pre_train_loss": 0.112413,
+        "post_train_loss": 0.088811,
+        "pre_val_loss": 0.087645,
+        "post_val_loss": 0.065772
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.038085,
-        "train_loss_delta": -0.034175
+        "val_loss_delta": -0.021873,
+        "train_loss_delta": -0.023602
       }
     },
     "META_DSPY_MIPRO_PROMPT_OPT": {
@@ -876,8 +876,8 @@
       "prefix": "Q:MetaDSPy:",
       "formula": "mipro_pass_rate = passed_demos / total_demos",
       "introduced_in": "v12_phase4_frontier",
-      "cartridge_file": "expert_meta_dspy_mipro_prompt_opt_2ced21c8cbddbb399157d059f55cc3b2a44ccd267fcc3f114d2ae275a9ad3312.safetensors",
-      "sha256": "2ced21c8cbddbb399157d059f55cc3b2a44ccd267fcc3f114d2ae275a9ad3312",
+      "cartridge_file": "expert_meta_dspy_mipro_prompt_opt_f46d1230ef93f50030cc99385dfe6b755a07d9a01a889afe0d5897b8c6acb9b8.safetensors",
+      "sha256": "f46d1230ef93f50030cc99385dfe6b755a07d9a01a889afe0d5897b8c6acb9b8",
       "serialized_bytes": 196864,
       "source_expert_index": 2,
       "parameters": 49152,
@@ -915,18 +915,18 @@
         "frozen_backbone_sha256": "ce7db23606bc2c204b906a69aac409f9b4efe289cdc28142249f779d99a8cfbb",
         "target_slot": 2,
         "trainable_parameters": 49152,
-        "steps_completed": 40,
-        "learning_rate": 0.000515,
-        "seed": 20267014,
-        "pre_train_loss": 0.128682,
-        "post_train_loss": 0.102089,
-        "pre_val_loss": 0.085044,
-        "post_val_loss": 0.068896
+        "steps_completed": 45,
+        "learning_rate": 0.000306,
+        "seed": 20271014,
+        "pre_train_loss": 0.102089,
+        "post_train_loss": 0.082666,
+        "pre_val_loss": 0.092052,
+        "post_val_loss": 0.079453
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.016148,
-        "train_loss_delta": -0.026593
+        "val_loss_delta": -0.012599,
+        "train_loss_delta": -0.019423
       }
     },
     "META_SWE_PATCH_TEST_COVERAGE": {
@@ -936,8 +936,8 @@
       "prefix": "Q:MetaSWE:",
       "formula": "patch_pass_rate = passed_tests / total_tests",
       "introduced_in": "v12_phase4_frontier",
-      "cartridge_file": "expert_meta_swe_patch_test_coverage_62cf821f7f5663ce6052c967d8123a483f7f64d4013ca9defabe7dfb47b61ddd.safetensors",
-      "sha256": "62cf821f7f5663ce6052c967d8123a483f7f64d4013ca9defabe7dfb47b61ddd",
+      "cartridge_file": "expert_meta_swe_patch_test_coverage_b4e3cba035dc4444b60b8dd4e97eb3e259357bae39b1aeb840fcafa2a345a3d2.safetensors",
+      "sha256": "b4e3cba035dc4444b60b8dd4e97eb3e259357bae39b1aeb840fcafa2a345a3d2",
       "serialized_bytes": 196864,
       "source_expert_index": 3,
       "parameters": 49152,
@@ -975,18 +975,18 @@
         "frozen_backbone_sha256": "355fa456082cf40b259e8344416ff2e0e7e7570814edcd3da253753e822fa9a9",
         "target_slot": 3,
         "trainable_parameters": 49152,
-        "steps_completed": 40,
-        "learning_rate": 0.000505,
-        "seed": 20267015,
-        "pre_train_loss": 0.126188,
-        "post_train_loss": 0.101508,
-        "pre_val_loss": 0.162291,
-        "post_val_loss": 0.133709
+        "steps_completed": 45,
+        "learning_rate": 0.000305,
+        "seed": 20271015,
+        "pre_train_loss": 0.101508,
+        "post_train_loss": 0.087711,
+        "pre_val_loss": 0.129126,
+        "post_val_loss": 0.109157
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.028583,
-        "train_loss_delta": -0.02468
+        "val_loss_delta": -0.019969,
+        "train_loss_delta": -0.013796
       }
     },
     "META_PYTHON_AST_COMPLEXITY": {
@@ -996,8 +996,8 @@
       "prefix": "Q:MetaPyAST:",
       "formula": "cyclomatic_per_fn = (branches + 1) / functions",
       "introduced_in": "v12_phase5_python_mastery",
-      "cartridge_file": "expert_meta_python_ast_complexity_0b159d91296a326b11793990fb3c704f23ea4ef57abf787c5ad4e59f536e77f6.safetensors",
-      "sha256": "0b159d91296a326b11793990fb3c704f23ea4ef57abf787c5ad4e59f536e77f6",
+      "cartridge_file": "expert_meta_python_ast_complexity_2627d56b68c7b82b331dc18c83b24d87384d759659f630aec2b996df2bac905c.safetensors",
+      "sha256": "2627d56b68c7b82b331dc18c83b24d87384d759659f630aec2b996df2bac905c",
       "serialized_bytes": 196864,
       "source_expert_index": 0,
       "parameters": 49152,
@@ -1035,18 +1035,18 @@
         "frozen_backbone_sha256": "e71b75d804c0736e11f836f39171ee8ecd583fc516a3156aada3c4450a3e96db",
         "target_slot": 0,
         "trainable_parameters": 49152,
-        "steps_completed": 24,
-        "learning_rate": 0.000961,
-        "seed": 20263584,
-        "pre_train_loss": 0.240175,
-        "post_train_loss": 0.147054,
-        "pre_val_loss": 0.586587,
-        "post_val_loss": 0.177178
+        "steps_completed": 45,
+        "learning_rate": 0.001297,
+        "seed": 20271016,
+        "pre_train_loss": 0.432469,
+        "post_train_loss": 0.133738,
+        "pre_val_loss": 0.489901,
+        "post_val_loss": 0.100277
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.409409,
-        "train_loss_delta": -0.093121
+        "val_loss_delta": -0.389623,
+        "train_loss_delta": -0.298731
       }
     },
     "META_PYTHON_ALGORITHMIC_BIG_O": {
@@ -1056,8 +1056,8 @@
       "prefix": "Q:MetaPyAlgo:",
       "formula": "algorithmic_speedup = baseline_ops / optimized_ops",
       "introduced_in": "v12_phase5_python_mastery",
-      "cartridge_file": "expert_meta_python_algorithmic_big_o_9b0bac235c91275e7c2a39ab1db3bfd07df1c12aa8fd9e6fb4c22577f3844902.safetensors",
-      "sha256": "9b0bac235c91275e7c2a39ab1db3bfd07df1c12aa8fd9e6fb4c22577f3844902",
+      "cartridge_file": "expert_meta_python_algorithmic_big_o_63d2f91dd2dfb1a3efd8ce28d2e5a39f58d9b588a4043078c11061364190dd8a.safetensors",
+      "sha256": "63d2f91dd2dfb1a3efd8ce28d2e5a39f58d9b588a4043078c11061364190dd8a",
       "serialized_bytes": 196864,
       "source_expert_index": 1,
       "parameters": 49152,
@@ -1095,18 +1095,18 @@
         "frozen_backbone_sha256": "5bba19248396477030db3aeb78a9b024c05e135cafa8769bcffc69f1d33c90a2",
         "target_slot": 1,
         "trainable_parameters": 49152,
-        "steps_completed": 40,
-        "learning_rate": 0.000588,
-        "seed": 20267017,
-        "pre_train_loss": 0.147044,
-        "post_train_loss": 0.114132,
-        "pre_val_loss": 0.164184,
-        "post_val_loss": 0.123406
+        "steps_completed": 45,
+        "learning_rate": 0.000342,
+        "seed": 20271017,
+        "pre_train_loss": 0.114132,
+        "post_train_loss": 0.088909,
+        "pre_val_loss": 0.076829,
+        "post_val_loss": 0.062425
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.040778,
-        "train_loss_delta": -0.032912
+        "val_loss_delta": -0.014404,
+        "train_loss_delta": -0.025223
       }
     },
     "META_PYTORCH_TENSOR_MEMORY_STRIDES": {
@@ -1116,8 +1116,8 @@
       "prefix": "Q:MetaPyTorch:",
       "formula": "activation_memory_ratio = checkpointed_layers / total_layers",
       "introduced_in": "v12_phase5_python_mastery",
-      "cartridge_file": "expert_meta_pytorch_tensor_memory_strides_88907164a1d4bdaf4f3e83e6c00d8c2c46dd2b50e0465074c2b5683739f69a20.safetensors",
-      "sha256": "88907164a1d4bdaf4f3e83e6c00d8c2c46dd2b50e0465074c2b5683739f69a20",
+      "cartridge_file": "expert_meta_pytorch_tensor_memory_strides_015dd0e466de5143a5b26e6b8e6aaa76cd1571e0d4f703f4c8916afca6f3bfcc.safetensors",
+      "sha256": "015dd0e466de5143a5b26e6b8e6aaa76cd1571e0d4f703f4c8916afca6f3bfcc",
       "serialized_bytes": 196864,
       "source_expert_index": 2,
       "parameters": 49152,
@@ -1155,18 +1155,18 @@
         "frozen_backbone_sha256": "ce7db23606bc2c204b906a69aac409f9b4efe289cdc28142249f779d99a8cfbb",
         "target_slot": 2,
         "trainable_parameters": 49152,
-        "steps_completed": 40,
-        "learning_rate": 0.000445,
-        "seed": 20267018,
-        "pre_train_loss": 0.111352,
-        "post_train_loss": 0.092236,
-        "pre_val_loss": 0.097572,
-        "post_val_loss": 0.078903
+        "steps_completed": 45,
+        "learning_rate": 0.000277,
+        "seed": 20271018,
+        "pre_train_loss": 0.092236,
+        "post_train_loss": 0.079081,
+        "pre_val_loss": 0.140817,
+        "post_val_loss": 0.118495
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.018669,
-        "train_loss_delta": -0.019116
+        "val_loss_delta": -0.022322,
+        "train_loss_delta": -0.013155
       }
     },
     "META_PYTHON_TYPE_CONCURRENCY_ASYNC": {
@@ -1176,8 +1176,8 @@
       "prefix": "Q:MetaPyAsync:",
       "formula": "concurrency_gain = sequential_latency_ms / concurrent_latency_ms",
       "introduced_in": "v12_phase5_python_mastery",
-      "cartridge_file": "expert_meta_python_type_concurrency_async_7cd6c223044212f8bae53921901caa413d68200f9806b5b231039bdae8e02da1.safetensors",
-      "sha256": "7cd6c223044212f8bae53921901caa413d68200f9806b5b231039bdae8e02da1",
+      "cartridge_file": "expert_meta_python_type_concurrency_async_065e4f2296cae790c14cc6fc3eb14c847d232a25617d9e44089b3a77b6be3348.safetensors",
+      "sha256": "065e4f2296cae790c14cc6fc3eb14c847d232a25617d9e44089b3a77b6be3348",
       "serialized_bytes": 196864,
       "source_expert_index": 3,
       "parameters": 49152,
@@ -1215,18 +1215,18 @@
         "frozen_backbone_sha256": "355fa456082cf40b259e8344416ff2e0e7e7570814edcd3da253753e822fa9a9",
         "target_slot": 3,
         "trainable_parameters": 49152,
-        "steps_completed": 30,
-        "learning_rate": 0.002342,
-        "seed": 20263019,
-        "pre_train_loss": 0.167303,
-        "post_train_loss": 0.094463,
-        "pre_val_loss": 0.153969,
-        "post_val_loss": 0.082984
+        "steps_completed": 45,
+        "learning_rate": 0.000283,
+        "seed": 20271019,
+        "pre_train_loss": 0.094463,
+        "post_train_loss": 0.07587,
+        "pre_val_loss": 0.090476,
+        "post_val_loss": 0.07362
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.070985,
-        "train_loss_delta": -0.07284
+        "val_loss_delta": -0.016856,
+        "train_loss_delta": -0.018594
       }
     },
     "META_FINANCE_PORTFOLIO_SHARPE": {
@@ -1296,8 +1296,8 @@
       "prefix": "Q:MetaPhysKE:",
       "formula": "kinetic_energy = (mass * velocity_sq) / 2",
       "introduced_in": "v12_phase6_universal_tree",
-      "cartridge_file": "expert_meta_physics_relativistic_energy_1abdbbe5e13808320975e805638270b1b64cd75702a7a48f32878b3f44418a2c.safetensors",
-      "sha256": "1abdbbe5e13808320975e805638270b1b64cd75702a7a48f32878b3f44418a2c",
+      "cartridge_file": "expert_meta_physics_relativistic_energy_a3a45d268d2e47e38392ff17861e27d2120b1e999244736e1f7e00afe34fcffd.safetensors",
+      "sha256": "a3a45d268d2e47e38392ff17861e27d2120b1e999244736e1f7e00afe34fcffd",
       "serialized_bytes": 196864,
       "source_expert_index": 1,
       "parameters": 49152,
@@ -1335,18 +1335,18 @@
         "frozen_backbone_sha256": "5bba19248396477030db3aeb78a9b024c05e135cafa8769bcffc69f1d33c90a2",
         "target_slot": 1,
         "trainable_parameters": 49152,
-        "steps_completed": 40,
-        "learning_rate": 0.000472,
-        "seed": 20267021,
-        "pre_train_loss": 0.117979,
-        "post_train_loss": 0.085381,
-        "pre_val_loss": 0.131405,
-        "post_val_loss": 0.091241
+        "steps_completed": 45,
+        "learning_rate": 0.000256,
+        "seed": 20271021,
+        "pre_train_loss": 0.085381,
+        "post_train_loss": 0.068956,
+        "pre_val_loss": 0.071716,
+        "post_val_loss": 0.058189
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.040164,
-        "train_loss_delta": -0.032599
+        "val_loss_delta": -0.013527,
+        "train_loss_delta": -0.016424
       }
     },
     "META_CHEMISTRY_STOICHIOMETRY_YIELD": {
@@ -1356,8 +1356,8 @@
       "prefix": "Q:MetaChemYield:",
       "formula": "yield_ratio = actual_moles / theoretical_moles",
       "introduced_in": "v12_phase6_universal_tree",
-      "cartridge_file": "expert_meta_chemistry_stoichiometry_yield_d52191bfd32b631b30aab9ba8085089001df0cd10cb337275fadc8ab84baa2eb.safetensors",
-      "sha256": "d52191bfd32b631b30aab9ba8085089001df0cd10cb337275fadc8ab84baa2eb",
+      "cartridge_file": "expert_meta_chemistry_stoichiometry_yield_4cfdc7a6e7d8021d3cdc582571b925170f38d8c881bb69a5e96d5cc25c703104.safetensors",
+      "sha256": "4cfdc7a6e7d8021d3cdc582571b925170f38d8c881bb69a5e96d5cc25c703104",
       "serialized_bytes": 196864,
       "source_expert_index": 2,
       "parameters": 49152,
@@ -1395,18 +1395,18 @@
         "frozen_backbone_sha256": "ce7db23606bc2c204b906a69aac409f9b4efe289cdc28142249f779d99a8cfbb",
         "target_slot": 2,
         "trainable_parameters": 49152,
-        "steps_completed": 30,
-        "learning_rate": 0.002062,
-        "seed": 20263022,
-        "pre_train_loss": 0.147285,
-        "post_train_loss": 0.085646,
-        "pre_val_loss": 0.144602,
-        "post_val_loss": 0.084206
+        "steps_completed": 45,
+        "learning_rate": 0.000257,
+        "seed": 20271022,
+        "pre_train_loss": 0.085646,
+        "post_train_loss": 0.065401,
+        "pre_val_loss": 0.078706,
+        "post_val_loss": 0.061469
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.060396,
-        "train_loss_delta": -0.061639
+        "val_loss_delta": -0.017237,
+        "train_loss_delta": -0.020245
       }
     },
     "META_BIOLOGY_GENOMICS_ALLELE_FREQ": {
@@ -1596,8 +1596,8 @@
       "prefix": "Q:MetaBFT:",
       "formula": "quorum_fraction = (2 * fault_nodes + 1) / total_nodes",
       "introduced_in": "v12_phase6_universal_tree",
-      "cartridge_file": "expert_meta_distributed_consensus_bft_55d11b7259eb9b4cfa33c23b9f1b945a8d5380e232951877941d2f39109ea1e8.safetensors",
-      "sha256": "55d11b7259eb9b4cfa33c23b9f1b945a8d5380e232951877941d2f39109ea1e8",
+      "cartridge_file": "expert_meta_distributed_consensus_bft_0d8bdb0d958ae8dd3f5965f6a06b65641d2600f1b5fcbd263ec0c1fc10abf7ed.safetensors",
+      "sha256": "0d8bdb0d958ae8dd3f5965f6a06b65641d2600f1b5fcbd263ec0c1fc10abf7ed",
       "serialized_bytes": 196864,
       "source_expert_index": 2,
       "parameters": 49152,
@@ -1635,18 +1635,18 @@
         "frozen_backbone_sha256": "ce7db23606bc2c204b906a69aac409f9b4efe289cdc28142249f779d99a8cfbb",
         "target_slot": 2,
         "trainable_parameters": 49152,
-        "steps_completed": 40,
-        "learning_rate": 0.000543,
-        "seed": 20267026,
-        "pre_train_loss": 0.135874,
-        "post_train_loss": 0.094988,
-        "pre_val_loss": 0.12742,
-        "post_val_loss": 0.09892
+        "steps_completed": 45,
+        "learning_rate": 0.000285,
+        "seed": 20271026,
+        "pre_train_loss": 0.094988,
+        "post_train_loss": 0.075871,
+        "pre_val_loss": 0.106724,
+        "post_val_loss": 0.085369
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.028499,
-        "train_loss_delta": -0.040886
+        "val_loss_delta": -0.021355,
+        "train_loss_delta": -0.019116
       }
     },
     "META_BAYESIAN_POSTERIOR_ODDS": {
@@ -1836,8 +1836,8 @@
       "prefix": "Q:DiscAstro:",
       "formula": "resonance_ratio = outer_period_days / inner_period_days",
       "introduced_in": "cycle_1",
-      "cartridge_file": "expert_disc_astrophysics_orbital_resonance_c3e343f4906b92ea4655768f0d77dbc495c723dee826ee50eb7742a1d3ee58a5.safetensors",
-      "sha256": "c3e343f4906b92ea4655768f0d77dbc495c723dee826ee50eb7742a1d3ee58a5",
+      "cartridge_file": "expert_disc_astrophysics_orbital_resonance_491bb365e0cd48b582506ad21642522d49ebfbcfe9f8835419db407b5716fbdf.safetensors",
+      "sha256": "491bb365e0cd48b582506ad21642522d49ebfbcfe9f8835419db407b5716fbdf",
       "serialized_bytes": 196864,
       "source_expert_index": 0,
       "parameters": 49152,
@@ -1875,18 +1875,18 @@
         "frozen_backbone_sha256": "e71b75d804c0736e11f836f39171ee8ecd583fc516a3156aada3c4450a3e96db",
         "target_slot": 0,
         "trainable_parameters": 49152,
-        "steps_completed": 50,
-        "learning_rate": 0.000304,
-        "seed": 20270000,
-        "pre_train_loss": 0.126669,
-        "post_train_loss": 0.106846,
-        "pre_val_loss": 0.169088,
-        "post_val_loss": 0.13885
+        "steps_completed": 45,
+        "learning_rate": 0.000321,
+        "seed": 20272000,
+        "pre_train_loss": 0.106846,
+        "post_train_loss": 0.09705,
+        "pre_val_loss": 0.13885,
+        "post_val_loss": 0.125811
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.030237,
-        "train_loss_delta": -0.019823
+        "val_loss_delta": -0.01304,
+        "train_loss_delta": -0.009795
       }
     },
     "DISC_PHARMACOKINETICS_CLEARANCE": {
@@ -1896,8 +1896,8 @@
       "prefix": "Q:DiscPharma:",
       "formula": "clearance_ratio = elimination_rate / volume_distribution",
       "introduced_in": "cycle_1",
-      "cartridge_file": "expert_disc_pharmacokinetics_clearance_da4471568234bdd51aaa63a3d571f324c7b6cc36d8ce5af6e061233f77ef35e6.safetensors",
-      "sha256": "da4471568234bdd51aaa63a3d571f324c7b6cc36d8ce5af6e061233f77ef35e6",
+      "cartridge_file": "expert_disc_pharmacokinetics_clearance_6c47df3cb96fe2941430b006325880c8476565bf738c0510aedb4136491fb403.safetensors",
+      "sha256": "6c47df3cb96fe2941430b006325880c8476565bf738c0510aedb4136491fb403",
       "serialized_bytes": 196864,
       "source_expert_index": 3,
       "parameters": 49152,
@@ -1935,18 +1935,18 @@
         "frozen_backbone_sha256": "355fa456082cf40b259e8344416ff2e0e7e7570814edcd3da253753e822fa9a9",
         "target_slot": 3,
         "trainable_parameters": 49152,
-        "steps_completed": 24,
-        "learning_rate": 0.000738,
-        "seed": 20263344,
-        "pre_train_loss": 0.184563,
-        "post_train_loss": 0.102489,
-        "pre_val_loss": 0.191485,
-        "post_val_loss": 0.120328
+        "steps_completed": 45,
+        "learning_rate": 0.000954,
+        "seed": 20272001,
+        "pre_train_loss": 0.317909,
+        "post_train_loss": 0.188501,
+        "pre_val_loss": 0.453929,
+        "post_val_loss": 0.294049
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.071157,
-        "train_loss_delta": -0.082074
+        "val_loss_delta": -0.15988,
+        "train_loss_delta": -0.129408
       }
     },
     "DISC_CLIMATE_RADIATIVE_FORCING": {
@@ -1956,8 +1956,8 @@
       "prefix": "Q:DiscClimate:",
       "formula": "absorption_fraction = absorbed_watts / incident_watts",
       "introduced_in": "cycle_110",
-      "cartridge_file": "expert_disc_climate_radiative_forcing_7e91063d5ac51f77048d7c47b9de2337edde0670ed0fb2e51ba7a6d4063f7555.safetensors",
-      "sha256": "7e91063d5ac51f77048d7c47b9de2337edde0670ed0fb2e51ba7a6d4063f7555",
+      "cartridge_file": "expert_disc_climate_radiative_forcing_a4040380786ccf003ae2628486449977f7f9f8ad8410345a7c5d4f8efd49bd34.safetensors",
+      "sha256": "a4040380786ccf003ae2628486449977f7f9f8ad8410345a7c5d4f8efd49bd34",
       "serialized_bytes": 196864,
       "source_expert_index": 2,
       "parameters": 49152,
@@ -1995,18 +1995,18 @@
         "frozen_backbone_sha256": "ce7db23606bc2c204b906a69aac409f9b4efe289cdc28142249f779d99a8cfbb",
         "target_slot": 2,
         "trainable_parameters": 49152,
-        "steps_completed": 50,
-        "learning_rate": 0.000381,
-        "seed": 20270002,
-        "pre_train_loss": 0.15874,
-        "post_train_loss": 0.138219,
-        "pre_val_loss": 0.178078,
-        "post_val_loss": 0.159849
+        "steps_completed": 45,
+        "learning_rate": 0.000415,
+        "seed": 20272002,
+        "pre_train_loss": 0.138219,
+        "post_train_loss": 0.123232,
+        "pre_val_loss": 0.159849,
+        "post_val_loss": 0.135481
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.018229,
-        "train_loss_delta": -0.020521
+        "val_loss_delta": -0.024368,
+        "train_loss_delta": -0.014987
       }
     },
     "DISC_COMPILER_SSA_REGISTER_PRESSURE": {
@@ -2016,8 +2016,8 @@
       "prefix": "Q:DiscCompiler:",
       "formula": "spill_ratio = live_variables / physical_registers",
       "introduced_in": "cycle_111",
-      "cartridge_file": "expert_disc_compiler_ssa_register_pressure_b6ae573e159a1e8dce01c73f9e9cbad5e69e39746390849f2e8b355ff9964026.safetensors",
-      "sha256": "b6ae573e159a1e8dce01c73f9e9cbad5e69e39746390849f2e8b355ff9964026",
+      "cartridge_file": "expert_disc_compiler_ssa_register_pressure_5f7b7a4112f5961ed8dc6522b32f28209c5f75dcf9e269a44af0af0b62b20ddc.safetensors",
+      "sha256": "5f7b7a4112f5961ed8dc6522b32f28209c5f75dcf9e269a44af0af0b62b20ddc",
       "serialized_bytes": 196864,
       "source_expert_index": 1,
       "parameters": 49152,
@@ -2055,18 +2055,18 @@
         "frozen_backbone_sha256": "5bba19248396477030db3aeb78a9b024c05e135cafa8769bcffc69f1d33c90a2",
         "target_slot": 1,
         "trainable_parameters": 49152,
-        "steps_completed": 50,
-        "learning_rate": 0.00045,
-        "seed": 20270003,
-        "pre_train_loss": 0.187488,
-        "post_train_loss": 0.166258,
-        "pre_val_loss": 0.291761,
-        "post_val_loss": 0.266875
+        "steps_completed": 45,
+        "learning_rate": 0.000499,
+        "seed": 20272003,
+        "pre_train_loss": 0.166258,
+        "post_train_loss": 0.146284,
+        "pre_val_loss": 0.266875,
+        "post_val_loss": 0.227052
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.024886,
-        "train_loss_delta": -0.02123
+        "val_loss_delta": -0.039822,
+        "train_loss_delta": -0.019974
       }
     },
     "DISC_FLUID_NAVIER_STOKES_REYNOLDS": {
@@ -2076,8 +2076,8 @@
       "prefix": "Q:DiscFluidNavierStokes:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_121",
-      "cartridge_file": "expert_disc_fluid_navier_stokes_reynolds_c55126f94dc5437f5846a50dbb0a1417759964c7ecec2956e98e5ea968e909c6.safetensors",
-      "sha256": "c55126f94dc5437f5846a50dbb0a1417759964c7ecec2956e98e5ea968e909c6",
+      "cartridge_file": "expert_disc_fluid_navier_stokes_reynolds_352044283ed91130a2186d5b3d51012e10412e6d77cce478f346317be68d166a.safetensors",
+      "sha256": "352044283ed91130a2186d5b3d51012e10412e6d77cce478f346317be68d166a",
       "serialized_bytes": 196864,
       "source_expert_index": 0,
       "parameters": 49152,
@@ -2115,18 +2115,18 @@
         "frozen_backbone_sha256": "e71b75d804c0736e11f836f39171ee8ecd583fc516a3156aada3c4450a3e96db",
         "target_slot": 0,
         "trainable_parameters": 49152,
-        "steps_completed": 24,
-        "learning_rate": 0.000667,
-        "seed": 20263523,
-        "pre_train_loss": 0.166659,
-        "post_train_loss": 0.11617,
-        "pre_val_loss": 0.209201,
-        "post_val_loss": 0.147092
+        "steps_completed": 45,
+        "learning_rate": 0.000732,
+        "seed": 20272004,
+        "pre_train_loss": 0.244041,
+        "post_train_loss": 0.163764,
+        "pre_val_loss": 0.369213,
+        "post_val_loss": 0.266441
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.062108,
-        "train_loss_delta": -0.050489
+        "val_loss_delta": -0.102772,
+        "train_loss_delta": -0.080277
       }
     },
     "DISC_FLUID_NAVIER_STOKES_REYNOLDS_V2": {
@@ -2136,8 +2136,8 @@
       "prefix": "Q:DiscFluidNavierStokes2:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_131",
-      "cartridge_file": "expert_disc_fluid_navier_stokes_reynolds_v2_8de36276c7194fb535693185492df959a5bafa261f5bf43e696f89d166c8f5a1.safetensors",
-      "sha256": "8de36276c7194fb535693185492df959a5bafa261f5bf43e696f89d166c8f5a1",
+      "cartridge_file": "expert_disc_fluid_navier_stokes_reynolds_v2_dd41aec4b913f24397decaac058eb446f594801c6b07fc650789f26be63aabde.safetensors",
+      "sha256": "dd41aec4b913f24397decaac058eb446f594801c6b07fc650789f26be63aabde",
       "serialized_bytes": 196864,
       "source_expert_index": 0,
       "parameters": 49152,
@@ -2175,18 +2175,18 @@
         "frozen_backbone_sha256": "e71b75d804c0736e11f836f39171ee8ecd583fc516a3156aada3c4450a3e96db",
         "target_slot": 0,
         "trainable_parameters": 49152,
-        "steps_completed": 50,
-        "learning_rate": 0.000313,
-        "seed": 20270005,
-        "pre_train_loss": 0.130432,
-        "post_train_loss": 0.116918,
-        "pre_val_loss": 0.199448,
-        "post_val_loss": 0.173948
+        "steps_completed": 45,
+        "learning_rate": 0.000351,
+        "seed": 20272005,
+        "pre_train_loss": 0.116918,
+        "post_train_loss": 0.106089,
+        "pre_val_loss": 0.173948,
+        "post_val_loss": 0.155884
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.0255,
-        "train_loss_delta": -0.013514
+        "val_loss_delta": -0.018064,
+        "train_loss_delta": -0.010829
       }
     },
     "DISC_FLUID_NAVIER_STOKES_REYNOLDS_V10": {
@@ -2496,8 +2496,8 @@
       "prefix": "Q:DiscAutonomousFormalTheorem2:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_129",
-      "cartridge_file": "expert_disc_autonomous_formal_theorem_proving_v2_c51c70a15fec4082b86a2dd88ff68404791d748c969b347d9b2311545ecf23fd.safetensors",
-      "sha256": "c51c70a15fec4082b86a2dd88ff68404791d748c969b347d9b2311545ecf23fd",
+      "cartridge_file": "expert_disc_autonomous_formal_theorem_proving_v2_d04dd6fb45ad934db5b8902403c3a49c84c24caa8e19ffdea3f07eb92a67aac4.safetensors",
+      "sha256": "d04dd6fb45ad934db5b8902403c3a49c84c24caa8e19ffdea3f07eb92a67aac4",
       "serialized_bytes": 196864,
       "source_expert_index": 2,
       "parameters": 49152,
@@ -2536,17 +2536,17 @@
         "target_slot": 2,
         "trainable_parameters": 49152,
         "steps_completed": 45,
-        "learning_rate": 0.000552,
-        "seed": 20268011,
-        "pre_train_loss": 0.137976,
-        "post_train_loss": 0.118372,
-        "pre_val_loss": 0.21266,
-        "post_val_loss": 0.185221
+        "learning_rate": 0.000355,
+        "seed": 20272011,
+        "pre_train_loss": 0.118372,
+        "post_train_loss": 0.104504,
+        "pre_val_loss": 0.185221,
+        "post_val_loss": 0.16093
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.027438,
-        "train_loss_delta": -0.019604
+        "val_loss_delta": -0.024291,
+        "train_loss_delta": -0.013868
       }
     },
     "DISC_AUTONOMOUS_FORMAL_THEOREM_PROVING_V10": {
@@ -2616,8 +2616,8 @@
       "prefix": "Q:DiscNeuromorphicSpikingSynapse:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_118",
-      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_54362bef15e32704351cd70c45506a77a9cc35e60fefe1c8cf4069f23e6d33f6.safetensors",
-      "sha256": "54362bef15e32704351cd70c45506a77a9cc35e60fefe1c8cf4069f23e6d33f6",
+      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_264a5ef38448a5c3e923a1fe6820a84d9c9dca86e533b3427fa3469529490ec1.safetensors",
+      "sha256": "264a5ef38448a5c3e923a1fe6820a84d9c9dca86e533b3427fa3469529490ec1",
       "serialized_bytes": 196864,
       "source_expert_index": 3,
       "parameters": 49152,
@@ -2656,17 +2656,17 @@
         "target_slot": 3,
         "trainable_parameters": 49152,
         "steps_completed": 45,
-        "learning_rate": 0.000558,
-        "seed": 20268013,
-        "pre_train_loss": 0.139578,
-        "post_train_loss": 0.116827,
-        "pre_val_loss": 0.165305,
-        "post_val_loss": 0.137142
+        "learning_rate": 0.00035,
+        "seed": 20272013,
+        "pre_train_loss": 0.116827,
+        "post_train_loss": 0.098965,
+        "pre_val_loss": 0.137142,
+        "post_val_loss": 0.114792
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.028163,
-        "train_loss_delta": -0.022752
+        "val_loss_delta": -0.022349,
+        "train_loss_delta": -0.017861
       }
     },
     "DISC_NEUROMORPHIC_SPIKING_SYNAPSE_V2": {
@@ -2676,7 +2676,7 @@
       "prefix": "Q:DiscNeuromorphicSpikingSynapse2:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_126",
-      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v2_6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96.safetensors",
+      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_v3_6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96.safetensors",
       "sha256": "6cb4c5b6a1feb2ff1efb20a7a36caca376199a92865459b2803300bbc85e6e96",
       "serialized_bytes": 196864,
       "source_expert_index": 3,
@@ -2717,7 +2717,7 @@
         "trainable_parameters": 49152,
         "steps_completed": 24,
         "learning_rate": 0.000691,
-        "seed": 20263623,
+        "seed": 20263624,
         "pre_train_loss": 0.172777,
         "post_train_loss": 0.138134,
         "pre_val_loss": 0.165943,
@@ -2796,8 +2796,8 @@
       "prefix": "Q:DiscSuperconductingJosephsonQubit:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_124",
-      "cartridge_file": "expert_disc_superconducting_josephson_qubit_3d9deadc5ff26047e9f642f760eae41ff3ee30e514792e297ee5e2bdda0e8766.safetensors",
-      "sha256": "3d9deadc5ff26047e9f642f760eae41ff3ee30e514792e297ee5e2bdda0e8766",
+      "cartridge_file": "expert_disc_superconducting_josephson_qubit_1513d08fce6c4e86ac7323a320d7e23b97220c0798a35dd68690a089af7cc7a6.safetensors",
+      "sha256": "1513d08fce6c4e86ac7323a320d7e23b97220c0798a35dd68690a089af7cc7a6",
       "serialized_bytes": 196864,
       "source_expert_index": 1,
       "parameters": 49152,
@@ -2835,18 +2835,18 @@
         "frozen_backbone_sha256": "5bba19248396477030db3aeb78a9b024c05e135cafa8769bcffc69f1d33c90a2",
         "target_slot": 1,
         "trainable_parameters": 49152,
-        "steps_completed": 24,
-        "learning_rate": 0.000958,
-        "seed": 20263074,
-        "pre_train_loss": 0.239576,
-        "post_train_loss": 0.117094,
-        "pre_val_loss": 0.337705,
-        "post_val_loss": 0.150574
+        "steps_completed": 45,
+        "learning_rate": 0.00124,
+        "seed": 20272016,
+        "pre_train_loss": 0.413242,
+        "post_train_loss": 0.197791,
+        "pre_val_loss": 0.415264,
+        "post_val_loss": 0.254303
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.187131,
-        "train_loss_delta": -0.122482
+        "val_loss_delta": -0.160961,
+        "train_loss_delta": -0.215451
       }
     },
     "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V2": {
@@ -2856,8 +2856,8 @@
       "prefix": "Q:DiscSuperconductingJosephsonQubit2:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_136",
-      "cartridge_file": "expert_disc_superconducting_josephson_qubit_v2_1cafbe1d15d15cf272bbda6e7fb3415631cb9fcc7469dc1befa4263a81362bdd.safetensors",
-      "sha256": "1cafbe1d15d15cf272bbda6e7fb3415631cb9fcc7469dc1befa4263a81362bdd",
+      "cartridge_file": "expert_disc_superconducting_josephson_qubit_v2_4471ed0412932a7413089d0d1f23f7cf643c326f19d25b7896a66fc657ff6080.safetensors",
+      "sha256": "4471ed0412932a7413089d0d1f23f7cf643c326f19d25b7896a66fc657ff6080",
       "serialized_bytes": 196864,
       "source_expert_index": 1,
       "parameters": 49152,
@@ -2895,18 +2895,18 @@
         "frozen_backbone_sha256": "5bba19248396477030db3aeb78a9b024c05e135cafa8769bcffc69f1d33c90a2",
         "target_slot": 1,
         "trainable_parameters": 49152,
-        "steps_completed": 50,
-        "learning_rate": 0.00035,
-        "seed": 20270017,
-        "pre_train_loss": 0.145776,
-        "post_train_loss": 0.126598,
-        "pre_val_loss": 0.176074,
-        "post_val_loss": 0.15499
+        "steps_completed": 45,
+        "learning_rate": 0.00038,
+        "seed": 20272017,
+        "pre_train_loss": 0.126598,
+        "post_train_loss": 0.112865,
+        "pre_val_loss": 0.15499,
+        "post_val_loss": 0.139794
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.021084,
-        "train_loss_delta": -0.019178
+        "val_loss_delta": -0.015196,
+        "train_loss_delta": -0.013732
       }
     },
     "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V10": {
@@ -3036,8 +3036,8 @@
       "prefix": "Q:DiscEpigeneticChromatinAccessibility2:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_135",
-      "cartridge_file": "expert_disc_epigenetic_chromatin_accessibility_v2_3ae17bfe9cae8061ea9c7a848bbc9f78eb1cfe4cec45d505c27d8ce3627ee0f9.safetensors",
-      "sha256": "3ae17bfe9cae8061ea9c7a848bbc9f78eb1cfe4cec45d505c27d8ce3627ee0f9",
+      "cartridge_file": "expert_disc_epigenetic_chromatin_accessibility_v2_406a4a4c0af522f6c371917d7d0667c6bb5a6c875b3e18d2621a6c80e5766c52.safetensors",
+      "sha256": "406a4a4c0af522f6c371917d7d0667c6bb5a6c875b3e18d2621a6c80e5766c52",
       "serialized_bytes": 196864,
       "source_expert_index": 0,
       "parameters": 49152,
@@ -3076,17 +3076,17 @@
         "target_slot": 0,
         "trainable_parameters": 49152,
         "steps_completed": 45,
-        "learning_rate": 0.000546,
-        "seed": 20268020,
-        "pre_train_loss": 0.136502,
-        "post_train_loss": 0.114718,
-        "pre_val_loss": 0.151299,
-        "post_val_loss": 0.121097
+        "learning_rate": 0.000344,
+        "seed": 20272020,
+        "pre_train_loss": 0.114718,
+        "post_train_loss": 0.100185,
+        "pre_val_loss": 0.121097,
+        "post_val_loss": 0.098345
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.030202,
-        "train_loss_delta": -0.021784
+        "val_loss_delta": -0.022752,
+        "train_loss_delta": -0.014533
       }
     },
     "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V10": {
@@ -3336,8 +3336,8 @@
       "prefix": "Q:DiscAutonomousFormalTheorem3:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_141",
-      "cartridge_file": "expert_disc_autonomous_formal_theorem_proving_v2_c51c70a15fec4082b86a2dd88ff68404791d748c969b347d9b2311545ecf23fd.safetensors",
-      "sha256": "c51c70a15fec4082b86a2dd88ff68404791d748c969b347d9b2311545ecf23fd",
+      "cartridge_file": "expert_disc_autonomous_formal_theorem_proving_v2_d04dd6fb45ad934db5b8902403c3a49c84c24caa8e19ffdea3f07eb92a67aac4.safetensors",
+      "sha256": "d04dd6fb45ad934db5b8902403c3a49c84c24caa8e19ffdea3f07eb92a67aac4",
       "serialized_bytes": 196864,
       "source_expert_index": 2,
       "parameters": 49152,
@@ -3376,17 +3376,17 @@
         "target_slot": 2,
         "trainable_parameters": 49152,
         "steps_completed": 45,
-        "learning_rate": 0.000552,
-        "seed": 20268011,
-        "pre_train_loss": 0.137976,
-        "post_train_loss": 0.118372,
-        "pre_val_loss": 0.21266,
-        "post_val_loss": 0.185221
+        "learning_rate": 0.000355,
+        "seed": 20272011,
+        "pre_train_loss": 0.118372,
+        "post_train_loss": 0.104504,
+        "pre_val_loss": 0.185221,
+        "post_val_loss": 0.16093
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.027438,
-        "train_loss_delta": -0.019604
+        "val_loss_delta": -0.024291,
+        "train_loss_delta": -0.013868
       }
     },
     "DISC_AUTONOMOUS_FORMAL_THEOREM_PROVING_V4": {
@@ -3396,8 +3396,8 @@
       "prefix": "Q:DiscAutonomousFormalTheorem4:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_152",
-      "cartridge_file": "expert_disc_autonomous_formal_theorem_proving_v2_c51c70a15fec4082b86a2dd88ff68404791d748c969b347d9b2311545ecf23fd.safetensors",
-      "sha256": "c51c70a15fec4082b86a2dd88ff68404791d748c969b347d9b2311545ecf23fd",
+      "cartridge_file": "expert_disc_autonomous_formal_theorem_proving_v2_d04dd6fb45ad934db5b8902403c3a49c84c24caa8e19ffdea3f07eb92a67aac4.safetensors",
+      "sha256": "d04dd6fb45ad934db5b8902403c3a49c84c24caa8e19ffdea3f07eb92a67aac4",
       "serialized_bytes": 196864,
       "source_expert_index": 2,
       "parameters": 49152,
@@ -3436,17 +3436,17 @@
         "target_slot": 2,
         "trainable_parameters": 49152,
         "steps_completed": 45,
-        "learning_rate": 0.000552,
-        "seed": 20268011,
-        "pre_train_loss": 0.137976,
-        "post_train_loss": 0.118372,
-        "pre_val_loss": 0.21266,
-        "post_val_loss": 0.185221
+        "learning_rate": 0.000355,
+        "seed": 20272011,
+        "pre_train_loss": 0.118372,
+        "post_train_loss": 0.104504,
+        "pre_val_loss": 0.185221,
+        "post_val_loss": 0.16093
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.027438,
-        "train_loss_delta": -0.019604
+        "val_loss_delta": -0.024291,
+        "train_loss_delta": -0.013868
       }
     },
     "DISC_AUTONOMOUS_FORMAL_THEOREM_PROVING_V5": {
@@ -3456,8 +3456,8 @@
       "prefix": "Q:DiscAutonomousFormalTheorem5:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_163",
-      "cartridge_file": "expert_disc_autonomous_formal_theorem_proving_v2_c51c70a15fec4082b86a2dd88ff68404791d748c969b347d9b2311545ecf23fd.safetensors",
-      "sha256": "c51c70a15fec4082b86a2dd88ff68404791d748c969b347d9b2311545ecf23fd",
+      "cartridge_file": "expert_disc_autonomous_formal_theorem_proving_v2_d04dd6fb45ad934db5b8902403c3a49c84c24caa8e19ffdea3f07eb92a67aac4.safetensors",
+      "sha256": "d04dd6fb45ad934db5b8902403c3a49c84c24caa8e19ffdea3f07eb92a67aac4",
       "serialized_bytes": 196864,
       "source_expert_index": 2,
       "parameters": 49152,
@@ -3496,17 +3496,17 @@
         "target_slot": 2,
         "trainable_parameters": 49152,
         "steps_completed": 45,
-        "learning_rate": 0.000552,
-        "seed": 20268011,
-        "pre_train_loss": 0.137976,
-        "post_train_loss": 0.118372,
-        "pre_val_loss": 0.21266,
-        "post_val_loss": 0.185221
+        "learning_rate": 0.000355,
+        "seed": 20272011,
+        "pre_train_loss": 0.118372,
+        "post_train_loss": 0.104504,
+        "pre_val_loss": 0.185221,
+        "post_val_loss": 0.16093
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.027438,
-        "train_loss_delta": -0.019604
+        "val_loss_delta": -0.024291,
+        "train_loss_delta": -0.013868
       }
     },
     "DISC_AUTONOMOUS_FORMAL_THEOREM_PROVING_V6": {
@@ -3516,8 +3516,8 @@
       "prefix": "Q:DiscAutonomousFormalTheorem6:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_174",
-      "cartridge_file": "expert_disc_autonomous_formal_theorem_proving_v2_c51c70a15fec4082b86a2dd88ff68404791d748c969b347d9b2311545ecf23fd.safetensors",
-      "sha256": "c51c70a15fec4082b86a2dd88ff68404791d748c969b347d9b2311545ecf23fd",
+      "cartridge_file": "expert_disc_autonomous_formal_theorem_proving_v2_d04dd6fb45ad934db5b8902403c3a49c84c24caa8e19ffdea3f07eb92a67aac4.safetensors",
+      "sha256": "d04dd6fb45ad934db5b8902403c3a49c84c24caa8e19ffdea3f07eb92a67aac4",
       "serialized_bytes": 196864,
       "source_expert_index": 2,
       "parameters": 49152,
@@ -3556,17 +3556,17 @@
         "target_slot": 2,
         "trainable_parameters": 49152,
         "steps_completed": 45,
-        "learning_rate": 0.000552,
-        "seed": 20268011,
-        "pre_train_loss": 0.137976,
-        "post_train_loss": 0.118372,
-        "pre_val_loss": 0.21266,
-        "post_val_loss": 0.185221
+        "learning_rate": 0.000355,
+        "seed": 20272011,
+        "pre_train_loss": 0.118372,
+        "post_train_loss": 0.104504,
+        "pre_val_loss": 0.185221,
+        "post_val_loss": 0.16093
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.027438,
-        "train_loss_delta": -0.019604
+        "val_loss_delta": -0.024291,
+        "train_loss_delta": -0.013868
       }
     },
     "DISC_AUTONOMOUS_FORMAL_THEOREM_PROVING_V7": {
@@ -3576,8 +3576,8 @@
       "prefix": "Q:DiscAutonomousFormalTheorem7:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_186",
-      "cartridge_file": "expert_disc_autonomous_formal_theorem_proving_v2_c51c70a15fec4082b86a2dd88ff68404791d748c969b347d9b2311545ecf23fd.safetensors",
-      "sha256": "c51c70a15fec4082b86a2dd88ff68404791d748c969b347d9b2311545ecf23fd",
+      "cartridge_file": "expert_disc_autonomous_formal_theorem_proving_v2_d04dd6fb45ad934db5b8902403c3a49c84c24caa8e19ffdea3f07eb92a67aac4.safetensors",
+      "sha256": "d04dd6fb45ad934db5b8902403c3a49c84c24caa8e19ffdea3f07eb92a67aac4",
       "serialized_bytes": 196864,
       "source_expert_index": 2,
       "parameters": 49152,
@@ -3616,17 +3616,17 @@
         "target_slot": 2,
         "trainable_parameters": 49152,
         "steps_completed": 45,
-        "learning_rate": 0.000552,
-        "seed": 20268011,
-        "pre_train_loss": 0.137976,
-        "post_train_loss": 0.118372,
-        "pre_val_loss": 0.21266,
-        "post_val_loss": 0.185221
+        "learning_rate": 0.000355,
+        "seed": 20272011,
+        "pre_train_loss": 0.118372,
+        "post_train_loss": 0.104504,
+        "pre_val_loss": 0.185221,
+        "post_val_loss": 0.16093
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.027438,
-        "train_loss_delta": -0.019604
+        "val_loss_delta": -0.024291,
+        "train_loss_delta": -0.013868
       }
     },
     "DISC_AUTONOMOUS_FORMAL_THEOREM_PROVING_V8": {
@@ -3636,8 +3636,8 @@
       "prefix": "Q:DiscAutonomousFormalTheorem8:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_196",
-      "cartridge_file": "expert_disc_autonomous_formal_theorem_proving_v2_c51c70a15fec4082b86a2dd88ff68404791d748c969b347d9b2311545ecf23fd.safetensors",
-      "sha256": "c51c70a15fec4082b86a2dd88ff68404791d748c969b347d9b2311545ecf23fd",
+      "cartridge_file": "expert_disc_autonomous_formal_theorem_proving_v2_d04dd6fb45ad934db5b8902403c3a49c84c24caa8e19ffdea3f07eb92a67aac4.safetensors",
+      "sha256": "d04dd6fb45ad934db5b8902403c3a49c84c24caa8e19ffdea3f07eb92a67aac4",
       "serialized_bytes": 196864,
       "source_expert_index": 2,
       "parameters": 49152,
@@ -3676,17 +3676,17 @@
         "target_slot": 2,
         "trainable_parameters": 49152,
         "steps_completed": 45,
-        "learning_rate": 0.000552,
-        "seed": 20268011,
-        "pre_train_loss": 0.137976,
-        "post_train_loss": 0.118372,
-        "pre_val_loss": 0.21266,
-        "post_val_loss": 0.185221
+        "learning_rate": 0.000355,
+        "seed": 20272011,
+        "pre_train_loss": 0.118372,
+        "post_train_loss": 0.104504,
+        "pre_val_loss": 0.185221,
+        "post_val_loss": 0.16093
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.027438,
-        "train_loss_delta": -0.019604
+        "val_loss_delta": -0.024291,
+        "train_loss_delta": -0.013868
       }
     },
     "DISC_AUTONOMOUS_FORMAL_THEOREM_PROVING_V9": {
@@ -3696,8 +3696,8 @@
       "prefix": "Q:DiscAutonomousFormalTheorem9:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_208",
-      "cartridge_file": "expert_disc_autonomous_formal_theorem_proving_v2_c51c70a15fec4082b86a2dd88ff68404791d748c969b347d9b2311545ecf23fd.safetensors",
-      "sha256": "c51c70a15fec4082b86a2dd88ff68404791d748c969b347d9b2311545ecf23fd",
+      "cartridge_file": "expert_disc_autonomous_formal_theorem_proving_v2_d04dd6fb45ad934db5b8902403c3a49c84c24caa8e19ffdea3f07eb92a67aac4.safetensors",
+      "sha256": "d04dd6fb45ad934db5b8902403c3a49c84c24caa8e19ffdea3f07eb92a67aac4",
       "serialized_bytes": 196864,
       "source_expert_index": 2,
       "parameters": 49152,
@@ -3736,17 +3736,17 @@
         "target_slot": 2,
         "trainable_parameters": 49152,
         "steps_completed": 45,
-        "learning_rate": 0.000552,
-        "seed": 20268011,
-        "pre_train_loss": 0.137976,
-        "post_train_loss": 0.118372,
-        "pre_val_loss": 0.21266,
-        "post_val_loss": 0.185221
+        "learning_rate": 0.000355,
+        "seed": 20272011,
+        "pre_train_loss": 0.118372,
+        "post_train_loss": 0.104504,
+        "pre_val_loss": 0.185221,
+        "post_val_loss": 0.16093
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.027438,
-        "train_loss_delta": -0.019604
+        "val_loss_delta": -0.024291,
+        "train_loss_delta": -0.013868
       }
     },
     "DISC_CRYPTOGRAPHIC_ZK_STARK_FRI_V11": {
@@ -4536,8 +4536,8 @@
       "prefix": "Q:DiscEpigeneticChromatinAccessibility3:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_146",
-      "cartridge_file": "expert_disc_epigenetic_chromatin_accessibility_v2_3ae17bfe9cae8061ea9c7a848bbc9f78eb1cfe4cec45d505c27d8ce3627ee0f9.safetensors",
-      "sha256": "3ae17bfe9cae8061ea9c7a848bbc9f78eb1cfe4cec45d505c27d8ce3627ee0f9",
+      "cartridge_file": "expert_disc_epigenetic_chromatin_accessibility_v2_406a4a4c0af522f6c371917d7d0667c6bb5a6c875b3e18d2621a6c80e5766c52.safetensors",
+      "sha256": "406a4a4c0af522f6c371917d7d0667c6bb5a6c875b3e18d2621a6c80e5766c52",
       "serialized_bytes": 196864,
       "source_expert_index": 0,
       "parameters": 49152,
@@ -4576,17 +4576,17 @@
         "target_slot": 0,
         "trainable_parameters": 49152,
         "steps_completed": 45,
-        "learning_rate": 0.000546,
-        "seed": 20268020,
-        "pre_train_loss": 0.136502,
-        "post_train_loss": 0.114718,
-        "pre_val_loss": 0.151299,
-        "post_val_loss": 0.121097
+        "learning_rate": 0.000344,
+        "seed": 20272020,
+        "pre_train_loss": 0.114718,
+        "post_train_loss": 0.100185,
+        "pre_val_loss": 0.121097,
+        "post_val_loss": 0.098345
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.030202,
-        "train_loss_delta": -0.021784
+        "val_loss_delta": -0.022752,
+        "train_loss_delta": -0.014533
       }
     },
     "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V4": {
@@ -4596,8 +4596,8 @@
       "prefix": "Q:DiscEpigeneticChromatinAccessibility4:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_157",
-      "cartridge_file": "expert_disc_epigenetic_chromatin_accessibility_v2_3ae17bfe9cae8061ea9c7a848bbc9f78eb1cfe4cec45d505c27d8ce3627ee0f9.safetensors",
-      "sha256": "3ae17bfe9cae8061ea9c7a848bbc9f78eb1cfe4cec45d505c27d8ce3627ee0f9",
+      "cartridge_file": "expert_disc_epigenetic_chromatin_accessibility_v2_406a4a4c0af522f6c371917d7d0667c6bb5a6c875b3e18d2621a6c80e5766c52.safetensors",
+      "sha256": "406a4a4c0af522f6c371917d7d0667c6bb5a6c875b3e18d2621a6c80e5766c52",
       "serialized_bytes": 196864,
       "source_expert_index": 0,
       "parameters": 49152,
@@ -4636,17 +4636,17 @@
         "target_slot": 0,
         "trainable_parameters": 49152,
         "steps_completed": 45,
-        "learning_rate": 0.000546,
-        "seed": 20268020,
-        "pre_train_loss": 0.136502,
-        "post_train_loss": 0.114718,
-        "pre_val_loss": 0.151299,
-        "post_val_loss": 0.121097
+        "learning_rate": 0.000344,
+        "seed": 20272020,
+        "pre_train_loss": 0.114718,
+        "post_train_loss": 0.100185,
+        "pre_val_loss": 0.121097,
+        "post_val_loss": 0.098345
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.030202,
-        "train_loss_delta": -0.021784
+        "val_loss_delta": -0.022752,
+        "train_loss_delta": -0.014533
       }
     },
     "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V5": {
@@ -4656,8 +4656,8 @@
       "prefix": "Q:DiscEpigeneticChromatinAccessibility5:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_168",
-      "cartridge_file": "expert_disc_epigenetic_chromatin_accessibility_v2_3ae17bfe9cae8061ea9c7a848bbc9f78eb1cfe4cec45d505c27d8ce3627ee0f9.safetensors",
-      "sha256": "3ae17bfe9cae8061ea9c7a848bbc9f78eb1cfe4cec45d505c27d8ce3627ee0f9",
+      "cartridge_file": "expert_disc_epigenetic_chromatin_accessibility_v2_406a4a4c0af522f6c371917d7d0667c6bb5a6c875b3e18d2621a6c80e5766c52.safetensors",
+      "sha256": "406a4a4c0af522f6c371917d7d0667c6bb5a6c875b3e18d2621a6c80e5766c52",
       "serialized_bytes": 196864,
       "source_expert_index": 0,
       "parameters": 49152,
@@ -4696,17 +4696,17 @@
         "target_slot": 0,
         "trainable_parameters": 49152,
         "steps_completed": 45,
-        "learning_rate": 0.000546,
-        "seed": 20268020,
-        "pre_train_loss": 0.136502,
-        "post_train_loss": 0.114718,
-        "pre_val_loss": 0.151299,
-        "post_val_loss": 0.121097
+        "learning_rate": 0.000344,
+        "seed": 20272020,
+        "pre_train_loss": 0.114718,
+        "post_train_loss": 0.100185,
+        "pre_val_loss": 0.121097,
+        "post_val_loss": 0.098345
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.030202,
-        "train_loss_delta": -0.021784
+        "val_loss_delta": -0.022752,
+        "train_loss_delta": -0.014533
       }
     },
     "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V6": {
@@ -4716,8 +4716,8 @@
       "prefix": "Q:DiscEpigeneticChromatinAccessibility6:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_180",
-      "cartridge_file": "expert_disc_epigenetic_chromatin_accessibility_v2_3ae17bfe9cae8061ea9c7a848bbc9f78eb1cfe4cec45d505c27d8ce3627ee0f9.safetensors",
-      "sha256": "3ae17bfe9cae8061ea9c7a848bbc9f78eb1cfe4cec45d505c27d8ce3627ee0f9",
+      "cartridge_file": "expert_disc_epigenetic_chromatin_accessibility_v2_406a4a4c0af522f6c371917d7d0667c6bb5a6c875b3e18d2621a6c80e5766c52.safetensors",
+      "sha256": "406a4a4c0af522f6c371917d7d0667c6bb5a6c875b3e18d2621a6c80e5766c52",
       "serialized_bytes": 196864,
       "source_expert_index": 0,
       "parameters": 49152,
@@ -4756,17 +4756,17 @@
         "target_slot": 0,
         "trainable_parameters": 49152,
         "steps_completed": 45,
-        "learning_rate": 0.000546,
-        "seed": 20268020,
-        "pre_train_loss": 0.136502,
-        "post_train_loss": 0.114718,
-        "pre_val_loss": 0.151299,
-        "post_val_loss": 0.121097
+        "learning_rate": 0.000344,
+        "seed": 20272020,
+        "pre_train_loss": 0.114718,
+        "post_train_loss": 0.100185,
+        "pre_val_loss": 0.121097,
+        "post_val_loss": 0.098345
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.030202,
-        "train_loss_delta": -0.021784
+        "val_loss_delta": -0.022752,
+        "train_loss_delta": -0.014533
       }
     },
     "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V7": {
@@ -4776,8 +4776,8 @@
       "prefix": "Q:DiscEpigeneticChromatinAccessibility7:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_190",
-      "cartridge_file": "expert_disc_epigenetic_chromatin_accessibility_v2_3ae17bfe9cae8061ea9c7a848bbc9f78eb1cfe4cec45d505c27d8ce3627ee0f9.safetensors",
-      "sha256": "3ae17bfe9cae8061ea9c7a848bbc9f78eb1cfe4cec45d505c27d8ce3627ee0f9",
+      "cartridge_file": "expert_disc_epigenetic_chromatin_accessibility_v2_406a4a4c0af522f6c371917d7d0667c6bb5a6c875b3e18d2621a6c80e5766c52.safetensors",
+      "sha256": "406a4a4c0af522f6c371917d7d0667c6bb5a6c875b3e18d2621a6c80e5766c52",
       "serialized_bytes": 196864,
       "source_expert_index": 0,
       "parameters": 49152,
@@ -4816,17 +4816,17 @@
         "target_slot": 0,
         "trainable_parameters": 49152,
         "steps_completed": 45,
-        "learning_rate": 0.000546,
-        "seed": 20268020,
-        "pre_train_loss": 0.136502,
-        "post_train_loss": 0.114718,
-        "pre_val_loss": 0.151299,
-        "post_val_loss": 0.121097
+        "learning_rate": 0.000344,
+        "seed": 20272020,
+        "pre_train_loss": 0.114718,
+        "post_train_loss": 0.100185,
+        "pre_val_loss": 0.121097,
+        "post_val_loss": 0.098345
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.030202,
-        "train_loss_delta": -0.021784
+        "val_loss_delta": -0.022752,
+        "train_loss_delta": -0.014533
       }
     },
     "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V8": {
@@ -4836,8 +4836,8 @@
       "prefix": "Q:DiscEpigeneticChromatinAccessibility8:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_202",
-      "cartridge_file": "expert_disc_epigenetic_chromatin_accessibility_v2_3ae17bfe9cae8061ea9c7a848bbc9f78eb1cfe4cec45d505c27d8ce3627ee0f9.safetensors",
-      "sha256": "3ae17bfe9cae8061ea9c7a848bbc9f78eb1cfe4cec45d505c27d8ce3627ee0f9",
+      "cartridge_file": "expert_disc_epigenetic_chromatin_accessibility_v2_406a4a4c0af522f6c371917d7d0667c6bb5a6c875b3e18d2621a6c80e5766c52.safetensors",
+      "sha256": "406a4a4c0af522f6c371917d7d0667c6bb5a6c875b3e18d2621a6c80e5766c52",
       "serialized_bytes": 196864,
       "source_expert_index": 0,
       "parameters": 49152,
@@ -4876,17 +4876,17 @@
         "target_slot": 0,
         "trainable_parameters": 49152,
         "steps_completed": 45,
-        "learning_rate": 0.000546,
-        "seed": 20268020,
-        "pre_train_loss": 0.136502,
-        "post_train_loss": 0.114718,
-        "pre_val_loss": 0.151299,
-        "post_val_loss": 0.121097
+        "learning_rate": 0.000344,
+        "seed": 20272020,
+        "pre_train_loss": 0.114718,
+        "post_train_loss": 0.100185,
+        "pre_val_loss": 0.121097,
+        "post_val_loss": 0.098345
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.030202,
-        "train_loss_delta": -0.021784
+        "val_loss_delta": -0.022752,
+        "train_loss_delta": -0.014533
       }
     },
     "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V9": {
@@ -4896,8 +4896,8 @@
       "prefix": "Q:DiscEpigeneticChromatinAccessibility9:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_214",
-      "cartridge_file": "expert_disc_epigenetic_chromatin_accessibility_v2_3ae17bfe9cae8061ea9c7a848bbc9f78eb1cfe4cec45d505c27d8ce3627ee0f9.safetensors",
-      "sha256": "3ae17bfe9cae8061ea9c7a848bbc9f78eb1cfe4cec45d505c27d8ce3627ee0f9",
+      "cartridge_file": "expert_disc_epigenetic_chromatin_accessibility_v2_406a4a4c0af522f6c371917d7d0667c6bb5a6c875b3e18d2621a6c80e5766c52.safetensors",
+      "sha256": "406a4a4c0af522f6c371917d7d0667c6bb5a6c875b3e18d2621a6c80e5766c52",
       "serialized_bytes": 196864,
       "source_expert_index": 0,
       "parameters": 49152,
@@ -4936,17 +4936,17 @@
         "target_slot": 0,
         "trainable_parameters": 49152,
         "steps_completed": 45,
-        "learning_rate": 0.000546,
-        "seed": 20268020,
-        "pre_train_loss": 0.136502,
-        "post_train_loss": 0.114718,
-        "pre_val_loss": 0.151299,
-        "post_val_loss": 0.121097
+        "learning_rate": 0.000344,
+        "seed": 20272020,
+        "pre_train_loss": 0.114718,
+        "post_train_loss": 0.100185,
+        "pre_val_loss": 0.121097,
+        "post_val_loss": 0.098345
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.030202,
-        "train_loss_delta": -0.021784
+        "val_loss_delta": -0.022752,
+        "train_loss_delta": -0.014533
       }
     },
     "DISC_FLUID_NAVIER_STOKES_REYNOLDS_V11": {
@@ -5136,8 +5136,8 @@
       "prefix": "Q:DiscFluidNavierStokes3:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_143",
-      "cartridge_file": "expert_disc_fluid_navier_stokes_reynolds_v2_8de36276c7194fb535693185492df959a5bafa261f5bf43e696f89d166c8f5a1.safetensors",
-      "sha256": "8de36276c7194fb535693185492df959a5bafa261f5bf43e696f89d166c8f5a1",
+      "cartridge_file": "expert_disc_fluid_navier_stokes_reynolds_v2_dd41aec4b913f24397decaac058eb446f594801c6b07fc650789f26be63aabde.safetensors",
+      "sha256": "dd41aec4b913f24397decaac058eb446f594801c6b07fc650789f26be63aabde",
       "serialized_bytes": 196864,
       "source_expert_index": 0,
       "parameters": 49152,
@@ -5175,18 +5175,18 @@
         "frozen_backbone_sha256": "e71b75d804c0736e11f836f39171ee8ecd583fc516a3156aada3c4450a3e96db",
         "target_slot": 0,
         "trainable_parameters": 49152,
-        "steps_completed": 50,
-        "learning_rate": 0.000313,
-        "seed": 20270005,
-        "pre_train_loss": 0.130432,
-        "post_train_loss": 0.116918,
-        "pre_val_loss": 0.199448,
-        "post_val_loss": 0.173948
+        "steps_completed": 45,
+        "learning_rate": 0.000351,
+        "seed": 20272005,
+        "pre_train_loss": 0.116918,
+        "post_train_loss": 0.106089,
+        "pre_val_loss": 0.173948,
+        "post_val_loss": 0.155884
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.0255,
-        "train_loss_delta": -0.013514
+        "val_loss_delta": -0.018064,
+        "train_loss_delta": -0.010829
       }
     },
     "DISC_FLUID_NAVIER_STOKES_REYNOLDS_V4": {
@@ -5196,8 +5196,8 @@
       "prefix": "Q:DiscFluidNavierStokes4:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_154",
-      "cartridge_file": "expert_disc_fluid_navier_stokes_reynolds_v2_8de36276c7194fb535693185492df959a5bafa261f5bf43e696f89d166c8f5a1.safetensors",
-      "sha256": "8de36276c7194fb535693185492df959a5bafa261f5bf43e696f89d166c8f5a1",
+      "cartridge_file": "expert_disc_fluid_navier_stokes_reynolds_v2_dd41aec4b913f24397decaac058eb446f594801c6b07fc650789f26be63aabde.safetensors",
+      "sha256": "dd41aec4b913f24397decaac058eb446f594801c6b07fc650789f26be63aabde",
       "serialized_bytes": 196864,
       "source_expert_index": 0,
       "parameters": 49152,
@@ -5235,18 +5235,18 @@
         "frozen_backbone_sha256": "e71b75d804c0736e11f836f39171ee8ecd583fc516a3156aada3c4450a3e96db",
         "target_slot": 0,
         "trainable_parameters": 49152,
-        "steps_completed": 50,
-        "learning_rate": 0.000313,
-        "seed": 20270005,
-        "pre_train_loss": 0.130432,
-        "post_train_loss": 0.116918,
-        "pre_val_loss": 0.199448,
-        "post_val_loss": 0.173948
+        "steps_completed": 45,
+        "learning_rate": 0.000351,
+        "seed": 20272005,
+        "pre_train_loss": 0.116918,
+        "post_train_loss": 0.106089,
+        "pre_val_loss": 0.173948,
+        "post_val_loss": 0.155884
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.0255,
-        "train_loss_delta": -0.013514
+        "val_loss_delta": -0.018064,
+        "train_loss_delta": -0.010829
       }
     },
     "DISC_FLUID_NAVIER_STOKES_REYNOLDS_V5": {
@@ -5256,8 +5256,8 @@
       "prefix": "Q:DiscFluidNavierStokes5:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_164",
-      "cartridge_file": "expert_disc_fluid_navier_stokes_reynolds_v2_8de36276c7194fb535693185492df959a5bafa261f5bf43e696f89d166c8f5a1.safetensors",
-      "sha256": "8de36276c7194fb535693185492df959a5bafa261f5bf43e696f89d166c8f5a1",
+      "cartridge_file": "expert_disc_fluid_navier_stokes_reynolds_v2_dd41aec4b913f24397decaac058eb446f594801c6b07fc650789f26be63aabde.safetensors",
+      "sha256": "dd41aec4b913f24397decaac058eb446f594801c6b07fc650789f26be63aabde",
       "serialized_bytes": 196864,
       "source_expert_index": 0,
       "parameters": 49152,
@@ -5295,18 +5295,18 @@
         "frozen_backbone_sha256": "e71b75d804c0736e11f836f39171ee8ecd583fc516a3156aada3c4450a3e96db",
         "target_slot": 0,
         "trainable_parameters": 49152,
-        "steps_completed": 50,
-        "learning_rate": 0.000313,
-        "seed": 20270005,
-        "pre_train_loss": 0.130432,
-        "post_train_loss": 0.116918,
-        "pre_val_loss": 0.199448,
-        "post_val_loss": 0.173948
+        "steps_completed": 45,
+        "learning_rate": 0.000351,
+        "seed": 20272005,
+        "pre_train_loss": 0.116918,
+        "post_train_loss": 0.106089,
+        "pre_val_loss": 0.173948,
+        "post_val_loss": 0.155884
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.0255,
-        "train_loss_delta": -0.013514
+        "val_loss_delta": -0.018064,
+        "train_loss_delta": -0.010829
       }
     },
     "DISC_FLUID_NAVIER_STOKES_REYNOLDS_V6": {
@@ -5316,8 +5316,8 @@
       "prefix": "Q:DiscFluidNavierStokes6:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_176",
-      "cartridge_file": "expert_disc_fluid_navier_stokes_reynolds_v2_8de36276c7194fb535693185492df959a5bafa261f5bf43e696f89d166c8f5a1.safetensors",
-      "sha256": "8de36276c7194fb535693185492df959a5bafa261f5bf43e696f89d166c8f5a1",
+      "cartridge_file": "expert_disc_fluid_navier_stokes_reynolds_v2_dd41aec4b913f24397decaac058eb446f594801c6b07fc650789f26be63aabde.safetensors",
+      "sha256": "dd41aec4b913f24397decaac058eb446f594801c6b07fc650789f26be63aabde",
       "serialized_bytes": 196864,
       "source_expert_index": 0,
       "parameters": 49152,
@@ -5355,18 +5355,18 @@
         "frozen_backbone_sha256": "e71b75d804c0736e11f836f39171ee8ecd583fc516a3156aada3c4450a3e96db",
         "target_slot": 0,
         "trainable_parameters": 49152,
-        "steps_completed": 50,
-        "learning_rate": 0.000313,
-        "seed": 20270005,
-        "pre_train_loss": 0.130432,
-        "post_train_loss": 0.116918,
-        "pre_val_loss": 0.199448,
-        "post_val_loss": 0.173948
+        "steps_completed": 45,
+        "learning_rate": 0.000351,
+        "seed": 20272005,
+        "pre_train_loss": 0.116918,
+        "post_train_loss": 0.106089,
+        "pre_val_loss": 0.173948,
+        "post_val_loss": 0.155884
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.0255,
-        "train_loss_delta": -0.013514
+        "val_loss_delta": -0.018064,
+        "train_loss_delta": -0.010829
       }
     },
     "DISC_FLUID_NAVIER_STOKES_REYNOLDS_V7": {
@@ -5376,8 +5376,8 @@
       "prefix": "Q:DiscFluidNavierStokes7:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_188",
-      "cartridge_file": "expert_disc_fluid_navier_stokes_reynolds_v2_8de36276c7194fb535693185492df959a5bafa261f5bf43e696f89d166c8f5a1.safetensors",
-      "sha256": "8de36276c7194fb535693185492df959a5bafa261f5bf43e696f89d166c8f5a1",
+      "cartridge_file": "expert_disc_fluid_navier_stokes_reynolds_v2_dd41aec4b913f24397decaac058eb446f594801c6b07fc650789f26be63aabde.safetensors",
+      "sha256": "dd41aec4b913f24397decaac058eb446f594801c6b07fc650789f26be63aabde",
       "serialized_bytes": 196864,
       "source_expert_index": 0,
       "parameters": 49152,
@@ -5415,18 +5415,18 @@
         "frozen_backbone_sha256": "e71b75d804c0736e11f836f39171ee8ecd583fc516a3156aada3c4450a3e96db",
         "target_slot": 0,
         "trainable_parameters": 49152,
-        "steps_completed": 50,
-        "learning_rate": 0.000313,
-        "seed": 20270005,
-        "pre_train_loss": 0.130432,
-        "post_train_loss": 0.116918,
-        "pre_val_loss": 0.199448,
-        "post_val_loss": 0.173948
+        "steps_completed": 45,
+        "learning_rate": 0.000351,
+        "seed": 20272005,
+        "pre_train_loss": 0.116918,
+        "post_train_loss": 0.106089,
+        "pre_val_loss": 0.173948,
+        "post_val_loss": 0.155884
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.0255,
-        "train_loss_delta": -0.013514
+        "val_loss_delta": -0.018064,
+        "train_loss_delta": -0.010829
       }
     },
     "DISC_FLUID_NAVIER_STOKES_REYNOLDS_V8": {
@@ -5436,8 +5436,8 @@
       "prefix": "Q:DiscFluidNavierStokes8:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_198",
-      "cartridge_file": "expert_disc_fluid_navier_stokes_reynolds_v2_8de36276c7194fb535693185492df959a5bafa261f5bf43e696f89d166c8f5a1.safetensors",
-      "sha256": "8de36276c7194fb535693185492df959a5bafa261f5bf43e696f89d166c8f5a1",
+      "cartridge_file": "expert_disc_fluid_navier_stokes_reynolds_v2_dd41aec4b913f24397decaac058eb446f594801c6b07fc650789f26be63aabde.safetensors",
+      "sha256": "dd41aec4b913f24397decaac058eb446f594801c6b07fc650789f26be63aabde",
       "serialized_bytes": 196864,
       "source_expert_index": 0,
       "parameters": 49152,
@@ -5475,18 +5475,18 @@
         "frozen_backbone_sha256": "e71b75d804c0736e11f836f39171ee8ecd583fc516a3156aada3c4450a3e96db",
         "target_slot": 0,
         "trainable_parameters": 49152,
-        "steps_completed": 50,
-        "learning_rate": 0.000313,
-        "seed": 20270005,
-        "pre_train_loss": 0.130432,
-        "post_train_loss": 0.116918,
-        "pre_val_loss": 0.199448,
-        "post_val_loss": 0.173948
+        "steps_completed": 45,
+        "learning_rate": 0.000351,
+        "seed": 20272005,
+        "pre_train_loss": 0.116918,
+        "post_train_loss": 0.106089,
+        "pre_val_loss": 0.173948,
+        "post_val_loss": 0.155884
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.0255,
-        "train_loss_delta": -0.013514
+        "val_loss_delta": -0.018064,
+        "train_loss_delta": -0.010829
       }
     },
     "DISC_FLUID_NAVIER_STOKES_REYNOLDS_V9": {
@@ -5496,8 +5496,8 @@
       "prefix": "Q:DiscFluidNavierStokes9:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_210",
-      "cartridge_file": "expert_disc_fluid_navier_stokes_reynolds_v2_8de36276c7194fb535693185492df959a5bafa261f5bf43e696f89d166c8f5a1.safetensors",
-      "sha256": "8de36276c7194fb535693185492df959a5bafa261f5bf43e696f89d166c8f5a1",
+      "cartridge_file": "expert_disc_fluid_navier_stokes_reynolds_v2_dd41aec4b913f24397decaac058eb446f594801c6b07fc650789f26be63aabde.safetensors",
+      "sha256": "dd41aec4b913f24397decaac058eb446f594801c6b07fc650789f26be63aabde",
       "serialized_bytes": 196864,
       "source_expert_index": 0,
       "parameters": 49152,
@@ -5535,18 +5535,18 @@
         "frozen_backbone_sha256": "e71b75d804c0736e11f836f39171ee8ecd583fc516a3156aada3c4450a3e96db",
         "target_slot": 0,
         "trainable_parameters": 49152,
-        "steps_completed": 50,
-        "learning_rate": 0.000313,
-        "seed": 20270005,
-        "pre_train_loss": 0.130432,
-        "post_train_loss": 0.116918,
-        "pre_val_loss": 0.199448,
-        "post_val_loss": 0.173948
+        "steps_completed": 45,
+        "learning_rate": 0.000351,
+        "seed": 20272005,
+        "pre_train_loss": 0.116918,
+        "post_train_loss": 0.106089,
+        "pre_val_loss": 0.173948,
+        "post_val_loss": 0.155884
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.0255,
-        "train_loss_delta": -0.013514
+        "val_loss_delta": -0.018064,
+        "train_loss_delta": -0.010829
       }
     },
     "DISC_FUSION_PLASMA_LAWSON_CRITERION": {
@@ -5556,8 +5556,8 @@
       "prefix": "Q:DiscFusionPlasmaLawson:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_120",
-      "cartridge_file": "expert_disc_fluid_navier_stokes_reynolds_v2_8de36276c7194fb535693185492df959a5bafa261f5bf43e696f89d166c8f5a1.safetensors",
-      "sha256": "8de36276c7194fb535693185492df959a5bafa261f5bf43e696f89d166c8f5a1",
+      "cartridge_file": "expert_disc_fluid_navier_stokes_reynolds_v2_dd41aec4b913f24397decaac058eb446f594801c6b07fc650789f26be63aabde.safetensors",
+      "sha256": "dd41aec4b913f24397decaac058eb446f594801c6b07fc650789f26be63aabde",
       "serialized_bytes": 196864,
       "source_expert_index": 0,
       "parameters": 49152,
@@ -5595,18 +5595,18 @@
         "frozen_backbone_sha256": "e71b75d804c0736e11f836f39171ee8ecd583fc516a3156aada3c4450a3e96db",
         "target_slot": 0,
         "trainable_parameters": 49152,
-        "steps_completed": 50,
-        "learning_rate": 0.000313,
-        "seed": 20270005,
-        "pre_train_loss": 0.130432,
-        "post_train_loss": 0.116918,
-        "pre_val_loss": 0.199448,
-        "post_val_loss": 0.173948
+        "steps_completed": 45,
+        "learning_rate": 0.000351,
+        "seed": 20272005,
+        "pre_train_loss": 0.116918,
+        "post_train_loss": 0.106089,
+        "pre_val_loss": 0.173948,
+        "post_val_loss": 0.155884
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.0255,
-        "train_loss_delta": -0.013514
+        "val_loss_delta": -0.018064,
+        "train_loss_delta": -0.010829
       }
     },
     "DISC_FUSION_PLASMA_LAWSON_CRITERION_V10": {
@@ -9276,8 +9276,8 @@
       "prefix": "Q:DiscQuantum:",
       "formula": "circuit_fidelity = coherent_shots / total_shots",
       "introduced_in": "cycle_1",
-      "cartridge_file": "expert_disc_climate_radiative_forcing_7e91063d5ac51f77048d7c47b9de2337edde0670ed0fb2e51ba7a6d4063f7555.safetensors",
-      "sha256": "7e91063d5ac51f77048d7c47b9de2337edde0670ed0fb2e51ba7a6d4063f7555",
+      "cartridge_file": "expert_disc_climate_radiative_forcing_a4040380786ccf003ae2628486449977f7f9f8ad8410345a7c5d4f8efd49bd34.safetensors",
+      "sha256": "a4040380786ccf003ae2628486449977f7f9f8ad8410345a7c5d4f8efd49bd34",
       "serialized_bytes": 196864,
       "source_expert_index": 2,
       "parameters": 49152,
@@ -9315,18 +9315,18 @@
         "frozen_backbone_sha256": "ce7db23606bc2c204b906a69aac409f9b4efe289cdc28142249f779d99a8cfbb",
         "target_slot": 2,
         "trainable_parameters": 49152,
-        "steps_completed": 50,
-        "learning_rate": 0.000381,
-        "seed": 20270002,
-        "pre_train_loss": 0.15874,
-        "post_train_loss": 0.138219,
-        "pre_val_loss": 0.178078,
-        "post_val_loss": 0.159849
+        "steps_completed": 45,
+        "learning_rate": 0.000415,
+        "seed": 20272002,
+        "pre_train_loss": 0.138219,
+        "post_train_loss": 0.123232,
+        "pre_val_loss": 0.159849,
+        "post_val_loss": 0.135481
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.018229,
-        "train_loss_delta": -0.020521
+        "val_loss_delta": -0.024368,
+        "train_loss_delta": -0.014987
       }
     },
     "DISC_QUANTUM_TOPOLOGICAL_BRAIDING": {
@@ -9336,8 +9336,8 @@
       "prefix": "Q:DiscQuantumTopologicalBraiding:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_1",
-      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_54362bef15e32704351cd70c45506a77a9cc35e60fefe1c8cf4069f23e6d33f6.safetensors",
-      "sha256": "54362bef15e32704351cd70c45506a77a9cc35e60fefe1c8cf4069f23e6d33f6",
+      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_264a5ef38448a5c3e923a1fe6820a84d9c9dca86e533b3427fa3469529490ec1.safetensors",
+      "sha256": "264a5ef38448a5c3e923a1fe6820a84d9c9dca86e533b3427fa3469529490ec1",
       "serialized_bytes": 196864,
       "source_expert_index": 3,
       "parameters": 49152,
@@ -9376,17 +9376,17 @@
         "target_slot": 3,
         "trainable_parameters": 49152,
         "steps_completed": 45,
-        "learning_rate": 0.000558,
-        "seed": 20268013,
-        "pre_train_loss": 0.139578,
-        "post_train_loss": 0.116827,
-        "pre_val_loss": 0.165305,
-        "post_val_loss": 0.137142
+        "learning_rate": 0.00035,
+        "seed": 20272013,
+        "pre_train_loss": 0.116827,
+        "post_train_loss": 0.098965,
+        "pre_val_loss": 0.137142,
+        "post_val_loss": 0.114792
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.028163,
-        "train_loss_delta": -0.022752
+        "val_loss_delta": -0.022349,
+        "train_loss_delta": -0.017861
       }
     },
     "DISC_QUANTUM_TOPOLOGICAL_BRAIDING_V10": {
@@ -10116,8 +10116,8 @@
       "prefix": "Q:DiscRobot:",
       "formula": "torque_gain = output_torque / actuator_current",
       "introduced_in": "cycle_109",
-      "cartridge_file": "expert_disc_astrophysics_orbital_resonance_c3e343f4906b92ea4655768f0d77dbc495c723dee826ee50eb7742a1d3ee58a5.safetensors",
-      "sha256": "c3e343f4906b92ea4655768f0d77dbc495c723dee826ee50eb7742a1d3ee58a5",
+      "cartridge_file": "expert_disc_astrophysics_orbital_resonance_491bb365e0cd48b582506ad21642522d49ebfbcfe9f8835419db407b5716fbdf.safetensors",
+      "sha256": "491bb365e0cd48b582506ad21642522d49ebfbcfe9f8835419db407b5716fbdf",
       "serialized_bytes": 196864,
       "source_expert_index": 0,
       "parameters": 49152,
@@ -10155,18 +10155,18 @@
         "frozen_backbone_sha256": "e71b75d804c0736e11f836f39171ee8ecd583fc516a3156aada3c4450a3e96db",
         "target_slot": 0,
         "trainable_parameters": 49152,
-        "steps_completed": 50,
-        "learning_rate": 0.000304,
-        "seed": 20270000,
-        "pre_train_loss": 0.126669,
-        "post_train_loss": 0.106846,
-        "pre_val_loss": 0.169088,
-        "post_val_loss": 0.13885
+        "steps_completed": 45,
+        "learning_rate": 0.000321,
+        "seed": 20272000,
+        "pre_train_loss": 0.106846,
+        "post_train_loss": 0.09705,
+        "pre_val_loss": 0.13885,
+        "post_val_loss": 0.125811
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.030237,
-        "train_loss_delta": -0.019823
+        "val_loss_delta": -0.01304,
+        "train_loss_delta": -0.009795
       }
     },
     "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET": {
@@ -10176,8 +10176,8 @@
       "prefix": "Q:DiscSatelliteConstellationLink:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_123",
-      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_54362bef15e32704351cd70c45506a77a9cc35e60fefe1c8cf4069f23e6d33f6.safetensors",
-      "sha256": "54362bef15e32704351cd70c45506a77a9cc35e60fefe1c8cf4069f23e6d33f6",
+      "cartridge_file": "expert_disc_neuromorphic_spiking_synapse_264a5ef38448a5c3e923a1fe6820a84d9c9dca86e533b3427fa3469529490ec1.safetensors",
+      "sha256": "264a5ef38448a5c3e923a1fe6820a84d9c9dca86e533b3427fa3469529490ec1",
       "serialized_bytes": 196864,
       "source_expert_index": 3,
       "parameters": 49152,
@@ -10216,17 +10216,17 @@
         "target_slot": 3,
         "trainable_parameters": 49152,
         "steps_completed": 45,
-        "learning_rate": 0.000558,
-        "seed": 20268013,
-        "pre_train_loss": 0.139578,
-        "post_train_loss": 0.116827,
-        "pre_val_loss": 0.165305,
-        "post_val_loss": 0.137142
+        "learning_rate": 0.00035,
+        "seed": 20272013,
+        "pre_train_loss": 0.116827,
+        "post_train_loss": 0.098965,
+        "pre_val_loss": 0.137142,
+        "post_val_loss": 0.114792
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.028163,
-        "train_loss_delta": -0.022752
+        "val_loss_delta": -0.022349,
+        "train_loss_delta": -0.017861
       }
     },
     "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET_V10": {
@@ -11136,8 +11136,8 @@
       "prefix": "Q:DiscSuperconductingJosephsonQubit3:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_147",
-      "cartridge_file": "expert_disc_superconducting_josephson_qubit_v2_1cafbe1d15d15cf272bbda6e7fb3415631cb9fcc7469dc1befa4263a81362bdd.safetensors",
-      "sha256": "1cafbe1d15d15cf272bbda6e7fb3415631cb9fcc7469dc1befa4263a81362bdd",
+      "cartridge_file": "expert_disc_superconducting_josephson_qubit_v2_4471ed0412932a7413089d0d1f23f7cf643c326f19d25b7896a66fc657ff6080.safetensors",
+      "sha256": "4471ed0412932a7413089d0d1f23f7cf643c326f19d25b7896a66fc657ff6080",
       "serialized_bytes": 196864,
       "source_expert_index": 1,
       "parameters": 49152,
@@ -11175,18 +11175,18 @@
         "frozen_backbone_sha256": "5bba19248396477030db3aeb78a9b024c05e135cafa8769bcffc69f1d33c90a2",
         "target_slot": 1,
         "trainable_parameters": 49152,
-        "steps_completed": 50,
-        "learning_rate": 0.00035,
-        "seed": 20270017,
-        "pre_train_loss": 0.145776,
-        "post_train_loss": 0.126598,
-        "pre_val_loss": 0.176074,
-        "post_val_loss": 0.15499
+        "steps_completed": 45,
+        "learning_rate": 0.00038,
+        "seed": 20272017,
+        "pre_train_loss": 0.126598,
+        "post_train_loss": 0.112865,
+        "pre_val_loss": 0.15499,
+        "post_val_loss": 0.139794
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.021084,
-        "train_loss_delta": -0.019178
+        "val_loss_delta": -0.015196,
+        "train_loss_delta": -0.013732
       }
     },
     "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V4": {
@@ -11196,8 +11196,8 @@
       "prefix": "Q:DiscSuperconductingJosephsonQubit4:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_158",
-      "cartridge_file": "expert_disc_superconducting_josephson_qubit_v2_1cafbe1d15d15cf272bbda6e7fb3415631cb9fcc7469dc1befa4263a81362bdd.safetensors",
-      "sha256": "1cafbe1d15d15cf272bbda6e7fb3415631cb9fcc7469dc1befa4263a81362bdd",
+      "cartridge_file": "expert_disc_superconducting_josephson_qubit_v2_4471ed0412932a7413089d0d1f23f7cf643c326f19d25b7896a66fc657ff6080.safetensors",
+      "sha256": "4471ed0412932a7413089d0d1f23f7cf643c326f19d25b7896a66fc657ff6080",
       "serialized_bytes": 196864,
       "source_expert_index": 1,
       "parameters": 49152,
@@ -11235,18 +11235,18 @@
         "frozen_backbone_sha256": "5bba19248396477030db3aeb78a9b024c05e135cafa8769bcffc69f1d33c90a2",
         "target_slot": 1,
         "trainable_parameters": 49152,
-        "steps_completed": 50,
-        "learning_rate": 0.00035,
-        "seed": 20270017,
-        "pre_train_loss": 0.145776,
-        "post_train_loss": 0.126598,
-        "pre_val_loss": 0.176074,
-        "post_val_loss": 0.15499
+        "steps_completed": 45,
+        "learning_rate": 0.00038,
+        "seed": 20272017,
+        "pre_train_loss": 0.126598,
+        "post_train_loss": 0.112865,
+        "pre_val_loss": 0.15499,
+        "post_val_loss": 0.139794
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.021084,
-        "train_loss_delta": -0.019178
+        "val_loss_delta": -0.015196,
+        "train_loss_delta": -0.013732
       }
     },
     "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V5": {
@@ -11256,8 +11256,8 @@
       "prefix": "Q:DiscSuperconductingJosephsonQubit5:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_169",
-      "cartridge_file": "expert_disc_superconducting_josephson_qubit_v2_1cafbe1d15d15cf272bbda6e7fb3415631cb9fcc7469dc1befa4263a81362bdd.safetensors",
-      "sha256": "1cafbe1d15d15cf272bbda6e7fb3415631cb9fcc7469dc1befa4263a81362bdd",
+      "cartridge_file": "expert_disc_superconducting_josephson_qubit_v2_4471ed0412932a7413089d0d1f23f7cf643c326f19d25b7896a66fc657ff6080.safetensors",
+      "sha256": "4471ed0412932a7413089d0d1f23f7cf643c326f19d25b7896a66fc657ff6080",
       "serialized_bytes": 196864,
       "source_expert_index": 1,
       "parameters": 49152,
@@ -11295,18 +11295,18 @@
         "frozen_backbone_sha256": "5bba19248396477030db3aeb78a9b024c05e135cafa8769bcffc69f1d33c90a2",
         "target_slot": 1,
         "trainable_parameters": 49152,
-        "steps_completed": 50,
-        "learning_rate": 0.00035,
-        "seed": 20270017,
-        "pre_train_loss": 0.145776,
-        "post_train_loss": 0.126598,
-        "pre_val_loss": 0.176074,
-        "post_val_loss": 0.15499
+        "steps_completed": 45,
+        "learning_rate": 0.00038,
+        "seed": 20272017,
+        "pre_train_loss": 0.126598,
+        "post_train_loss": 0.112865,
+        "pre_val_loss": 0.15499,
+        "post_val_loss": 0.139794
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.021084,
-        "train_loss_delta": -0.019178
+        "val_loss_delta": -0.015196,
+        "train_loss_delta": -0.013732
       }
     },
     "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V6": {
@@ -11316,8 +11316,8 @@
       "prefix": "Q:DiscSuperconductingJosephsonQubit6:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_181",
-      "cartridge_file": "expert_disc_superconducting_josephson_qubit_v2_1cafbe1d15d15cf272bbda6e7fb3415631cb9fcc7469dc1befa4263a81362bdd.safetensors",
-      "sha256": "1cafbe1d15d15cf272bbda6e7fb3415631cb9fcc7469dc1befa4263a81362bdd",
+      "cartridge_file": "expert_disc_superconducting_josephson_qubit_v2_4471ed0412932a7413089d0d1f23f7cf643c326f19d25b7896a66fc657ff6080.safetensors",
+      "sha256": "4471ed0412932a7413089d0d1f23f7cf643c326f19d25b7896a66fc657ff6080",
       "serialized_bytes": 196864,
       "source_expert_index": 1,
       "parameters": 49152,
@@ -11355,18 +11355,18 @@
         "frozen_backbone_sha256": "5bba19248396477030db3aeb78a9b024c05e135cafa8769bcffc69f1d33c90a2",
         "target_slot": 1,
         "trainable_parameters": 49152,
-        "steps_completed": 50,
-        "learning_rate": 0.00035,
-        "seed": 20270017,
-        "pre_train_loss": 0.145776,
-        "post_train_loss": 0.126598,
-        "pre_val_loss": 0.176074,
-        "post_val_loss": 0.15499
+        "steps_completed": 45,
+        "learning_rate": 0.00038,
+        "seed": 20272017,
+        "pre_train_loss": 0.126598,
+        "post_train_loss": 0.112865,
+        "pre_val_loss": 0.15499,
+        "post_val_loss": 0.139794
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.021084,
-        "train_loss_delta": -0.019178
+        "val_loss_delta": -0.015196,
+        "train_loss_delta": -0.013732
       }
     },
     "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V7": {
@@ -11376,8 +11376,8 @@
       "prefix": "Q:DiscSuperconductingJosephsonQubit7:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_191",
-      "cartridge_file": "expert_disc_superconducting_josephson_qubit_v2_1cafbe1d15d15cf272bbda6e7fb3415631cb9fcc7469dc1befa4263a81362bdd.safetensors",
-      "sha256": "1cafbe1d15d15cf272bbda6e7fb3415631cb9fcc7469dc1befa4263a81362bdd",
+      "cartridge_file": "expert_disc_superconducting_josephson_qubit_v2_4471ed0412932a7413089d0d1f23f7cf643c326f19d25b7896a66fc657ff6080.safetensors",
+      "sha256": "4471ed0412932a7413089d0d1f23f7cf643c326f19d25b7896a66fc657ff6080",
       "serialized_bytes": 196864,
       "source_expert_index": 1,
       "parameters": 49152,
@@ -11415,18 +11415,18 @@
         "frozen_backbone_sha256": "5bba19248396477030db3aeb78a9b024c05e135cafa8769bcffc69f1d33c90a2",
         "target_slot": 1,
         "trainable_parameters": 49152,
-        "steps_completed": 50,
-        "learning_rate": 0.00035,
-        "seed": 20270017,
-        "pre_train_loss": 0.145776,
-        "post_train_loss": 0.126598,
-        "pre_val_loss": 0.176074,
-        "post_val_loss": 0.15499
+        "steps_completed": 45,
+        "learning_rate": 0.00038,
+        "seed": 20272017,
+        "pre_train_loss": 0.126598,
+        "post_train_loss": 0.112865,
+        "pre_val_loss": 0.15499,
+        "post_val_loss": 0.139794
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.021084,
-        "train_loss_delta": -0.019178
+        "val_loss_delta": -0.015196,
+        "train_loss_delta": -0.013732
       }
     },
     "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V8": {
@@ -11436,8 +11436,8 @@
       "prefix": "Q:DiscSuperconductingJosephsonQubit8:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_203",
-      "cartridge_file": "expert_disc_superconducting_josephson_qubit_v2_1cafbe1d15d15cf272bbda6e7fb3415631cb9fcc7469dc1befa4263a81362bdd.safetensors",
-      "sha256": "1cafbe1d15d15cf272bbda6e7fb3415631cb9fcc7469dc1befa4263a81362bdd",
+      "cartridge_file": "expert_disc_superconducting_josephson_qubit_v2_4471ed0412932a7413089d0d1f23f7cf643c326f19d25b7896a66fc657ff6080.safetensors",
+      "sha256": "4471ed0412932a7413089d0d1f23f7cf643c326f19d25b7896a66fc657ff6080",
       "serialized_bytes": 196864,
       "source_expert_index": 1,
       "parameters": 49152,
@@ -11475,18 +11475,18 @@
         "frozen_backbone_sha256": "5bba19248396477030db3aeb78a9b024c05e135cafa8769bcffc69f1d33c90a2",
         "target_slot": 1,
         "trainable_parameters": 49152,
-        "steps_completed": 50,
-        "learning_rate": 0.00035,
-        "seed": 20270017,
-        "pre_train_loss": 0.145776,
-        "post_train_loss": 0.126598,
-        "pre_val_loss": 0.176074,
-        "post_val_loss": 0.15499
+        "steps_completed": 45,
+        "learning_rate": 0.00038,
+        "seed": 20272017,
+        "pre_train_loss": 0.126598,
+        "post_train_loss": 0.112865,
+        "pre_val_loss": 0.15499,
+        "post_val_loss": 0.139794
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.021084,
-        "train_loss_delta": -0.019178
+        "val_loss_delta": -0.015196,
+        "train_loss_delta": -0.013732
       }
     },
     "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT_V9": {
@@ -11496,8 +11496,8 @@
       "prefix": "Q:DiscSuperconductingJosephsonQubit9:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_215",
-      "cartridge_file": "expert_disc_superconducting_josephson_qubit_v2_1cafbe1d15d15cf272bbda6e7fb3415631cb9fcc7469dc1befa4263a81362bdd.safetensors",
-      "sha256": "1cafbe1d15d15cf272bbda6e7fb3415631cb9fcc7469dc1befa4263a81362bdd",
+      "cartridge_file": "expert_disc_superconducting_josephson_qubit_v2_4471ed0412932a7413089d0d1f23f7cf643c326f19d25b7896a66fc657ff6080.safetensors",
+      "sha256": "4471ed0412932a7413089d0d1f23f7cf643c326f19d25b7896a66fc657ff6080",
       "serialized_bytes": 196864,
       "source_expert_index": 1,
       "parameters": 49152,
@@ -11535,18 +11535,18 @@
         "frozen_backbone_sha256": "5bba19248396477030db3aeb78a9b024c05e135cafa8769bcffc69f1d33c90a2",
         "target_slot": 1,
         "trainable_parameters": 49152,
-        "steps_completed": 50,
-        "learning_rate": 0.00035,
-        "seed": 20270017,
-        "pre_train_loss": 0.145776,
-        "post_train_loss": 0.126598,
-        "pre_val_loss": 0.176074,
-        "post_val_loss": 0.15499
+        "steps_completed": 45,
+        "learning_rate": 0.00038,
+        "seed": 20272017,
+        "pre_train_loss": 0.126598,
+        "post_train_loss": 0.112865,
+        "pre_val_loss": 0.15499,
+        "post_val_loss": 0.139794
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.021084,
-        "train_loss_delta": -0.019178
+        "val_loss_delta": -0.015196,
+        "train_loss_delta": -0.013732
       }
     },
     "DISC_QUANTUM_TOPOLOGICAL_BRAIDING_V14": {
@@ -15327,6 +15327,66 @@
         "decision": "PASS",
         "val_loss_delta": -0.027596,
         "train_loss_delta": -0.022233
+      }
+    },
+    "DISC_FUSION_PLASMA_LAWSON_CRITERION_V19": {
+      "domain": "DISC_FUSION_PLASMA_LAWSON_CRITERION_V19",
+      "title": "Magnetic Confinement Fusion Triple-Product Lawson Ignition Ratio (Tier 19)",
+      "category": "plasma_and_fusion_physics",
+      "prefix": "Q:DiscFusionPlasmaLawson19:",
+      "formula": "ratio = num / den",
+      "introduced_in": "cycle_322",
+      "cartridge_file": "expert_disc_cryptographic_zk_stark_fri_d6e41b8314228b3dad1fc0489ed64d7249dcb7a766f4fc4cb0cc695c7e1308a1.safetensors",
+      "sha256": "d6e41b8314228b3dad1fc0489ed64d7249dcb7a766f4fc4cb0cc695c7e1308a1",
+      "serialized_bytes": 196864,
+      "source_expert_index": 3,
+      "parameters": 49152,
+      "tensors": {
+        "gate_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "up_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "down_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        }
+      },
+      "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
+      "base_model_accuracy_pct": null,
+      "verified_accuracy_pct": null,
+      "sprt_gate": "PASS",
+      "provenance": "frozen_v11_single_expert_training_candidate",
+      "promotion_status": "APPROVED_ACTIVE",
+      "training": {
+        "frozen_tensors_unchanged": true,
+        "frozen_backbone_sha256": "355fa456082cf40b259e8344416ff2e0e7e7570814edcd3da253753e822fa9a9",
+        "target_slot": 3,
+        "trainable_parameters": 49152,
+        "steps_completed": 45,
+        "learning_rate": 0.000767,
+        "seed": 20268007,
+        "pre_train_loss": 0.191693,
+        "post_train_loss": 0.164305,
+        "pre_val_loss": 0.168692,
+        "post_val_loss": 0.144704
+      },
+      "empirical_gate": {
+        "decision": "PASS",
+        "val_loss_delta": -0.023988,
+        "train_loss_delta": -0.027388
       }
     }
   },
