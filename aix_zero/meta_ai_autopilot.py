@@ -1893,18 +1893,66 @@ def solve_meta_ai_prompt_symbolic(prompt: str) -> Optional[Dict[str, str]]:
         trace = f"<think>util={ik}/{bk}={gold}</think><ans>{gold}</ans>"
         return {"domain": "META_NETWORK_BDP_THROUGHPUT", "completion": trace, "gold": gold}
 
+    def _disc_domain(pref_tag: str) -> str:
+        dom_id = f"DISC_{pref_tag[4:].upper()}"
+        for entry in UNIVERSAL_DISCOVERY_CATALOG:
+            if entry["prefix"] == f"Q:{pref_tag}:":
+                return entry["subject_id"]
+        return dom_id
+
     m_disc = re.match(r"^Q:(Disc[A-Za-z0-9_]+):num=(\d+);den=(\d+)->ratio\?$", s)
     if m_disc:
         pref_tag, num_v, den_v = m_disc.group(1), int(m_disc.group(2)), int(m_disc.group(3))
         f_val = Fraction(num_v, den_v)
         gold = str(f_val.numerator) if f_val.denominator == 1 else f"{f_val.numerator}/{f_val.denominator}"
         trace = f"<think>ratio={num_v}/{den_v}={gold}</think><ans>{gold}</ans>"
-        dom_id = f"DISC_{pref_tag[4:].upper()}"
-        for entry in UNIVERSAL_DISCOVERY_CATALOG:
-            if entry["prefix"] == f"Q:{pref_tag}:":
-                dom_id = entry["subject_id"]
-                break
-        return {"domain": dom_id, "completion": trace, "gold": gold}
+        return {"domain": _disc_domain(pref_tag), "completion": trace, "gold": gold}
+
+    m_disc_lin = re.match(r"^Q:(Disc[A-Za-z0-9_]+):a=(\d+);x=(\d+);b=(\d+)->y\?$", s)
+    if m_disc_lin:
+        pref_tag, a_v, x_v, b_v = (
+            m_disc_lin.group(1),
+            int(m_disc_lin.group(2)),
+            int(m_disc_lin.group(3)),
+            int(m_disc_lin.group(4)),
+        )
+        prod_v = a_v * x_v
+        y_v = prod_v + b_v
+        gold = str(y_v)
+        trace = f"<think>{a_v}*{x_v}={prod_v};{prod_v}+{b_v}={y_v}</think><ans>{gold}</ans>"
+        return {"domain": _disc_domain(pref_tag), "completion": trace, "gold": gold}
+
+    m_disc_pr = re.match(r"^Q:(Disc[A-Za-z0-9_]+):a=(\d+);b=(\d+);c=(\d+)->prod_ratio\?$", s)
+    if m_disc_pr:
+        pref_tag, a_v, b_v, c_v = (
+            m_disc_pr.group(1),
+            int(m_disc_pr.group(2)),
+            int(m_disc_pr.group(3)),
+            int(m_disc_pr.group(4)),
+        )
+        if c_v <= 0:
+            return None
+        prod_v = a_v * b_v
+        f_val = Fraction(prod_v, c_v)
+        gold = str(f_val.numerator) if f_val.denominator == 1 else f"{f_val.numerator}/{f_val.denominator}"
+        trace = f"<think>{a_v}*{b_v}={prod_v};{prod_v}/{c_v}={gold}</think><ans>{gold}</ans>"
+        return {"domain": _disc_domain(pref_tag), "completion": trace, "gold": gold}
+
+    m_disc_mod = re.match(r"^Q:(Disc[A-Za-z0-9_]+):x=(\d+);y=(\d+);m=(\d+)->mod_sum\?$", s)
+    if m_disc_mod:
+        pref_tag, x_v, y_v, m_v = (
+            m_disc_mod.group(1),
+            int(m_disc_mod.group(2)),
+            int(m_disc_mod.group(3)),
+            int(m_disc_mod.group(4)),
+        )
+        if m_v <= 0:
+            return None
+        sum_v = x_v + y_v
+        rem_v = sum_v % m_v
+        gold = str(rem_v)
+        trace = f"<think>{x_v}+{y_v}={sum_v};{sum_v}%{m_v}={rem_v}</think><ans>{gold}</ans>"
+        return {"domain": _disc_domain(pref_tag), "completion": trace, "gold": gold}
 
     return None
 
@@ -3277,13 +3325,42 @@ class AutonomousSelfImprovementController:
         for idx, (subj_id, s_meta) in enumerate(sorted(discovered_map.items())):
             pref = str(s_meta.get("prefix", f"Q:{subj_id}:"))
             for k in range(max(1, int(items_per_subject))):
-                mult = 2 + ((c_idx + idx + k) % 4)
-                den_v = 4 + ((c_idx + k) % 4) + mult
-                num_v = mult * 2
-                f_val = Fraction(num_v, den_v)
-                gold = str(f_val.numerator) if f_val.denominator == 1 else f"{f_val.numerator}/{f_val.denominator}"
-                prompt = f"{pref}num={num_v};den={den_v}->ratio?"
-                trace = f"<think>ratio={num_v}/{den_v}={gold}</think><ans>{gold}</ans>"
+                tpl_idx = (idx + k) % 4
+                if tpl_idx == 0:
+                    mult = 2 + ((c_idx + idx + k) % 4)
+                    den_v = 4 + ((c_idx + k) % 4) + mult
+                    num_v = mult * 2
+                    f_val = Fraction(num_v, den_v)
+                    gold = str(f_val.numerator) if f_val.denominator == 1 else f"{f_val.numerator}/{f_val.denominator}"
+                    prompt = f"{pref}num={num_v};den={den_v}->ratio?"
+                    trace = f"<think>ratio={num_v}/{den_v}={gold}</think><ans>{gold}</ans>"
+                elif tpl_idx == 1:
+                    a_v = 2 + ((c_idx + idx) % 6)
+                    x_v = 3 + ((c_idx + k) % 7)
+                    b_v = 1 + ((idx + k) % 9)
+                    prod_v = a_v * x_v
+                    y_v = prod_v + b_v
+                    gold = str(y_v)
+                    prompt = f"{pref}a={a_v};x={x_v};b={b_v}->y?"
+                    trace = f"<think>{a_v}*{x_v}={prod_v};{prod_v}+{b_v}={y_v}</think><ans>{gold}</ans>"
+                elif tpl_idx == 2:
+                    a_v = 2 + ((c_idx + idx) % 5)
+                    b_v = 3 + ((c_idx + k) % 6)
+                    c_v = 2 + ((idx + k) % 5)
+                    prod_v = a_v * b_v
+                    f_val = Fraction(prod_v, c_v)
+                    gold = str(f_val.numerator) if f_val.denominator == 1 else f"{f_val.numerator}/{f_val.denominator}"
+                    prompt = f"{pref}a={a_v};b={b_v};c={c_v}->prod_ratio?"
+                    trace = f"<think>{a_v}*{b_v}={prod_v};{prod_v}/{c_v}={gold}</think><ans>{gold}</ans>"
+                else:
+                    x_v = 11 + ((c_idx + idx) % 13)
+                    y_v = 7 + ((c_idx + k) % 11)
+                    m_v = 3 + ((idx + k) % 7)
+                    sum_v = x_v + y_v
+                    rem_v = sum_v % m_v
+                    gold = str(rem_v)
+                    prompt = f"{pref}x={x_v};y={y_v};m={m_v}->mod_sum?"
+                    trace = f"<think>{x_v}+{y_v}={sum_v};{sum_v}%{m_v}={rem_v}</think><ans>{gold}</ans>"
                 items.append(
                     {
                         "domain": subj_id,

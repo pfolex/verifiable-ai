@@ -175,6 +175,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_scratch.add_argument("--lr", type=float, default=3e-3)
     p_scratch.add_argument("--seed", type=int, default=20261129)
 
+    sub.add_parser("skills", help="Inspect canonical skills vs. _Vn aliases from discovered subjects (#453)")
+
     p_checkpoint = sub.add_parser("checkpoint", help="Pause at cycle boundary and create a verified model bundle")
     p_checkpoint.add_argument("--output-dir", type=Path, default=Path("checkpoint-releases"))
     p_checkpoint.add_argument("--publish", action="store_true", help="Publish verified assets as a GitHub release")
@@ -650,6 +652,13 @@ def main(argv: Optional[List[str]] = None) -> int:
             seed=args.seed,
         )
         print(json.dumps(rep, indent=2))
+        return 0
+
+    if args.command == "skills":
+        from aix_zero.skill_registry import migrate_discovered_registry_to_canonical
+        ctrl = AutonomousSelfImprovementController(args.state_dir)
+        summary = migrate_discovered_registry_to_canonical(ctrl.state_dir / "discovered_subjects_registry.json")
+        print(json.dumps(summary, indent=2))
         return 0
 
     return 1
