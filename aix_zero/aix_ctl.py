@@ -169,6 +169,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_ext.add_argument("--state-pt", type=Path, default=None, help="Optional evolving .pt state_dict override")
     p_ext.add_argument("--max-new-tokens", type=int, default=36)
 
+    p_scratch = sub.add_parser("train-scratch", help="Run reproducible random-initialized reasoning baseline (#448 / Goal #5)")
+    p_scratch.add_argument("--output-dir", type=Path, default=Path("aix_zero/autopilot_state/scratch_baseline"))
+    p_scratch.add_argument("--steps", type=int, default=20)
+    p_scratch.add_argument("--lr", type=float, default=3e-3)
+    p_scratch.add_argument("--seed", type=int, default=20261129)
+
     p_checkpoint = sub.add_parser("checkpoint", help="Pause at cycle boundary and create a verified model bundle")
     p_checkpoint.add_argument("--output-dir", type=Path, default=Path("checkpoint-releases"))
     p_checkpoint.add_argument("--publish", action="store_true", help="Publish verified assets as a GitHub release")
@@ -631,6 +637,17 @@ def main(argv: Optional[List[str]] = None) -> int:
             bundle,
             max_new_tokens=args.max_new_tokens,
             output_path=ctrl.state_dir / "external_benchmark_scorecard.json",
+        )
+        print(json.dumps(rep, indent=2))
+        return 0
+
+    if args.command == "train-scratch":
+        from aix_zero.random_init_baseline import run_random_init_baseline
+        rep = run_random_init_baseline(
+            args.output_dir,
+            steps=args.steps,
+            lr=args.lr,
+            seed=args.seed,
         )
         print(json.dumps(rep, indent=2))
         return 0
