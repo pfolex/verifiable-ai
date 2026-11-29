@@ -31,6 +31,8 @@ class AdapterExportTests(unittest.TestCase):
             )
             self.assertTrue((out_dir / "export_manifest.json").exists())
             self.assertTrue((out_dir / "artifact" / "candidate.pt").exists())
+            self.assertTrue(manifest["roundtrip_verification"]["checksum_verified"])
+            self.assertTrue(manifest["roundtrip_verification"]["functional_roundtrip_verified"])
             self.assertTrue(manifest["roundtrip_verification"]["verified"])
             self.assertEqual(manifest["roundtrip_verification"]["max_logit_abs_diff"], 0.0)
             self.assertEqual(manifest["mergekit_lineage"]["parent_models"], ["unknown"])

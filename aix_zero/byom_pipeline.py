@@ -92,8 +92,9 @@ def run_byom_experiment(
     ds = load_and_validate_user_jsonl_dataset(
         dataset_path,
         task_format=task_format,
-        tokenizer=getattr(backend, "tokenizer", None),
+        backend=backend,
         max_seq_len=int(max_seq_len),
+        enforce_disjoint_families=False,
         manifest_output_path=run_root / "dataset_manifest.json",
     )
     splits = ds["accepted_by_split"]

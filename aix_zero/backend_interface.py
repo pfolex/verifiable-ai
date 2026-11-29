@@ -63,6 +63,14 @@ class ModelBackendAdapter(ABC):
     def render_prompt(self, prompt: str) -> str:
         """Render a user prompt using the backend's native prompt or chat template."""
 
+    def render_messages(self, messages: Sequence[Dict[str, str]]) -> str:
+        """Render structured chat messages using the backend's native chat format."""
+        return "\n".join(f"{m['role']}: {m['content']}" for m in messages)
+
+    def count_example_tokens(self, prompt_text: str, target_text: str) -> int:
+        """Count actual prompt + target + EOS tokens using backend-specific tokenization."""
+        return len(prompt_text) + len(target_text) + 2
+
     @abstractmethod
     def generate(self, prompt: str, *, max_new_tokens: int = 36) -> Dict[str, Any]:
         """Generate completion deterministically without reference leakage."""
@@ -137,6 +145,11 @@ class AIXZeroBackendAdapter(ModelBackendAdapter):
 
     def render_prompt(self, prompt: str) -> str:
         return str(prompt)
+
+    def count_example_tokens(self, prompt_text: str, target_text: str) -> int:
+        p_ids = self.tokenizer.encode(prompt_text, add_bos=True, add_eos=False)
+        c_ids = self.tokenizer.encode(target_text, add_bos=False, add_eos=True)
+        return len(p_ids) + len(c_ids)
 
     def generate(self, prompt: str, *, max_new_tokens: int = 36) -> Dict[str, Any]:
         rendered = self.render_prompt(prompt)
@@ -393,9 +406,14 @@ class HuggingFaceBackendAdapter(ModelBackendAdapter):
             requested_device=requested_device,
         )
         self.model_dir = Path(model_dir).resolve()
+        self.requested_device = str(requested_device)
+        self.active_adapter_path: Optional[Path] = None
 
     def inspect_model(self) -> Dict[str, Any]:
-        return dict(self.validation)
+        info = dict(self.validation)
+        info["requested_device"] = self.requested_device
+        info["active_adapter_path"] = str(self.active_adapter_path) if self.active_adapter_path else None
+        return info
 
     @staticmethod
     def _require_hf_dependencies():
@@ -413,25 +431,48 @@ class HuggingFaceBackendAdapter(ModelBackendAdapter):
         from aix_training_runtime import libraries
         return libraries()
 
-    def render_prompt(self, prompt: str) -> str:
+    def render_messages(self, messages: Sequence[Dict[str, str]]) -> str:
         self._require_hf_dependencies()
         from aix_training_runtime import tokenizer_for
         tok = tokenizer_for({"base_model": str(self.model_dir)})
-        messages = [{"role": "user", "content": str(prompt)}]
-        return tok.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+        return tok.apply_chat_template(list(messages), tokenize=False, add_generation_prompt=True)
 
-    def generate(self, prompt: str, *, max_new_tokens: int = 36) -> Dict[str, Any]:
+    def render_prompt(self, prompt: str) -> str:
+        return self.render_messages([{"role": "user", "content": str(prompt)}])
+
+    def count_example_tokens(self, prompt_text: str, target_text: str) -> int:
         self._require_hf_dependencies()
+        from aix_training_runtime import tokenizer_for
+        tok = tokenizer_for({"base_model": str(self.model_dir)})
+        p_ids = tok.encode(prompt_text, add_special_tokens=False)
+        c_ids = tok.encode(target_text, add_special_tokens=False) + [tok.eos_token_id]
+        return len(p_ids) + len(c_ids)
+
+    def _load_active_model(self):
+        _, _, peft = self._require_hf_dependencies()
         from aix_training_runtime import model_for, tokenizer_for
-        cfg = {"base_model": str(self.model_dir), "training": {"device": "auto"}}
+        cfg = {"base_model": str(self.model_dir), "training": {"device": self.requested_device}}
         tok = tokenizer_for(cfg)
         model = model_for(cfg)
+        if self.active_adapter_path is not None:
+            model = peft.PeftModel.from_pretrained(model, str(self.active_adapter_path), is_trainable=False)
+        model.eval()
+        return model, tok
+
+    def generate(self, prompt: str, *, max_new_tokens: int = 36) -> Dict[str, Any]:
+        model, tok = self._load_active_model()
         rendered = self.render_prompt(prompt)
         inputs = tok(rendered, return_tensors="pt").to(model.device)
         with torch.no_grad():
             out = model.generate(**inputs, max_new_tokens=int(max_new_tokens), do_sample=False)
         comp = tok.decode(out[0][inputs["input_ids"].shape[1] :], skip_special_tokens=True)
-        return {"backend": self.backend_name, "assistance_mode": "neural_only", "completion": comp}
+        return {
+            "backend": self.backend_name,
+            "assistance_mode": "neural_only",
+            "adapter_loaded": self.active_adapter_path is not None,
+            "active_adapter_path": str(self.active_adapter_path) if self.active_adapter_path else None,
+            "completion": comp,
+        }
 
     def train_step(
         self,
@@ -446,7 +487,7 @@ class HuggingFaceBackendAdapter(ModelBackendAdapter):
             raise ValueError("examples must be non-empty, steps >= 1, and lr finite positive")
         _, _, peft = self._require_hf_dependencies()
         from aix_training_runtime import model_for, tokenizer_for
-        cfg = {"base_model": str(self.model_dir), "training": {"device": "auto"}}
+        cfg = {"base_model": str(self.model_dir), "training": {"device": self.requested_device}}
         tok = tokenizer_for(cfg)
         model = model_for(cfg)
         lora_cfg = peft.LoraConfig(
@@ -503,7 +544,29 @@ class HuggingFaceBackendAdapter(ModelBackendAdapter):
         }
 
     def reload_artifact(self, artifact_path: Path) -> Dict[str, Any]:
-        ap = Path(artifact_path)
-        if not (ap / "adapter_config.json").exists():
+        ap = Path(artifact_path).resolve()
+        cfg_file = ap / "adapter_config.json"
+        if not cfg_file.is_file():
             raise ValueError(f"Expected PEFT adapter directory with adapter_config.json, got {ap}")
-        return {"reloaded": True, "artifact": str(ap), "format": "peft_lora_adapter"}
+        weights_sf = ap / "adapter_model.safetensors"
+        weights_bin = ap / "adapter_model.bin"
+        if not weights_sf.is_file() and not weights_bin.is_file():
+            raise ValueError(f"Missing adapter_model.safetensors or adapter_model.bin in {ap}")
+        ad_cfg = json.loads(cfg_file.read_text(encoding="utf-8"))
+        declared_base = ad_cfg.get("base_model_name_or_path")
+        if declared_base and Path(str(declared_base)).name != self.model_dir.name and str(declared_base) != str(self.model_dir):
+            raise ValueError(
+                f"Adapter base mismatch: adapter targets {declared_base!r}, but backend loaded {str(self.model_dir)!r}"
+            )
+        if weights_sf.is_file():
+            from safetensors.torch import load_file
+            tensors = load_file(str(weights_sf), device="cpu")
+            if not tensors or any(not torch.isfinite(t).all() for t in tensors.values()):
+                raise ValueError(f"Adapter contains empty or non-finite weights in {weights_sf}")
+        self.active_adapter_path = ap
+        return {
+            "reloaded": True,
+            "artifact": str(ap),
+            "format": "peft_lora_adapter",
+            "adapter_bound_to_generation": True,
+        }

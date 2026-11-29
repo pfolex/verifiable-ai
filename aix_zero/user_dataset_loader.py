@@ -1,26 +1,27 @@
-"""User Dataset Ingestion, Provenance Validation & Split Isolation (`#440`).
+"""User Dataset Ingestion, Native Chat Rendering & Split Isolation (`#440`, `#447`).
 
 Supports versioned JSONL schemas for:
 - `instruction_chat`: `{"task_id", "messages": [{"role", "content"}], "target", "source", "license", "task_family", "split"}`
 - `code_task`: `{"task_id", "prompt", "target", "test_code", "source", "license", "task_family", "split"}`
 
 Enforces:
-1. Strict schema, license/source provenance, and role (`system`/`user`/`assistant`) validation.
-2. Complete-target context fit check (never silently truncating target completions).
-3. Frozen split manifests (`train`, `development`, `retention`, `reserved_final`) with zero
-   cross-split prompt/problem overlap and explicit exclusion accounting.
+1. Strict typed string fields (no null/coerced non-text values) and globally unique `task_id`.
+2. Backend-owned `render_messages` & `count_example_tokens` (native HF chat templates or AIX-Zero).
+3. Complete-target context fit check (never silently truncating target completions).
+4. Frozen split manifests (`train`, `development`, `retention`, `reserved_final`) with enforced
+   disjoint `task_family` across train/eval splits and zero cross-split prompt overlap.
 """
 from __future__ import annotations
 
 import hashlib
 import json
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
+from typing import Any, Dict, List, Optional, Set
 
-from artifact_io import canonical_json, write_json
+from artifact_io import write_json
 
 
-DATASET_SCHEMA_VERSION = "1.0.0"
+DATASET_SCHEMA_VERSION = "1.1.0"
 VALID_SPLITS: Set[str] = {"train", "development", "retention", "reserved_final"}
 VALID_CHAT_ROLES: Set[str] = {"system", "user", "assistant"}
 VALID_TASK_FORMATS: Set[str] = {"instruction_chat", "code_task"}
@@ -30,12 +31,22 @@ def _content_hash(text: str) -> str:
     return hashlib.sha256(text.strip().encode("utf-8")).hexdigest()
 
 
+def _strict_nonempty_str(row: Dict[str, Any], key: str) -> Optional[str]:
+    val = row.get(key)
+    if not isinstance(val, str):
+        return None
+    s = val.strip()
+    return s if s else None
+
+
 def load_and_validate_user_jsonl_dataset(
     jsonl_path: Path,
     *,
     task_format: str = "instruction_chat",
+    backend: Any = None,
     tokenizer: Any = None,
     max_seq_len: int = 512,
+    enforce_disjoint_families: bool = True,
     manifest_output_path: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """Load, validate, deduplicate, and freeze split manifests for a user-supplied JSONL dataset."""
@@ -50,11 +61,13 @@ def load_and_validate_user_jsonl_dataset(
         "missing_provenance": [],
         "unsupported_role": [],
         "invalid_split": [],
+        "duplicate_task_id": [],
         "overlength_target": [],
         "intra_split_duplicate": [],
     }
     accepted_by_split: Dict[str, List[Dict[str, Any]]] = {sp: [] for sp in VALID_SPLITS}
     seen_prompt_hashes_by_split: Dict[str, Set[str]] = {sp: set() for sp in VALID_SPLITS}
+    seen_task_ids: Set[str] = set()
     eligible_tokens = 0
     total_rows = 0
 
@@ -72,21 +85,24 @@ def load_and_validate_user_jsonl_dataset(
             exclusions["malformed_row"].append({"line": lineno, "reason": "row_not_object"})
             continue
 
-        task_id = str(row.get("task_id", "")).strip()
-        target = str(row.get("target", "")).strip()
-        source = str(row.get("source", "")).strip()
-        license_id = str(row.get("license", "")).strip()
-        task_family = str(row.get("task_family", "")).strip()
-        split = str(row.get("split", "")).strip()
+        task_id = _strict_nonempty_str(row, "task_id")
+        target = _strict_nonempty_str(row, "target")
+        source = _strict_nonempty_str(row, "source")
+        license_id = _strict_nonempty_str(row, "license")
+        task_family = _strict_nonempty_str(row, "task_family")
+        split = _strict_nonempty_str(row, "split")
 
-        if not task_id or not target:
-            exclusions["malformed_row"].append({"line": lineno, "task_id": task_id, "reason": "missing_task_id_or_target"})
+        if task_id is None or target is None:
+            exclusions["malformed_row"].append({"line": lineno, "task_id": row.get("task_id"), "reason": "invalid_or_null_task_id_or_target"})
             continue
-        if not source or not license_id or not task_family:
-            exclusions["missing_provenance"].append({"line": lineno, "task_id": task_id, "reason": "source_license_and_task_family_required"})
+        if task_id in seen_task_ids:
+            exclusions["duplicate_task_id"].append({"line": lineno, "task_id": task_id})
+            continue
+        if source is None or license_id is None or task_family is None:
+            exclusions["missing_provenance"].append({"line": lineno, "task_id": task_id, "reason": "source_license_and_task_family_must_be_nonempty_strings"})
             continue
         if split not in VALID_SPLITS:
-            exclusions["invalid_split"].append({"line": lineno, "task_id": task_id, "split": split})
+            exclusions["invalid_split"].append({"line": lineno, "task_id": task_id, "split": row.get("split")})
             continue
 
         prompt_text = ""
@@ -96,27 +112,42 @@ def load_and_validate_user_jsonl_dataset(
                 exclusions["malformed_row"].append({"line": lineno, "task_id": task_id, "reason": "missing_messages"})
                 continue
             bad_role = False
-            rendered_parts: List[str] = []
+            clean_msgs: List[Dict[str, str]] = []
             for m in msgs:
-                if not isinstance(m, dict) or m.get("role") not in VALID_CHAT_ROLES or not isinstance(m.get("content"), str):
+                if (
+                    not isinstance(m, dict)
+                    or m.get("role") not in VALID_CHAT_ROLES
+                    or not isinstance(m.get("content"), str)
+                    or not m.get("content", "").strip()
+                ):
                     bad_role = True
                     break
-                rendered_parts.append(f"{m['role']}: {m['content']}")
+                clean_msgs.append({"role": m["role"], "content": m["content"]})
             if bad_role:
                 exclusions["unsupported_role"].append({"line": lineno, "task_id": task_id})
                 continue
-            prompt_text = "\n".join(rendered_parts)
+            if backend is not None and hasattr(backend, "render_messages"):
+                prompt_text = backend.render_messages(clean_msgs)
+            else:
+                prompt_text = "\n".join(f"{m['role']}: {m['content']}" for m in clean_msgs)
         else:
-            prompt_text = str(row.get("prompt", "")).strip()
-            test_code = str(row.get("test_code", "")).strip()
-            if not prompt_text or not test_code:
-                exclusions["malformed_row"].append({"line": lineno, "task_id": task_id, "reason": "code_task_requires_prompt_and_test_code"})
+            p_raw = _strict_nonempty_str(row, "prompt")
+            t_raw = _strict_nonempty_str(row, "test_code")
+            if p_raw is None or t_raw is None:
+                exclusions["malformed_row"].append({"line": lineno, "task_id": task_id, "reason": "code_task_requires_nonempty_prompt_and_test_code"})
                 continue
+            prompt_text = p_raw
 
-        # Complete-target context fit check (never silently truncate target)
-        if tokenizer is not None:
-            p_ids = tokenizer.encode(prompt_text, add_bos=True, add_eos=False)
-            c_ids = tokenizer.encode(target, add_bos=False, add_eos=True)
+        # Backend-owned token counting (supports both HF PreTrainedTokenizer and custom AIX tokenizer)
+        if backend is not None and hasattr(backend, "count_example_tokens"):
+            total_len = int(backend.count_example_tokens(prompt_text, target))
+        elif tokenizer is not None:
+            if hasattr(tokenizer, "apply_chat_template") and hasattr(tokenizer, "eos_token_id"):
+                p_ids = tokenizer.encode(prompt_text, add_special_tokens=False)
+                c_ids = tokenizer.encode(target, add_special_tokens=False) + [tokenizer.eos_token_id]
+            else:
+                p_ids = tokenizer.encode(prompt_text, add_bos=True, add_eos=False)
+                c_ids = tokenizer.encode(target, add_bos=False, add_eos=True)
             total_len = len(p_ids) + len(c_ids)
         else:
             total_len = len(prompt_text) + len(target) + 2
@@ -129,6 +160,7 @@ def load_and_validate_user_jsonl_dataset(
         if p_hash in seen_prompt_hashes_by_split[split]:
             exclusions["intra_split_duplicate"].append({"line": lineno, "task_id": task_id, "split": split})
             continue
+        seen_task_ids.add(task_id)
         seen_prompt_hashes_by_split[split].add(p_hash)
         eligible_tokens += total_len
 
@@ -148,18 +180,24 @@ def load_and_validate_user_jsonl_dataset(
             }
         )
 
-    # Audit cross-split leakage: train prompts/targets must never overlap eval splits
-    eval_prompt_hashes: Set[str] = set()
-    eval_target_hashes: Set[str] = set()
-    for eval_split in ("development", "retention", "reserved_final"):
-        eval_prompt_hashes.update(seen_prompt_hashes_by_split[eval_split])
-        eval_target_hashes.update(r["target_sha256"] for r in accepted_by_split[eval_split])
+    # Audit cross-split prompt overlap across ALL splits (train vs eval AND eval vs eval)
+    split_names = sorted(VALID_SPLITS)
+    for i, sp_a in enumerate(split_names):
+        for sp_b in split_names[i + 1 :]:
+            overlap = seen_prompt_hashes_by_split[sp_a] & seen_prompt_hashes_by_split[sp_b]
+            if overlap:
+                raise ValueError(f"Cross-split prompt leakage detected between {sp_a!r} and {sp_b!r}")
 
-    prompt_leakage = [
-        r["task_id"] for r in accepted_by_split["train"] if r["prompt_sha256"] in eval_prompt_hashes
-    ]
-    if prompt_leakage:
-        raise ValueError(f"Cross-split prompt leakage detected between train and eval splits: {prompt_leakage}")
+    # Enforce disjoint task_family across train vs evaluation splits when requested
+    if enforce_disjoint_families:
+        train_families = {r["task_family"] for r in accepted_by_split["train"]}
+        for eval_sp in ("development", "retention", "reserved_final"):
+            eval_families = {r["task_family"] for r in accepted_by_split[eval_sp]}
+            shared_fams = sorted(train_families & eval_families)
+            if shared_fams:
+                raise ValueError(
+                    f"Task-family leakage between 'train' and {eval_sp!r}: {shared_fams}"
+                )
 
     manifest = {
         "schema_version": DATASET_SCHEMA_VERSION,
@@ -167,6 +205,7 @@ def load_and_validate_user_jsonl_dataset(
         "dataset_sha256": hashlib.sha256(p.read_bytes()).hexdigest(),
         "task_format": task_format,
         "max_seq_len": int(max_seq_len),
+        "enforce_disjoint_families": bool(enforce_disjoint_families),
         "total_rows_offered": total_rows,
         "eligible_sample_count": sum(len(v) for v in accepted_by_split.values()),
         "eligible_token_count": eligible_tokens,

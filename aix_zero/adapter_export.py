@@ -59,7 +59,8 @@ def export_verified_adapter_bundle(
         "lineage_status": "not_declared",
     }
 
-    tmp_stage = Path(tempfile.mkdtemp(prefix="aix-export-stage-"))
+    out_dir.parent.mkdir(parents=True, exist_ok=True)
+    tmp_stage = Path(tempfile.mkdtemp(prefix=".aix-export-stage-", dir=str(out_dir.parent)))
     try:
         artifact_dir = tmp_stage / "artifact"
         artifact_dir.mkdir(parents=True, exist_ok=True)
@@ -77,8 +78,13 @@ def export_verified_adapter_bundle(
             shutil.copy2(src, dst)
             copied_files[src.name] = _file_sha256(dst)
 
-        # Clean round-trip reload verification
-        roundtrip_report: Dict[str, Any] = {"verified": True, "mode": "checksum_only"}
+        # Clean round-trip reload verification (distinguish checksum_verified from functional_roundtrip_verified)
+        roundtrip_report: Dict[str, Any] = {
+            "checksum_verified": True,
+            "functional_roundtrip_verified": False,
+            "verified": False,
+            "mode": "checksum_only",
+        }
         if verify_aix_zero_roundtrip_ckpt is not None and src.is_file() and src.suffix.lower() == ".pt":
             adapter_a = AIXZeroBackendAdapter(verify_aix_zero_roundtrip_ckpt, state_dict_override_path=src)
             adapter_b = AIXZeroBackendAdapter(verify_aix_zero_roundtrip_ckpt)
@@ -91,6 +97,8 @@ def export_verified_adapter_bundle(
             if max_diff > 1e-5:
                 raise ValueError(f"Round-trip logit mismatch exceeded tolerance: {max_diff}")
             roundtrip_report = {
+                "checksum_verified": True,
+                "functional_roundtrip_verified": True,
                 "verified": True,
                 "mode": "aix_zero_clean_reload_logit_check",
                 "max_logit_abs_diff": max_diff,

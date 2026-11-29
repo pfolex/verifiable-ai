@@ -116,6 +116,35 @@ class BackendInterfaceTests(unittest.TestCase):
             except RuntimeError as exc:
                 self.assertIn("requirements-training.txt", str(exc))
 
+            # Verify reload_artifact rejects missing weights, base mismatch, and non-finite weights (#446)
+            ad_dir = d / "bad_adapter"
+            ad_dir.mkdir()
+            (ad_dir / "adapter_config.json").write_text(
+                json.dumps({"base_model_name_or_path": str(d)}), encoding="utf-8"
+            )
+            with self.assertRaisesRegex(ValueError, "Missing adapter_model"):
+                adapter.reload_artifact(ad_dir)
+
+            import torch
+            from safetensors.torch import save_file
+            save_file({"w": torch.tensor([float("nan")])}, str(ad_dir / "adapter_model.safetensors"))
+            with self.assertRaisesRegex(ValueError, "non-finite"):
+                adapter.reload_artifact(ad_dir)
+
+            save_file({"w": torch.tensor([1.0])}, str(ad_dir / "adapter_model.safetensors"))
+            (ad_dir / "adapter_config.json").write_text(
+                json.dumps({"base_model_name_or_path": "/other/wrong_base"}), encoding="utf-8"
+            )
+            with self.assertRaisesRegex(ValueError, "base mismatch"):
+                adapter.reload_artifact(ad_dir)
+
+            (ad_dir / "adapter_config.json").write_text(
+                json.dumps({"base_model_name_or_path": str(d)}), encoding="utf-8"
+            )
+            reloaded = adapter.reload_artifact(ad_dir)
+            self.assertTrue(reloaded["adapter_bound_to_generation"])
+            self.assertEqual(adapter.inspect_model()["active_adapter_path"], str(ad_dir.resolve()))
+
 
 if __name__ == "__main__":
     unittest.main()
