@@ -39,13 +39,23 @@ def build_evidence_bound_release_capsule(
     elif not recipe_report.get("assistance_mode"):
         decision = "failed"
         reasons.append("missing_assistance_metadata")
+    elif not recipe_report.get("paired_baseline_measured", True):
+        decision = "insufficient_evidence"
+        reasons.append("paired_baseline_not_measured")
     else:
         b_dev = recipe_report["baseline_dev"]
         c_dev = recipe_report["candidate_dev"]
         b_ret = recipe_report["baseline_retention"]
         c_ret = recipe_report["candidate_retention"]
+        same_state = (
+            recipe_report.get("base_state_sha256") is not None
+            and recipe_report.get("base_state_sha256") == recipe_report.get("candidate_state_sha256")
+        )
 
-        if c_dev["total"] < int(min_eval_cases) or c_ret["total"] < int(min_retention_cases):
+        if same_state and c_dev["correct"] > b_dev["correct"]:
+            decision = "insufficient_evidence"
+            reasons.append("identical_base_and_candidate_state_cannot_claim_gain")
+        elif c_dev["total"] < int(min_eval_cases) or c_ret["total"] < int(min_retention_cases):
             decision = "insufficient_evidence"
             reasons.append("below_minimum_eval_or_retention_coverage")
         elif b_ret["correct"] == 0 and c_ret["correct"] == 0:
@@ -70,7 +80,8 @@ def build_evidence_bound_release_capsule(
         "decision": decision,
         "reasons": reasons,
         "identities": {
-            "pack_manifest_sha256": recipe_report["pack_manifest_sha256"],
+            "pack_manifest_sha256": recipe_report.get("pack_manifest_sha256"),
+            "curriculum_sha256": recipe_report.get("curriculum_sha256"),
             "base_state_sha256": recipe_report["base_state_sha256"],
             "candidate_state_sha256": recipe_report["candidate_state_sha256"],
             "contract_id": recipe_report["contract_id"],

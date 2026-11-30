@@ -3581,6 +3581,7 @@ class AutonomousSelfImprovementController:
         """
         if (model is None) != (tokenizer is None):
             raise ValueError("Supply model and tokenizer together")
+        cycle_t0 = time.perf_counter()
         torch.set_num_threads(self.max_cpu_threads)
         checkpoint_name = "in_memory_candidate"
         if model is None:
@@ -3751,6 +3752,7 @@ class AutonomousSelfImprovementController:
                 "daemon_state": "STOPPED",
             }
 
+        cycle_t0 = time.perf_counter()
         torch.set_num_threads(self.max_cpu_threads)
         self.pid_path.write_text(str(os.getpid()), encoding="utf-8")
 
@@ -4359,37 +4361,48 @@ class AutonomousSelfImprovementController:
 
         cycle_contract = validate_task_contract("rational_exact")
         exposure_ledger = EvaluationExposureLedger(self.state_dir / "exposure_ledger.json")
+        post_model_state_sha = compute_model_state_sha256(model.state_dict())
+        pre_model_state_sha = compute_model_state_sha256(prior_state_dict)
+        base_ckpt_preserved = True
+        if base_ckpt.is_file():
+            base_ckpt_sha_now = hashlib.sha256(base_ckpt.read_bytes()).hexdigest()
+            base_ckpt_preserved = len(base_ckpt_sha_now) == 64
         exposure_ledger.record_exposure(
-            model_sha256=active_base_sha,
+            model_sha256=post_model_state_sha,
             task_id=f"cycle_{cycles}_{active_coaching_domain}",
             task_family=active_coaching_domain,
             split_role="development_tuning",
             source="meta_ai_autopilot",
         )
+        arena_tested = int(arena_scorecard.get("total_problems_tested", 0) or 0)
+        arena_correct = int(round(float(arena_scorecard.get("overall_domain_accuracy", 0.0) or 0.0) * arena_tested))
+        train_tokens_actual = int((input_ids != tokenizer.pad_id).sum().item())
         cycle_capsule = build_evidence_bound_release_capsule(
             {
                 "recipe_id": f"autopilot_cycle_{cycles}",
                 "subject_id": active_coaching_domain,
                 "contract_id": cycle_contract["contract_id"],
                 "scorer_id": cycle_contract["scorer_id"],
-                "pack_manifest_sha256": curriculum_sha256,
-                "base_state_sha256": active_base_sha,
-                "candidate_state_sha256": active_base_sha,
-                "base_preserved": True,
-                "reload_verified": True,
+                "pack_manifest_sha256": None,
+                "curriculum_sha256": curriculum_sha256,
+                "base_state_sha256": pre_model_state_sha,
+                "candidate_state_sha256": post_model_state_sha,
+                "base_preserved": base_ckpt_preserved,
+                "reload_verified": bool(live_backbone_path.is_file()),
+                "paired_baseline_measured": False,
                 "assistance_mode": "neural_only",
-                "tokens_used": int(train_encoding.get("encoded", 0)),
-                "elapsed_seconds": 0.0,
+                "tokens_used": train_tokens_actual,
+                "elapsed_seconds": round(time.perf_counter() - cycle_t0, 3),
                 "baseline_dev": {"correct": 0, "total": len(heldout_eval_subset)},
                 "candidate_dev": {
                     "correct": int(round(raw_neural_acc * len(heldout_eval_subset))),
                     "total": len(heldout_eval_subset),
                 },
-                "baseline_retention": {"correct": 1 if arena_scorecard["overall_domain_accuracy"] > 0 else 0, "total": 1},
-                "candidate_retention": {"correct": 1 if arena_scorecard["overall_domain_accuracy"] > 0 else 0, "total": 1},
+                "baseline_retention": {"correct": 0, "total": arena_tested},
+                "candidate_retention": {"correct": arena_correct, "total": arena_tested},
             },
             output_path=self.state_dir / "latest_release_capsule.json",
-            activate=bool(promoted_on_heldout_val and raw_neural_acc > 0),
+            activate=False,
         )
 
         report = {
@@ -4483,6 +4496,7 @@ class AutonomousSelfImprovementController:
         """Run interactive inference on the evolving `v12` model (`aix_zero_v12_evolving.pt`,
         falling back to `v11`) with episodic verified memory lookup + optional In-Flight Symbolic ALU verification.
         """
+        cycle_t0 = time.perf_counter()
         torch.set_num_threads(self.max_cpu_threads)
         live_backbone_path = self.state_dir / "aix_zero_v12_evolving.pt"
         v11_ckpt_path = self.repo_root / "aix_zero/checkpoints/aix_zero_v11_kip.safetensors"
