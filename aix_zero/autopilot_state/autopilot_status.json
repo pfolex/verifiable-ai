@@ -1,52 +1,52 @@
 {
-  "active_coaching_domain": "META_SWE_PATCH_TEST_COVERAGE",
+  "active_coaching_domain": "META_PYTHON_AST_COMPLEXITY",
   "alu_assisted_heldout_exact_match": 1.0,
   "arena_evaluation_mode": "neural_only",
-  "arena_overall_accuracy": 0.4436,
+  "arena_overall_accuracy": 0.4887,
   "arena_routing_assistance_mode": "predicted_prefix_cartridge",
   "arena_sprt_status": "NOT_EVALUATED",
   "canonical_skill_count": 19,
   "certified_sme_subject_count": 49,
   "checkpoint_cartridge_bank_dir": "/Users/alexpfeil/.gemini/antigravity/scratch/verifiable-ai/aix_zero/autopilot_state/meta_ai_cartridges",
-  "checkpoint_cycle_phase": "idle",
-  "checkpoint_guard_pid": 16061,
+  "checkpoint_cycle_phase": "interrupted",
+  "checkpoint_guard_pid": 16805,
   "checkpoint_protocol_version": 1,
-  "checkpoint_runtime_source_sha256": "1b2c528e624357348ec7106d6041d6cb304af56bbb25218adf91dd0a0cd0d305",
+  "checkpoint_runtime_source_sha256": "4262140bd96e712d322b0341a82c2efc9fe6b673e3383de66445c3c24dfba58d",
   "code_synthesis_total_count": 9,
   "code_synthesis_verified_count": 9,
   "codebase_index_sha256": "54f9f945ca5104a504e091111c85add88daa49a55e6b073b74afa102ad809d7c",
   "current_lora_rank": 21696,
-  "curriculum_sha256": "2e286fadf20c92b7b19a44f021bddd44258aa6289827f2efd2fe49c5395041b5",
+  "curriculum_sha256": "06bb50eb620534de234c8a6a339b3340d69ce6906a8436e840cbceabed25ac13",
   "curriculum_total_count": 135,
   "curriculum_verified_count": 135,
   "cycle_focused_files": [
     {
       "classes": 0,
       "functions": 0,
-      "lines": 1,
-      "rel_path": "everbench/tests/__init__.py"
-    },
-    {
-      "classes": 1,
-      "functions": 5,
-      "lines": 175,
-      "rel_path": "everbench/tests/test_everbench.py"
+      "lines": 3,
+      "rel_path": "external_workspace/aix-evolver/aix_evolver/__version__.py"
     },
     {
       "classes": 0,
-      "functions": 0,
-      "lines": 24,
-      "rel_path": "external_workspace/aix-evolver/aix_evolver/__init__.py"
+      "functions": 4,
+      "lines": 188,
+      "rel_path": "external_workspace/aix-evolver/aix_evolver/cli.py"
+    },
+    {
+      "classes": 2,
+      "functions": 12,
+      "lines": 254,
+      "rel_path": "external_workspace/aix-evolver/aix_evolver/dataset.py"
     }
   ],
-  "cycles_completed": 457,
+  "cycles_completed": 458,
   "daemon_state": "STOPPED",
   "discovered_subject_id": "DISC_QUANTUM_TOPOLOGICAL_BRAIDING",
   "dynamically_discovered_subject_count": 19,
   "effective_system_parameters": 69875970,
   "executed": true,
-  "expert_post_update_loss": 1.853361,
-  "expert_pre_update_loss": 1.994406,
+  "expert_post_update_loss": 1.745171,
+  "expert_pre_update_loss": 1.883657,
   "exported_all_subject_shards": [
     "META_SCALING_OPTIMIZER",
     "META_LORA_MOE_ARCHITECT",
@@ -149,7 +149,7 @@
     "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET",
     "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT"
   ],
-  "exposure_ledger_count": 9,
+  "exposure_ledger_count": 10,
   "external_frontier_projects_cataloged": 10,
   "external_intake_approved": true,
   "github_issue_url": null,
@@ -157,24 +157,25 @@
   "halted_by_kill_switch": false,
   "harvested_open_source_items_verified": 5,
   "heldout_exact_match_tested": 20,
-  "heldout_val_post_loss": 1.369992,
-  "heldout_val_pre_loss": 1.376798,
+  "heldout_val_post_loss": 1.484371,
+  "heldout_val_pre_loss": 1.487121,
   "indexed_package_count": 17,
   "knowledge_graph_sha256": "dad7f4aeaf6dcc23b27346a6aef7d87b40c0b463df18f5cce2815bf7fda27ab4",
+  "last_stop_reason": "USER_SHUTDOWN_REQUEST",
   "lm_eval_gsm8k_sample": null,
   "max_cpu_threads": 1,
   "merge_method_selected": "ties_dare_conservative_0.2",
   "mixed_skill_batch_size": 9,
   "normalized_alias_count": 0,
-  "peer_coaching_prompt": "[AIX-Zero Peer-AI Symbiotic Upgrade | Domain: META_SWE_PATCH_TEST_COVERAGE]\nObjective: Improve peer AI reasoning using exact reference formula `patch_pass_rate = passed_tests / total_tests`.\nProtocol: Emit step-by-step rational equations inside `<think>...</think>` so every intermediate claim can be checked by a deterministic verifier before emitting `<ans>...</ans>`.",
+  "peer_coaching_prompt": "[AIX-Zero Peer-AI Symbiotic Upgrade | Domain: META_PYTHON_AST_COMPLEXITY]\nObjective: Improve peer AI reasoning using exact reference formula `cyclomatic_per_fn = (branches + 1) / functions`.\nProtocol: Emit step-by-step rational equations inside `<think>...</think>` so every intermediate claim can be checked by a deterministic verifier before emitting `<ans>...</ans>`.",
   "plateau_detected": false,
   "promoted_on_heldout_val": true,
   "python_refactor_verified": true,
-  "raw_neural_heldout_exact_match": 0.6,
+  "raw_neural_heldout_exact_match": 0.55,
   "reflected_heldout_exact_match": 1.0,
   "reflection_assistance_mode": "symbolic_solver",
   "release_capsule_decision": "insufficient_evidence",
-  "release_capsule_sha256": "3a597310d589693e7f6c9f4eb49bd172fc5db50b13ecdc67ca2313064eaebaf3",
+  "release_capsule_sha256": "4440d06801dc6faae2d49f6ec217bd3b4495a2ede19b86e2d04057f335b39db1",
   "replay_buffer_sampled_count": 6,
   "repo_task_execute_routed_request_verified": true,
   "shard_hash_prefixes": {
@@ -434,7 +435,7 @@
     "META_CRYPTO_MODULAR_VERIFIER": "33d79c7d459a8e62",
     "META_DEEPSEEK_MLA_LATENT_KV": "c6c297e911529dd8",
     "META_DISTRIBUTED_CONSENSUS_BFT": "0d8bdb0d958ae8dd",
-    "META_DISTRIBUTED_TP_PP_DP": "b2a0a93ba7a7778a",
+    "META_DISTRIBUTED_TP_PP_DP": "dcebb643a6e9ecb3",
     "META_DSPY_MIPRO_PROMPT_OPT": "f46d1230ef93f500",
     "META_ECONOMICS_ELASTICITY_EQUILIBRIUM": "f944c02c18ec59da",
     "META_FINANCE_PORTFOLIO_SHARPE": "7ac6a5a8c8ab86d3",
@@ -448,7 +449,7 @@
     "META_OPENR1_LENGTH_PENALTY_REWARD": "e9b1798d9bc2e0b3",
     "META_PHYSICS_RELATIVISTIC_ENERGY": "a3a45d268d2e47e3",
     "META_PYTHON_ALGORITHMIC_BIG_O": "46d3dbbd780ac458",
-    "META_PYTHON_AST_COMPLEXITY": "d1d926b19e3908e4",
+    "META_PYTHON_AST_COMPLEXITY": "f855f1d49523a7a6",
     "META_PYTHON_TYPE_CONCURRENCY_ASYNC": "065e4f2296cae790",
     "META_PYTORCH_TENSOR_MEMORY_STRIDES": "015dd0e466de5143",
     "META_QUANTIZATION_FP8_INT4": "e47340a4517cda08",
@@ -461,7 +462,7 @@
   },
   "sibling_open_source_repos_detected": 10,
   "stop_sentinel_present": true,
-  "streamed_hf_dataset": "open-r1/OpenR1-Math-220k",
+  "streamed_hf_dataset": "AI-MO/NuminaMath-1.5",
   "streamed_hf_verified_count": 4,
   "subject_categories": {
     "aerospace_communications": {
@@ -567,11 +568,10 @@
     "offered": 58,
     "skipped_overlength": 0
   },
-  "updated_at_utc": "2026-11-30T21:03:34.194232+00:00",
+  "updated_at_utc": "2026-11-30T21:10:44.119413+00:00",
   "validation_encoding": {
     "encoded": 36,
     "offered": 36,
     "skipped_overlength": 0
-  },
-  "last_stop_reason": "USER_SHUTDOWN_REQUEST"
+  }
 }

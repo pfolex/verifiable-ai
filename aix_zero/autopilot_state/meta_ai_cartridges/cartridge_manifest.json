@@ -456,8 +456,8 @@
       "prefix": "Q:MetaDist:",
       "formula": "pipeline_bubble = (stages - 1) / (microbatches + stages - 1)",
       "introduced_in": "v12_phase2_autopilot",
-      "cartridge_file": "expert_meta_distributed_tp_pp_dp_b2a0a93ba7a7778a0cdd3604fd4ac51a356c00ef69197194b4f2e9bbb16faffd.safetensors",
-      "sha256": "b2a0a93ba7a7778a0cdd3604fd4ac51a356c00ef69197194b4f2e9bbb16faffd",
+      "cartridge_file": "expert_meta_distributed_tp_pp_dp_d7fce90e203645866f104f5c76c880e3aaed3b66d8c54372396fef179069c70e.safetensors",
+      "sha256": "d7fce90e203645866f104f5c76c880e3aaed3b66d8c54372396fef179069c70e",
       "serialized_bytes": 196864,
       "source_expert_index": 3,
       "parameters": 49152,
@@ -496,17 +496,17 @@
         "target_slot": 3,
         "trainable_parameters": 49152,
         "steps_completed": 24,
-        "learning_rate": 0.001675,
-        "seed": 20264962,
-        "pre_train_loss": 0.418792,
-        "post_train_loss": 0.199339,
-        "pre_val_loss": 0.582013,
-        "post_val_loss": 0.560017
+        "learning_rate": 0.000913,
+        "seed": 20265002,
+        "pre_train_loss": 0.22833,
+        "post_train_loss": 0.158051,
+        "pre_val_loss": 0.625254,
+        "post_val_loss": 0.543048
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.021996,
-        "train_loss_delta": -0.219453
+        "val_loss_delta": -0.082207,
+        "train_loss_delta": -0.070279
       }
     },
     "META_DEEPSEEK_MLA_LATENT_KV": {
@@ -996,8 +996,8 @@
       "prefix": "Q:MetaPyAST:",
       "formula": "cyclomatic_per_fn = (branches + 1) / functions",
       "introduced_in": "v12_phase5_python_mastery",
-      "cartridge_file": "expert_meta_python_ast_complexity_d1d926b19e3908e43af16f42ae3704b29f67d89c02b681130692e562ab1b8f0b.safetensors",
-      "sha256": "d1d926b19e3908e43af16f42ae3704b29f67d89c02b681130692e562ab1b8f0b",
+      "cartridge_file": "expert_meta_python_ast_complexity_fada6258f29d77b2a752358fb325b137974e666c7370ff1cb96c6773ef66fc0b.safetensors",
+      "sha256": "fada6258f29d77b2a752358fb325b137974e666c7370ff1cb96c6773ef66fc0b",
       "serialized_bytes": 196864,
       "source_expert_index": 0,
       "parameters": 49152,
@@ -1036,17 +1036,17 @@
         "target_slot": 0,
         "trainable_parameters": 49152,
         "steps_completed": 24,
-        "learning_rate": 0.00092,
-        "seed": 20264900,
-        "pre_train_loss": 0.230012,
-        "post_train_loss": 0.137966,
-        "pre_val_loss": 0.420778,
-        "post_val_loss": 0.375455
+        "learning_rate": 0.001225,
+        "seed": 20265003,
+        "pre_train_loss": 0.306237,
+        "post_train_loss": 0.14839,
+        "pre_val_loss": 0.576449,
+        "post_val_loss": 0.541728
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -0.045323,
-        "train_loss_delta": -0.092047
+        "val_loss_delta": -0.034721,
+        "train_loss_delta": -0.157847
       }
     },
     "META_PYTHON_ALGORITHMIC_BIG_O": {
@@ -2976,8 +2976,8 @@
       "prefix": "Q:DiscEpigeneticChromatinAccessibility:",
       "formula": "ratio = num / den",
       "introduced_in": "cycle_123",
-      "cartridge_file": "expert_disc_epigenetic_chromatin_accessibility_2183d84c27ec8c216bb8998b1d58ed47fbbe73734244b32ea5c3709c13980f47.safetensors",
-      "sha256": "2183d84c27ec8c216bb8998b1d58ed47fbbe73734244b32ea5c3709c13980f47",
+      "cartridge_file": "expert_disc_epigenetic_chromatin_accessibility_3a1c5eae754d36d9412d1879ba2088a6cb2d4c2db80f480f633bebfa6f5d6978.safetensors",
+      "sha256": "3a1c5eae754d36d9412d1879ba2088a6cb2d4c2db80f480f633bebfa6f5d6978",
       "serialized_bytes": 196864,
       "source_expert_index": 0,
       "parameters": 49152,
@@ -3016,17 +3016,17 @@
         "target_slot": 0,
         "trainable_parameters": 49152,
         "steps_completed": 24,
-        "learning_rate": 0.002,
-        "seed": 20264982,
-        "pre_train_loss": 2.668,
-        "post_train_loss": 0.468673,
-        "pre_val_loss": 2.358187,
-        "post_val_loss": 0.876532
+        "learning_rate": 0.0035,
+        "seed": 20265001,
+        "pre_train_loss": 1.636316,
+        "post_train_loss": 0.186002,
+        "pre_val_loss": 2.423337,
+        "post_val_loss": 1.831465
       },
       "empirical_gate": {
         "decision": "PASS",
-        "val_loss_delta": -1.481655,
-        "train_loss_delta": -2.199327
+        "val_loss_delta": -0.591872,
+        "train_loss_delta": -1.450314
       }
     },
     "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V2": {
