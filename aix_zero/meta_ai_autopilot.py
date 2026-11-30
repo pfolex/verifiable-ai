@@ -4344,8 +4344,8 @@ class AutonomousSelfImprovementController:
             try:
                 from aix_zero.lm_eval_integration import run_paired_lm_eval_comparison
                 lm_eval_rep = run_paired_lm_eval_comparison(
-                    baseline_ckpt=base_ckpt,
-                    candidate_ckpt=base_ckpt,
+                    baseline_ckpt=v11_ckpt_path,
+                    candidate_ckpt=v11_ckpt_path,
                     candidate_state_override=(self.state_dir / "aix_zero_v12_evolving.pt") if (self.state_dir / "aix_zero_v12_evolving.pt").is_file() else None,
                     benchmark_jsonl=gsm_bench,
                     output_dir=self.state_dir / "lm_eval_reports",
@@ -4361,11 +4361,11 @@ class AutonomousSelfImprovementController:
 
         cycle_contract = validate_task_contract("rational_exact")
         exposure_ledger = EvaluationExposureLedger(self.state_dir / "exposure_ledger.json")
-        post_model_state_sha = compute_model_state_sha256(model.state_dict())
+        post_model_state_sha = compute_model_state_sha256(model)
         pre_model_state_sha = compute_model_state_sha256(prior_state_dict)
         base_ckpt_preserved = True
-        if base_ckpt.is_file():
-            base_ckpt_sha_now = hashlib.sha256(base_ckpt.read_bytes()).hexdigest()
+        if v11_ckpt_path.is_file():
+            base_ckpt_sha_now = hashlib.sha256(v11_ckpt_path.read_bytes()).hexdigest()
             base_ckpt_preserved = len(base_ckpt_sha_now) == 64
         exposure_ledger.record_exposure(
             model_sha256=post_model_state_sha,

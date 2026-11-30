@@ -61,13 +61,14 @@ def decode_generated_completion(
 
 
 def compute_model_state_sha256(
-    model: AIXZeroModel,
+    model: Any,
     *,
     exclude_prefix: Optional[str] = None,
 ) -> str:
-    """Compute a deterministic SHA-256 over `model.state_dict()`, optionally excluding one submodule prefix."""
+    """Compute a deterministic SHA-256 over a model's `state_dict()` or a raw state_dict mapping."""
+    sd = model.state_dict() if hasattr(model, "state_dict") else model
     digest = hashlib.sha256()
-    for name, tensor in sorted(model.state_dict().items()):
+    for name, tensor in sorted(sd.items()):
         if exclude_prefix and name.startswith(exclude_prefix):
             continue
         val = tensor.detach().cpu().contiguous()
