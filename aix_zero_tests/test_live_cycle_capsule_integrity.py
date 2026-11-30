@@ -2,10 +2,21 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from aix_zero.architecture import AIXZeroConfig, AIXZeroModel
 from aix_zero.release_capsule import build_evidence_bound_release_capsule
+from aix_zero.routed_specialist_training import compute_model_state_sha256
 
 
 class LiveCycleCapsuleIntegrityTests(unittest.TestCase):
+    def test_compute_model_state_sha256_accepts_model_and_state_dict_and_detects_weight_change(self) -> None:
+        m = AIXZeroModel(AIXZeroConfig(vocab_size=64, d_model=32, n_heads=2, n_kv_heads=1, d_ff=64, max_seq_len=32))
+        d_mod = compute_model_state_sha256(m)
+        d_sd = compute_model_state_sha256(m.state_dict())
+        self.assertEqual(d_mod, d_sd)
+        import torch
+        with torch.no_grad():
+            next(m.parameters()).add_(0.01)
+        self.assertNotEqual(compute_model_state_sha256(m), d_mod)
     def _base_report(self) -> dict:
         return {
             "recipe_id": "test_cycle_1",
