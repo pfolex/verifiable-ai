@@ -14,7 +14,7 @@ import time
 
 
 def curriculum(split):
-    ranges = {'train': range(1, 9), 'development': range(9, 13)}
+    ranges = {'train': (1, 2, 3, 4, 5, 6, 7, 8, 13, 14, 15, 16), 'development': range(9, 13)}
     if split not in ranges:
         raise ValueError('Unknown split')
     rows = []
