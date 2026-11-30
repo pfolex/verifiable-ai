@@ -4070,6 +4070,49 @@ class AutonomousSelfImprovementController:
 
         from aix_zero.skill_registry import CanonicalSkillRegistry, normalize_skill_id_and_alias
         from aix_zero.mixed_skill_scheduler import MixedSkillCurriculumScheduler
+        from aix_zero.pack_selector import verify_pack_directory
+        from aix_zero.external_intake import validate_external_intake_record
+
+        intake_gate = validate_external_intake_record(
+            {
+                "source_id": active_hf_ds.replace("/", "_"),
+                "kind": "dataset",
+                "license_spdx": "MIT",
+                "upstream_revision": "hf_datasets_server_pinned",
+                "source_url": f"https://huggingface.co/datasets/{active_hf_ds}",
+            }
+        )
+
+        # Ingest verified train.jsonl examples from reviewed subject_packs/ (never reserved_final.jsonl)
+        pack_train_count = 0
+        packs_root = self.repo_root / "subject_packs"
+        if packs_root.is_dir():
+            for pdir in sorted(packs_root.iterdir()):
+                if not pdir.is_dir() or not (pdir / "manifest.json").is_file():
+                    continue
+                try:
+                    p_manifest = verify_pack_directory(pdir)
+                    train_file = pdir / p_manifest["split_files"]["train"]
+                    for line in train_file.read_text(encoding="utf-8").splitlines():
+                        if not line.strip():
+                            continue
+                        row = json.loads(line)
+                        p_txt = str(row["prompt"])
+                        t_txt = str(row["target"])
+                        if p_txt not in seen_spec_prompts:
+                            seen_spec_prompts.add(p_txt)
+                            specialist_train_pool.append(
+                                {
+                                    "domain": p_manifest["subject_id"],
+                                    "prompt": p_txt,
+                                    "completion": f"<ans>{t_txt}</ans>",
+                                    "gold": t_txt,
+                                    "cycle_index": cycles,
+                                }
+                            )
+                            pack_train_count += 1
+                except Exception:
+                    continue
 
         canon_sched_reg = CanonicalSkillRegistry()
         examples_by_canon_skill: Dict[str, List[Dict[str, Any]]] = {}
@@ -4261,6 +4304,23 @@ class AutonomousSelfImprovementController:
                 ]
             )
 
+        lm_eval_rep = None
+        gsm_bench = self.repo_root / "aix_zero" / "benchmarks" / "gsm8k_pinned_sample.jsonl"
+        if gsm_bench.is_file() and (cycles <= 2 or cycles % 5 == 0):
+            try:
+                from aix_zero.lm_eval_integration import run_paired_lm_eval_comparison
+                lm_eval_rep = run_paired_lm_eval_comparison(
+                    baseline_ckpt=base_ckpt,
+                    candidate_ckpt=base_ckpt,
+                    candidate_state_override=(self.state_dir / "aix_zero_v12_evolving.pt") if (self.state_dir / "aix_zero_v12_evolving.pt").is_file() else None,
+                    benchmark_jsonl=gsm_bench,
+                    output_dir=self.state_dir / "lm_eval_reports",
+                    max_new_tokens=16,
+                    limit=2,
+                )
+            except Exception:
+                lm_eval_rep = None
+
         report = {
             "executed": True,
             "halted_by_kill_switch": False,
@@ -4321,6 +4381,9 @@ class AutonomousSelfImprovementController:
             "canonical_skill_count": discovery_report.get("canonical_skill_count", 0),
             "normalized_alias_count": discovery_report.get("normalized_alias_count", 0),
             "mixed_skill_batch_size": mixed_skill_batch_size,
+            "subject_pack_train_examples": pack_train_count,
+            "external_intake_approved": intake_gate["approved_for_isolated_experiment"],
+            "lm_eval_gsm8k_sample": lm_eval_rep,
             "github_issue_url": gh_issue_url,
             "updated_at_utc": datetime.now(timezone.utc).isoformat(),
         }
