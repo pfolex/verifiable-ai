@@ -59,6 +59,8 @@ class AIXLMEvalBackend(_LMEvalBase):  # type: ignore[misc]
         state_dict_override_path: Optional[Path] = None,
         assistance_mode: str = "neural_only",
         raise_on_overlength: bool = True,
+        max_seq_len: Optional[int] = None,
+        rope_scaling_type: str = "ntk",
     ) -> None:
         if _LMEvalBase is not object:
             super().__init__()
@@ -72,6 +74,8 @@ class AIXLMEvalBackend(_LMEvalBase):  # type: ignore[misc]
         self.adapter = AIXZeroBackendAdapter(
             checkpoint_path,
             state_dict_override_path=state_dict_override_path,
+            max_seq_len=max_seq_len,
+            rope_scaling_type=rope_scaling_type,
         )
         self._rank = 0
         self._world_size = 1

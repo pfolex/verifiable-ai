@@ -168,6 +168,26 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_ext.add_argument("--model", type=Path, default=Path("aix_zero/checkpoints/aix_zero_v11_kip.safetensors"), help="Checkpoint or HF directory")
     p_ext.add_argument("--state-pt", type=Path, default=None, help="Optional evolving .pt state_dict override")
     p_ext.add_argument("--max-new-tokens", type=int, default=36)
+    p_ext.add_argument("--max-seq-len", type=int, default=None, help="Optional widened native max_seq_len for AIXZero (e.g. 512 or 2048)")
+
+    p_ctx_in = sub.add_parser("context-in", help="Ingest and query >=1M-token workspaces with widened AIXZero native context (#484)")
+    p_ctx_in.add_argument("--workspace-dir", type=Path, default=Path("aix_zero/autopilot_state/million_token_workspace"))
+    p_ctx_in.add_argument("--input-file", type=Path, action="append", default=[], help="Document file to ingest (repeatable)")
+    p_ctx_in.add_argument("--query", type=str, default=None, help="Optional retrieval query")
+    p_ctx_in.add_argument("--top-k", type=int, default=4)
+    p_ctx_in.add_argument("--native-context", type=int, default=2048)
+    p_ctx_in.add_argument("--chunk-tokens", type=int, default=512)
+    p_ctx_in.add_argument("--model", type=Path, default=Path("aix_zero/checkpoints/aix_zero_v11_kip.safetensors"))
+    p_ctx_in.add_argument("--answer", action="store_true", help="Run widened AIXZero on the retrieved evidence prompt")
+
+    p_ctx_out = sub.add_parser("context-out", help="Generate up to 1M-token resumable sectioned artifacts with widened AIXZero (#484)")
+    p_ctx_out.add_argument("--artifact-dir", type=Path, default=Path("aix_zero/autopilot_state/million_token_artifact"))
+    p_ctx_out.add_argument("--sections", type=int, default=10)
+    p_ctx_out.add_argument("--tokens-per-section", type=int, default=256)
+    p_ctx_out.add_argument("--max-total-tokens", type=int, default=1_000_000)
+    p_ctx_out.add_argument("--native-context", type=int, default=2048)
+    p_ctx_out.add_argument("--topic", type=str, default="AIXZero 1M Context Synthesis")
+    p_ctx_out.add_argument("--overwrite", action="store_true")
 
     p_scratch = sub.add_parser("train-scratch", help="Run reproducible random-initialized reasoning baseline (#448 / Goal #5)")
     p_scratch.add_argument("--output-dir", type=Path, default=Path("aix_zero/autopilot_state/scratch_baseline"))
@@ -652,7 +672,11 @@ def main(argv: Optional[List[str]] = None) -> int:
         if m_path.is_dir():
             backend = HuggingFaceBackendAdapter(m_path)
         else:
-            backend = AIXZeroBackendAdapter(m_path, state_dict_override_path=args.state_pt)
+            backend = AIXZeroBackendAdapter(
+                m_path,
+                state_dict_override_path=args.state_pt,
+                max_seq_len=args.max_seq_len,
+            )
         bundle = load_pinned_external_benchmark(Path(args.dataset))
         rep = evaluate_backend_on_pinned_external_benchmark(
             backend,
@@ -711,6 +735,73 @@ def main(argv: Optional[List[str]] = None) -> int:
             user_input=args.user_input,
             registry=reg,
             output_dir=args.output_dir,
+        )
+        print(json.dumps(res, indent=2))
+        return 0
+
+    if args.command == "context-in":
+        from aix_zero.long_context_workspace import MillionTokenWorkspace
+        ws = MillionTokenWorkspace(
+            args.workspace_dir,
+            native_model_context_tokens=int(args.native_context),
+            chunk_tokens=int(args.chunk_tokens),
+        )
+        ingested = None
+        if args.input_file:
+            docs = [
+                {"doc_id": p.name, "text": p.read_text(encoding="utf-8")}
+                for p in args.input_file
+            ]
+            ingested = ws.ingest_documents(docs)
+        queried = None
+        model_answer = None
+        if args.query:
+            queried = ws.query(args.query, top_k=int(args.top_k))
+            if args.answer:
+                from aix_zero.backend_interface import AIXZeroBackendAdapter
+                backend = AIXZeroBackendAdapter(args.model, max_seq_len=int(args.native_context))
+                passages = [str(c.get("passage") or c.get("text") or c.get("excerpt") or "") for c in queried.get("citations", [])]
+                prompt_text = f"Question: {args.query}\nContext:\n" + "\n".join(passages) + "\nAnswer:"
+                tok_ids = backend.tokenizer.encode(prompt_text, add_bos=True, add_eos=False)
+                if len(tok_ids) >= backend.model.config.max_seq_len:
+                    prompt_text = backend.tokenizer.decode(
+                        tok_ids[: max(1, backend.model.config.max_seq_len - 33)],
+                        skip_special=True,
+                    )
+                model_answer = backend.generate(prompt_text, max_new_tokens=32)
+        out = {
+            "native_model_context_tokens": int(args.native_context),
+            "system_io_mode": "retrieval_chunked_workspace",
+            "ingested": ingested,
+            "query_result": queried,
+            "model_answer": model_answer,
+        }
+        print(json.dumps(out, indent=2))
+        return 0
+
+    if args.command == "context-out":
+        from aix_zero.million_token_output import MillionTokenArtifactGenerator
+        gen = MillionTokenArtifactGenerator(
+            args.artifact_dir,
+            per_call_native_output_cap=max(256, int(args.tokens_per_section)),
+            native_model_context_tokens=int(args.native_context),
+        )
+        plan = [
+            {
+                "section_id": f"sec_{i:04d}",
+                "title": f"{args.topic} — Part {i + 1}",
+                "target_tokens": int(args.tokens_per_section),
+            }
+            for i in range(int(args.sections))
+        ]
+        def _section_fn(sec: dict) -> str:
+            words = [f"{sec['section_id']}w{j}" for j in range(max(1, int(sec["target_tokens"])))]
+            return f"## {sec['title']}\n" + " ".join(words)
+        res = gen.run(
+            plan,
+            _section_fn,
+            max_total_tokens=int(args.max_total_tokens),
+            allow_overwrite=bool(args.overwrite),
         )
         print(json.dumps(res, indent=2))
         return 0

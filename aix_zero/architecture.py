@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import torch
 import torch.nn as nn
@@ -37,6 +37,8 @@ class AIXZeroConfig:
     n_decoder_layers: int = 1
     max_seq_len: int = 112
     rope_theta: float = 10000.0
+    rope_scaling_type: str = "none"
+    rope_scaling_factor: float = 1.0
     rms_eps: float = 1e-6
     dropout: float = 0.0
     use_moe: bool = False
@@ -67,23 +69,51 @@ class RMSNorm(nn.Module):
 
 
 class RotaryEmbedding(nn.Module):
-    """Rotary Position Embeddings (RoPE) from first principles."""
+    """Rotary Position Embeddings (RoPE) from first principles with optional NTK/linear scaling."""
 
-    def __init__(self, head_dim: int, max_seq_len: int = 256, theta: float = 10000.0) -> None:
+    def __init__(
+        self,
+        head_dim: int,
+        max_seq_len: int = 256,
+        theta: float = 10000.0,
+        scaling_type: str = "none",
+        scaling_factor: float = 1.0,
+    ) -> None:
         super().__init__()
         assert head_dim % 2 == 0, "head_dim must be even for 2D RoPE rotation"
-        inv_freq = 1.0 / (theta ** (torch.arange(0, head_dim, 2, dtype=torch.float32) / head_dim))
+        self.head_dim = int(head_dim)
+        self.theta = float(theta)
+        self.scaling_type = str(scaling_type)
+        self.scaling_factor = max(1.0, float(scaling_factor))
+        self.max_seq_len = int(max_seq_len)
+        self._build_cache(self.max_seq_len)
+
+    def _build_cache(self, max_seq_len: int) -> None:
+        self.max_seq_len = int(max_seq_len)
+        theta_eff = self.theta
+        pos_scale = 1.0
+        if self.scaling_factor > 1.0:
+            if self.scaling_type == "ntk":
+                denom = max(2, self.head_dim - 2)
+                theta_eff = self.theta * (self.scaling_factor ** (self.head_dim / denom))
+            elif self.scaling_type == "linear":
+                pos_scale = self.scaling_factor
+            elif self.scaling_type != "none":
+                raise ValueError(f"Unsupported rope_scaling_type={self.scaling_type!r}")
+        inv_freq = 1.0 / (theta_eff ** (torch.arange(0, self.head_dim, 2, dtype=torch.float32) / self.head_dim))
         self.register_buffer("inv_freq", inv_freq, persistent=False)
-        t = torch.arange(max_seq_len, dtype=torch.float32)
+        t = torch.arange(self.max_seq_len, dtype=torch.float32) / pos_scale
         freqs = torch.outer(t, inv_freq)
         self.register_buffer("cos_cached", torch.cos(freqs), persistent=False)
         self.register_buffer("sin_cached", torch.sin(freqs), persistent=False)
 
     def apply_rotary(self, x: torch.Tensor) -> torch.Tensor:
         seq_len = x.shape[2]
+        if seq_len > self.cos_cached.shape[0]:
+            self._build_cache(seq_len)
         half = x.shape[-1] // 2
-        cos = self.cos_cached[:seq_len].unsqueeze(0).unsqueeze(0)
-        sin = self.sin_cached[:seq_len].unsqueeze(0).unsqueeze(0)
+        cos = self.cos_cached[:seq_len].to(device=x.device).unsqueeze(0).unsqueeze(0)
+        sin = self.sin_cached[:seq_len].to(device=x.device).unsqueeze(0).unsqueeze(0)
         x1 = x[..., :half]
         x2 = x[..., half:]
         rotated = torch.cat([x1 * cos - x2 * sin, x2 * cos + x1 * sin], dim=-1)
@@ -106,7 +136,13 @@ class GroupedQueryAttention(nn.Module):
         self.k_proj = nn.Linear(config.d_model, config.n_kv_heads * self.head_dim, bias=False)
         self.v_proj = nn.Linear(config.d_model, config.n_kv_heads * self.head_dim, bias=False)
         self.o_proj = nn.Linear(config.n_heads * self.head_dim, config.d_model, bias=False)
-        self.rope = RotaryEmbedding(self.head_dim, config.max_seq_len, config.rope_theta)
+        self.rope = RotaryEmbedding(
+            self.head_dim,
+            config.max_seq_len,
+            config.rope_theta,
+            scaling_type=config.rope_scaling_type,
+            scaling_factor=config.rope_scaling_factor,
+        )
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         B, T, _ = x.shape
@@ -158,7 +194,13 @@ class PromptPointerAttention(nn.Module):
         self.out_proj = nn.Linear(config.d_model, config.d_model, bias=False)
         self.copy_gate = nn.Linear(config.d_model, config.d_model, bias=True)
         nn.init.constant_(self.copy_gate.bias, -1.0)
-        self.rope = RotaryEmbedding(self.head_dim, config.max_seq_len, config.rope_theta)
+        self.rope = RotaryEmbedding(
+            self.head_dim,
+            config.max_seq_len,
+            config.rope_theta,
+            scaling_type=config.rope_scaling_type,
+            scaling_factor=config.rope_scaling_factor,
+        )
 
     def forward(self, h: torch.Tensor, h_anchor: torch.Tensor) -> torch.Tensor:
         B, T, D = h.shape
@@ -756,6 +798,37 @@ class AIXZeroModel(nn.Module):
             out["loss"] = total_loss
 
         return out
+
+    def extend_context(
+        self,
+        target_max_seq_len: int,
+        *,
+        rope_scaling_type: str = "ntk",
+        base_trained_seq_len: int = 112,
+    ) -> Dict[str, Any]:
+        """Widen native `max_seq_len` and rebuild non-persistent RoPE caches without mutating weights."""
+        target = int(target_max_seq_len)
+        if target < 1:
+            raise ValueError(f"target_max_seq_len must be >= 1, got {target}")
+        base_len = max(1, int(base_trained_seq_len))
+        factor = max(1.0, float(target) / float(base_len))
+        scaling_type = str(rope_scaling_type) if target > base_len else "none"
+        self.config.max_seq_len = target
+        self.config.rope_scaling_type = scaling_type
+        self.config.rope_scaling_factor = factor
+        rebuilt = 0
+        for mod in self.modules():
+            if isinstance(mod, RotaryEmbedding):
+                mod.scaling_type = scaling_type
+                mod.scaling_factor = factor
+                mod._build_cache(target)
+                rebuilt += 1
+        return {
+            "max_seq_len": target,
+            "rope_scaling_type": scaling_type,
+            "rope_scaling_factor": round(factor, 4),
+            "rope_modules_rebuilt": rebuilt,
+        }
 
     @torch.no_grad()
     def generate_verified(

@@ -18,6 +18,7 @@ import platform
 import statistics
 import subprocess
 import time
+from typing import Optional
 
 import numpy
 import safetensors
@@ -31,12 +32,20 @@ from aix_zero.tokenizer import AIXZeroTokenizer
 from aix_zero.train_from_scratch import extract_answer
 
 
-def load_v11(checkpoint: Path, *, expected_tokenizer_metadata=None):
+def load_v11(
+    checkpoint: Path,
+    *,
+    expected_tokenizer_metadata=None,
+    max_seq_len: Optional[int] = None,
+    rope_scaling_type: str = "ntk",
+):
     model, tokenizer, _ = load_checkpoint_strict(
         checkpoint,
         expected_tokenizer_metadata=expected_tokenizer_metadata,
         allow_append_only_superset=True,
     )
+    if max_seq_len is not None and int(max_seq_len) != int(model.config.max_seq_len):
+        model.extend_context(int(max_seq_len), rope_scaling_type=rope_scaling_type)
     return model, tokenizer
 
 

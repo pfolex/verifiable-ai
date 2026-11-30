@@ -94,6 +94,8 @@ class AIXZeroBackendAdapter(ModelBackendAdapter):
         checkpoint_path: Path,
         *,
         state_dict_override_path: Optional[Path] = None,
+        max_seq_len: Optional[int] = None,
+        rope_scaling_type: str = "ntk",
     ) -> None:
         self.checkpoint_path = Path(checkpoint_path)
         if self.checkpoint_path.suffix.lower() == ".gguf":
@@ -109,7 +111,11 @@ class AIXZeroBackendAdapter(ModelBackendAdapter):
                 "instead of silent format conversion."
             )
 
-        self.model, self.tokenizer = load_v11(self.checkpoint_path)
+        self.model, self.tokenizer = load_v11(
+            self.checkpoint_path,
+            max_seq_len=max_seq_len,
+            rope_scaling_type=rope_scaling_type,
+        )
         self.checkpoint_format = "aix_zero_safetensors"
         self.loaded_from = str(self.checkpoint_path)
         if state_dict_override_path is not None:
