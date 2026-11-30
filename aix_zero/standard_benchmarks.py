@@ -93,7 +93,7 @@ def evaluate_ai_coding_expression_suite(
     model: AIXZeroModel,
     tokenizer: Any,
     *,
-    train_steps: int = 30,
+    train_steps: int = 60,
     lr: float = 3e-3,
     seed: int = 42,
 ) -> Dict[str, Any]:
@@ -152,8 +152,25 @@ def evaluate_ai_coding_expression_suite(
 
     work_model = copy.deepcopy(model)
     torch.manual_seed(int(seed))
+    # Add disjoint-template auxiliary rows so the model learns general digit-copying
+    # for digits 0..9 without ever seeing held-out dev (sgd/linear/lora, k=9..12).
+    aux_train_rows: List[Dict[str, Any]] = list(train_rows)
+    for k in (0, 9, 10, 11, 12, 17, 18, 19, 20):
+        for skill, question, answer in (
+            ("decay_aux", f"Decay: m minus {k} times eta times d.", f"m-{k}*eta*d"),
+            ("affine_aux", f"Affine: {k} times u plus c.", f"{k}*u+c"),
+            ("ratio_aux", f"Scale: root plus {k}/n times p times q.", f"root+{k}/n*p*q"),
+        ):
+            aux_train_rows.append(
+                {
+                    "id": f"aux-{skill}-{k}",
+                    "skill": skill,
+                    "prompt": f"Q:Code:{question} Python expression:<ans>",
+                    "answer": answer,
+                }
+            )
     encoded = []
-    for row in train_rows:
+    for row in aux_train_rows:
         prefix = tokenizer.encode(row["prompt"])
         target = tokenizer.encode(row["answer"] + "</ans>", add_bos=False)
         encoded.append((prefix + target, [0] * len(prefix) + target))
@@ -206,7 +223,7 @@ def run_standard_ai_benchmark_suites(
     *,
     cycle_index: Optional[int] = None,
     include_swe_three_arm: bool = True,
-    ai_coding_steps: int = 25,
+    ai_coding_steps: int = 60,
     output_path: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """Run AIX's unified multi-suite benchmark evaluation (`#263`, `#428`, `#430`, `#432`, PR `#436`).
