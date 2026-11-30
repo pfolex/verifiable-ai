@@ -1,52 +1,52 @@
 {
-  "active_coaching_domain": "DISC_CRYPTOGRAPHIC_ZK_STARK_FRI_V19",
+  "active_coaching_domain": "DISC_CRYPTOGRAPHIC_ZK_STARK_FRI_V2",
   "alu_assisted_heldout_exact_match": 1.0,
   "arena_evaluation_mode": "neural_only",
-  "arena_overall_accuracy": 0.2231,
+  "arena_overall_accuracy": 0.1791,
   "arena_routing_assistance_mode": "predicted_prefix_cartridge",
   "arena_sprt_status": "NOT_EVALUATED",
   "canonical_skill_count": 18,
   "certified_sme_subject_count": 279,
   "checkpoint_cartridge_bank_dir": "/Users/alexpfeil/.gemini/antigravity/scratch/verifiable-ai/aix_zero/autopilot_state/meta_ai_cartridges",
-  "checkpoint_cycle_phase": "idle",
-  "checkpoint_guard_pid": 9348,
+  "checkpoint_cycle_phase": "active",
+  "checkpoint_guard_pid": 11872,
   "checkpoint_protocol_version": 1,
   "checkpoint_runtime_source_sha256": "44eb47e82f6cc8a0ea2acde81bb21bfa4822b3db5e1dfe925ad9290d2aab276e",
   "code_synthesis_total_count": 9,
   "code_synthesis_verified_count": 9,
   "codebase_index_sha256": "0890c2eca67f07139f66eed31551c716e9d9f5fa6903565ec625ee10b22c9774",
-  "current_lora_rank": 15872,
-  "curriculum_sha256": "ae8ce6ff84b953fc3095cf9e3965acc9bc71a7b1a2f72edd4c430a282a04315a",
+  "current_lora_rank": 15936,
+  "curriculum_sha256": "b95b7082b37b24fe9059a3b1c83aec0104796aa3dd7f0c2f60f80c438241daac",
   "curriculum_total_count": 365,
   "curriculum_verified_count": 365,
   "cycle_focused_files": [
     {
       "classes": 0,
-      "functions": 2,
-      "lines": 71,
-      "rel_path": "external_workspace/math-verify/evaluate_model.py"
+      "functions": 0,
+      "lines": 22,
+      "rel_path": "external_workspace/math-verify/src/math_verify/__init__.py"
+    },
+    {
+      "classes": 1,
+      "functions": 0,
+      "lines": 2,
+      "rel_path": "external_workspace/math-verify/src/math_verify/errors.py"
     },
     {
       "classes": 0,
-      "functions": 6,
-      "lines": 141,
-      "rel_path": "external_workspace/math-verify/evaluate_model_outputs.py"
-    },
-    {
-      "classes": 0,
-      "functions": 5,
-      "lines": 97,
-      "rel_path": "external_workspace/math-verify/extract_answers.py"
+      "functions": 0,
+      "lines": 69,
+      "rel_path": "external_workspace/math-verify/src/math_verify/few_shots.py"
     }
   ],
-  "cycles_completed": 343,
+  "cycles_completed": 344,
   "daemon_state": "STOPPED",
   "discovered_subject_id": "DISC_FUSION_PLASMA_LAWSON_CRITERION",
   "dynamically_discovered_subject_count": 249,
-  "effective_system_parameters": 63289602,
+  "effective_system_parameters": 63486210,
   "executed": true,
-  "expert_post_update_loss": 1.629903,
-  "expert_pre_update_loss": 1.918354,
+  "expert_post_update_loss": 1.671586,
+  "expert_pre_update_loss": 1.91925,
   "exported_all_subject_shards": [
     "META_SCALING_OPTIMIZER",
     "META_LORA_MOE_ARCHITECT",
@@ -615,19 +615,20 @@
   "halted_by_kill_switch": false,
   "harvested_open_source_items_verified": 5,
   "heldout_exact_match_tested": 20,
-  "heldout_val_post_loss": 1.48521,
-  "heldout_val_pre_loss": 1.508454,
+  "heldout_val_post_loss": 1.307181,
+  "heldout_val_pre_loss": 1.340733,
   "indexed_package_count": 17,
   "knowledge_graph_sha256": "03f1e9d00ad392d35f34b60596b2ad896813208c1e328713561b1e2681f9d89d",
+  "last_stop_reason": "USER_SHUTDOWN_REQUEST",
   "max_cpu_threads": 1,
   "merge_method_selected": "ties_dare_conservative_0.5",
   "mixed_skill_batch_size": 9,
   "normalized_alias_count": 231,
-  "peer_coaching_prompt": "[AIX-Zero Peer-AI Symbiotic Upgrade | Domain: DISC_CRYPTOGRAPHIC_ZK_STARK_FRI_V19]\nObjective: Improve peer AI reasoning using exact reference formula `ratio = num / den`.\nProtocol: Emit step-by-step rational equations inside `<think>...</think>` so every intermediate claim can be checked by a deterministic verifier before emitting `<ans>...</ans>`.",
-  "plateau_detected": false,
+  "peer_coaching_prompt": "[AIX-Zero Peer-AI Symbiotic Upgrade | Domain: DISC_CRYPTOGRAPHIC_ZK_STARK_FRI_V2]\nObjective: Improve peer AI reasoning using exact reference formula `ratio = num / den`.\nProtocol: Emit step-by-step rational equations inside `<think>...</think>` so every intermediate claim can be checked by a deterministic verifier before emitting `<ans>...</ans>`.",
+  "plateau_detected": true,
   "promoted_on_heldout_val": true,
   "python_refactor_verified": true,
-  "raw_neural_heldout_exact_match": 0.65,
+  "raw_neural_heldout_exact_match": 0.7,
   "reflected_heldout_exact_match": 1.0,
   "reflection_assistance_mode": "symbolic_solver",
   "replay_buffer_sampled_count": 6,
@@ -915,7 +916,7 @@
   },
   "sibling_open_source_repos_detected": 10,
   "stop_sentinel_present": true,
-  "streamed_hf_dataset": "Idavidrein/gpqa",
+  "streamed_hf_dataset": "bigcode/the-stack-smol",
   "streamed_hf_verified_count": 4,
   "subject_categories": {
     "aerospace_communications": {
@@ -1016,11 +1017,10 @@
     "offered": 52,
     "skipped_overlength": 0
   },
-  "updated_at_utc": "2026-11-29T19:41:56.828362+00:00",
+  "updated_at_utc": "2026-11-30T14:01:36.873281+00:00",
   "validation_encoding": {
     "encoded": 36,
     "offered": 36,
     "skipped_overlength": 0
-  },
-  "last_stop_reason": "USER_SHUTDOWN_REQUEST"
+  }
 }
