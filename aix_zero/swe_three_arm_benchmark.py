@@ -385,7 +385,7 @@ def _run_pinned_tests_in_constrained_sandbox(
 
         t0 = time.perf_counter()
         proc = subprocess.Popen(
-            [sys.executable, "-I", str(runner_file)],
+            [sys.executable, "-I", "-B", str(runner_file)],
             cwd=str(worktree_dir),
             env=safe_env,
             stdout=subprocess.PIPE,

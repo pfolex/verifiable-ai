@@ -1,0 +1,46 @@
+{
+  "families_by_split": {
+    "final_eval": [
+      "checkpoint_compatibility",
+      "performance"
+    ],
+    "train": [
+      "training_correctness"
+    ],
+    "validation": [
+      "expert_routing"
+    ]
+  },
+  "final_eval_count": 2,
+  "final_eval_file": "aix_zero/benchmarks/patch_dataset_final_eval.jsonl",
+  "provenance_catalog": {
+    "catalog_sha256": "bbf97bb94191dc80ee0861c34c68ed40ae805486e81de5e0b0c880b6a5e22eca",
+    "datasets": [
+      {
+        "contains_personal_data": false,
+        "dataset_id": "aix_verified_engineering_patches",
+        "depends_on_restricted_teacher_output": false,
+        "generator_or_origin": "https://github.com/pfolex/verifiable-ai@c4a0391",
+        "license_spdx": "MIT",
+        "notes": "Disjoint problem-family splits (train/validation vs final_eval) with passing and failing patches.",
+        "public_volunteer_eligible": true,
+        "redistribution_status": "verified_permissive",
+        "sha256": "7802fddeac6e0151e0a30caed3d9b9cfa4b25ab14b1fafd4327c125ab44b74ee",
+        "source_type": "committed_research_capsule",
+        "version": "1.0.0"
+      }
+    ],
+    "schema_version": "1.0.0"
+  },
+  "sample_verification": {
+    "failing_verified": false,
+    "passing_verified": true,
+    "task_id": "PATCH_TRAIN_LOSS_CLAMP_01"
+  },
+  "schema_version": "1.0.0",
+  "semantic_duplicates": 0,
+  "source_revision": "c4a0391",
+  "total_tasks": 4,
+  "train_val_count": 2,
+  "train_val_file": "aix_zero/benchmarks/patch_dataset_train_val.jsonl"
+}
