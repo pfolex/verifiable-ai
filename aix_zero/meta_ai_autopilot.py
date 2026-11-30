@@ -3198,9 +3198,41 @@ class AutonomousSelfImprovementController:
                     ("SATELLITE_CONSTELLATION_LINK_BUDGET", "Low-Earth-Orbit Free-Space Optical Inter-Satellite Link SNR Margin", "aerospace_communications", "Link_budget", "LEO satellite free space optical inter-satellite link"),
                     ("EPIGENETIC_CHROMATIN_ACCESSIBILITY", "Single-Cell Epigenomics ATAC-Seq Chromatin Accessibility Enrichment Ratio", "genomics_and_epigenetics", "ATAC-seq", "single cell chromatin accessibility gene regulation"),
                     ("SUPERCONDUCTING_JOSEPHSON_QUBIT", "Superconducting Transmon Josephson Junction Anharmonicity Coherence Ratio", "condensed_matter_physics", "Transmon", "superconducting transmon qubit coherence anharmonicity"),
+                    ("DIFFERENTIAL_GEOMETRY_CURVATURE", "Riemannian Manifold Geodesic & Sectional Curvature Scaling", "mathematics_geometry", "Riemannian_geometry", "riemannian curvature geodesic optimization"),
+                    ("GRAPH_NEURAL_MESSAGE_PASSING", "Graph Neural Network Over-Squashing & Spectral Gap Ratio", "graph_machine_learning", "Graph_neural_network", "graph neural network message passing oversquashing"),
+                    ("DIFFUSION_SCORE_MATCHING", "Continuous-Time Score-Based Diffusion Noise Schedule SNR", "generative_modeling", "Diffusion_model", "score based diffusion noise schedule snr"),
+                    ("STATISTICAL_THERMODYNAMICS_PARTITION", "Canonical Ensemble Partition Function & Free Energy Scaling", "statistical_physics", "Partition_function_(statistical_mechanics)", "statistical mechanics partition function free energy"),
+                    ("KALMAN_STATE_ESTIMATION", "Extended Kalman Filter Covariance Update & Innovation Gain", "control_and_estimation", "Kalman_filter", "kalman filter covariance innovation gain"),
+                    ("CONVEX_DUALITY_KKT", "Convex Optimization Lagrangian Duality Gap & KKT Complementary Slackness", "mathematical_optimization", "Karush–Kuhn–Tucker_conditions", "convex optimization duality gap kkt"),
+                    ("REINFORCEMENT_MCTS_PUCT", "Monte Carlo Tree Search PUCT Exploration-Exploitation Balance", "reinforcement_learning", "Monte_Carlo_tree_search", "mcts puct alpha zero tree search"),
+                    ("COMPILER_LOOP_VECTORIZATION", "SIMD Loop Vectorization Trip-Count & Lane Utilization Ratio", "compiler_engineering", "Automatic_vectorization", "compiler simd loop vectorization"),
+                    ("SEMICONDUCTOR_BANDGAP_CARRIER", "Semiconductor Bandgap Carrier Mobility & Intrinsic Density Ratio", "solid_state_electronics", "Band_gap", "semiconductor bandgap carrier mobility"),
+                    ("ORBITAL_HOHMANN_TRANSFER", "Astrodynamics Hohmann Transfer Delta-V & Eccentricity Ratio", "astrodynamics", "Hohmann_transfer_orbit", "hohmann transfer orbit delta v"),
+                    ("ECONOMETRIC_CAUSAL_IV", "Instrumental Variables First-Stage F-Statistic & Weak-IV Bias Ratio", "econometrics", "Instrumental_variables_estimation", "instrumental variables causal inference"),
+                    ("OPTICAL_WAVEGUIDE_DISPERSION", "Photonic Waveguide Chromatic Dispersion & Group Velocity Ratio", "photonics", "Waveguide_(optics)", "optical waveguide chromatic dispersion"),
+                    ("SIGNAL_WAVELET_TRANSFORM", "Discrete Wavelet Multi-Resolution Subband Energy Conservation", "signal_processing", "Discrete_wavelet_transform", "discrete wavelet transform subband energy"),
+                    ("INFORMATION_RATE_DISTORTION", "Shannon Rate-Distortion Mutual Information & Quantization Bound", "information_theory", "Rate–distortion_theory", "rate distortion theory mutual information"),
+                    ("CONTROL_LQR_RICCATI", "Linear Quadratic Regulator Algebraic Riccati Gain & Stability Margin", "control_theory", "Linear–quadratic_regulator", "lqr algebraic riccati stability"),
+                    ("CRYPTOGRAPHIC_LATTICE_LWE", "Post-Quantum Learning With Errors Lattice Dimension & Modulus Ratio", "post_quantum_cryptography", "Learning_with_errors", "learning with errors lattice cryptography"),
                 )
                 tier_idx = len(subjects_map) - len(UNIVERSAL_DISCOVERY_CATALOG)
-                base_slug, base_title, base_cat, wiki_s, arxiv_q = open_ended_topics[tier_idx % len(open_ended_topics)]
+                unregistered = [t for t in open_ended_topics if f"DISC_{t[0]}" not in subjects_map]
+                registered_open = [t for t in open_ended_topics if f"DISC_{t[0]}" in subjects_map]
+                prev_st = self.get_status() if hasattr(self, "get_status") else {}
+                can_expand = (
+                    len(subjects_map) < (len(UNIVERSAL_DISCOVERY_CATALOG) + 12)
+                    or (
+                        bool(prev_st.get("promoted_on_heldout_val", False))
+                        and float(prev_st.get("arena_overall_accuracy", 0.0) or 0.0) >= 0.45
+                        and (c_idx % 5 == 0)
+                    )
+                )
+                if unregistered and can_expand:
+                    base_slug, base_title, base_cat, wiki_s, arxiv_q = unregistered[0]
+                elif registered_open:
+                    base_slug, base_title, base_cat, wiki_s, arxiv_q = registered_open[tier_idx % len(registered_open)]
+                else:
+                    base_slug, base_title, base_cat, wiki_s, arxiv_q = open_ended_topics[tier_idx % len(open_ended_topics)]
                 subj_id = f"DISC_{base_slug}"
                 existing = subjects_map.get(subj_id)
                 if existing is not None:
