@@ -1,52 +1,52 @@
 {
-  "active_coaching_domain": "META_DSPY_MIPRO_PROMPT_OPT",
+  "active_coaching_domain": "META_SWE_PATCH_TEST_COVERAGE",
   "alu_assisted_heldout_exact_match": 1.0,
   "arena_evaluation_mode": "neural_only",
-  "arena_overall_accuracy": 0.4962,
+  "arena_overall_accuracy": 0.4436,
   "arena_routing_assistance_mode": "predicted_prefix_cartridge",
   "arena_sprt_status": "NOT_EVALUATED",
   "canonical_skill_count": 19,
   "certified_sme_subject_count": 49,
   "checkpoint_cartridge_bank_dir": "/Users/alexpfeil/.gemini/antigravity/scratch/verifiable-ai/aix_zero/autopilot_state/meta_ai_cartridges",
-  "checkpoint_cycle_phase": "interrupted",
-  "checkpoint_guard_pid": 15531,
+  "checkpoint_cycle_phase": "idle",
+  "checkpoint_guard_pid": 16061,
   "checkpoint_protocol_version": 1,
-  "checkpoint_runtime_source_sha256": "72427ed88059849364038382d3d74c35be9429742c8c2da5367a93d226655991",
+  "checkpoint_runtime_source_sha256": "1b2c528e624357348ec7106d6041d6cb304af56bbb25218adf91dd0a0cd0d305",
   "code_synthesis_total_count": 9,
   "code_synthesis_verified_count": 9,
   "codebase_index_sha256": "54f9f945ca5104a504e091111c85add88daa49a55e6b073b74afa102ad809d7c",
   "current_lora_rank": 21696,
-  "curriculum_sha256": "e162b8af27ad558085caa99f2d2d15d94b43192325e4209767eda1f4af387c67",
+  "curriculum_sha256": "2e286fadf20c92b7b19a44f021bddd44258aa6289827f2efd2fe49c5395041b5",
   "curriculum_total_count": 135,
   "curriculum_verified_count": 135,
   "cycle_focused_files": [
     {
-      "classes": 3,
-      "functions": 9,
-      "lines": 223,
-      "rel_path": "everbench/src/everbench/merger.py"
+      "classes": 0,
+      "functions": 0,
+      "lines": 1,
+      "rel_path": "everbench/tests/__init__.py"
     },
     {
-      "classes": 2,
+      "classes": 1,
       "functions": 5,
-      "lines": 155,
-      "rel_path": "everbench/src/everbench/seed_protocol.py"
+      "lines": 175,
+      "rel_path": "everbench/tests/test_everbench.py"
     },
     {
-      "classes": 5,
-      "functions": 11,
-      "lines": 321,
-      "rel_path": "everbench/src/everbench/sprt.py"
+      "classes": 0,
+      "functions": 0,
+      "lines": 24,
+      "rel_path": "external_workspace/aix-evolver/aix_evolver/__init__.py"
     }
   ],
-  "cycles_completed": 456,
+  "cycles_completed": 457,
   "daemon_state": "STOPPED",
   "discovered_subject_id": "DISC_QUANTUM_TOPOLOGICAL_BRAIDING",
   "dynamically_discovered_subject_count": 19,
   "effective_system_parameters": 69875970,
   "executed": true,
-  "expert_post_update_loss": 1.710854,
-  "expert_pre_update_loss": 1.820209,
+  "expert_post_update_loss": 1.853361,
+  "expert_pre_update_loss": 1.994406,
   "exported_all_subject_shards": [
     "META_SCALING_OPTIMIZER",
     "META_LORA_MOE_ARCHITECT",
@@ -149,7 +149,7 @@
     "DISC_SATELLITE_CONSTELLATION_LINK_BUDGET",
     "DISC_SUPERCONDUCTING_JOSEPHSON_QUBIT"
   ],
-  "exposure_ledger_count": 8,
+  "exposure_ledger_count": 9,
   "external_frontier_projects_cataloged": 10,
   "external_intake_approved": true,
   "github_issue_url": null,
@@ -157,25 +157,24 @@
   "halted_by_kill_switch": false,
   "harvested_open_source_items_verified": 5,
   "heldout_exact_match_tested": 20,
-  "heldout_val_post_loss": 1.35925,
-  "heldout_val_pre_loss": 1.361692,
+  "heldout_val_post_loss": 1.369992,
+  "heldout_val_pre_loss": 1.376798,
   "indexed_package_count": 17,
   "knowledge_graph_sha256": "dad7f4aeaf6dcc23b27346a6aef7d87b40c0b463df18f5cce2815bf7fda27ab4",
-  "last_stop_reason": "USER_SHUTDOWN_REQUEST",
   "lm_eval_gsm8k_sample": null,
   "max_cpu_threads": 1,
   "merge_method_selected": "ties_dare_conservative_0.2",
   "mixed_skill_batch_size": 9,
   "normalized_alias_count": 0,
-  "peer_coaching_prompt": "[AIX-Zero Peer-AI Symbiotic Upgrade | Domain: META_DSPY_MIPRO_PROMPT_OPT]\nObjective: Improve peer AI reasoning using exact reference formula `mipro_pass_rate = passed_demos / total_demos`.\nProtocol: Emit step-by-step rational equations inside `<think>...</think>` so every intermediate claim can be checked by a deterministic verifier before emitting `<ans>...</ans>`.",
-  "plateau_detected": true,
+  "peer_coaching_prompt": "[AIX-Zero Peer-AI Symbiotic Upgrade | Domain: META_SWE_PATCH_TEST_COVERAGE]\nObjective: Improve peer AI reasoning using exact reference formula `patch_pass_rate = passed_tests / total_tests`.\nProtocol: Emit step-by-step rational equations inside `<think>...</think>` so every intermediate claim can be checked by a deterministic verifier before emitting `<ans>...</ans>`.",
+  "plateau_detected": false,
   "promoted_on_heldout_val": true,
   "python_refactor_verified": true,
   "raw_neural_heldout_exact_match": 0.6,
   "reflected_heldout_exact_match": 1.0,
   "reflection_assistance_mode": "symbolic_solver",
-  "release_capsule_decision": "activated",
-  "release_capsule_sha256": "c06afa51acf088fff9bd7040a606d9690dd8c4dfff788b49ac80054d5cfc433d",
+  "release_capsule_decision": "insufficient_evidence",
+  "release_capsule_sha256": "3a597310d589693e7f6c9f4eb49bd172fc5db50b13ecdc67ca2313064eaebaf3",
   "replay_buffer_sampled_count": 6,
   "repo_task_execute_routed_request_verified": true,
   "shard_hash_prefixes": {
@@ -223,7 +222,7 @@
     "DISC_CRYPTOGRAPHIC_ZK_STARK_FRI_V8": "9b0717b41ca1b5b7",
     "DISC_CRYPTOGRAPHIC_ZK_STARK_FRI_V9": "9b0717b41ca1b5b7",
     "DISC_DIFFERENTIAL_GEOMETRY_CURVATURE": "ec93844797d1e486",
-    "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY": "48c5485dbfc7ca12",
+    "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY": "2183d84c27ec8c21",
     "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V10": "1c067b0c34a00f8c",
     "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V11": "1c067b0c34a00f8c",
     "DISC_EPIGENETIC_CHROMATIN_ACCESSIBILITY_V12": "1c067b0c34a00f8c",
@@ -462,7 +461,7 @@
   },
   "sibling_open_source_repos_detected": 10,
   "stop_sentinel_present": true,
-  "streamed_hf_dataset": "bigcode/the-stack-smol",
+  "streamed_hf_dataset": "open-r1/OpenR1-Math-220k",
   "streamed_hf_verified_count": 4,
   "subject_categories": {
     "aerospace_communications": {
@@ -568,10 +567,11 @@
     "offered": 58,
     "skipped_overlength": 0
   },
-  "updated_at_utc": "2026-11-30T19:51:52.437394+00:00",
+  "updated_at_utc": "2026-11-30T21:03:34.194232+00:00",
   "validation_encoding": {
     "encoded": 36,
     "offered": 36,
     "skipped_overlength": 0
-  }
+  },
+  "last_stop_reason": "USER_SHUTDOWN_REQUEST"
 }
