@@ -317,6 +317,21 @@ def main(argv: Optional[List[str]] = None) -> int:
         if val_pre is not None and val_post is not None:
             print(f"Held-Out Val  : {val_pre:.4f} -> {val_post:.4f} ({val_post - val_pre:+.4f}) | Promoted: {promoted}")
         print(f"Accuracy      : {alu_acc:.1f}% Neuro-Symbolic Verified | {neural_acc:.2f}% Raw Neural Arena")
+        canon_cnt = st.get("canonical_skill_count")
+        mix_cnt = st.get("mixed_skill_batch_size")
+        pack_cnt = st.get("subject_pack_train_examples")
+        if canon_cnt is not None or mix_cnt is not None or pack_cnt is not None:
+            print(f"Skills/Packs  : {canon_cnt or 0} canonical skills | {mix_cnt or 0} mixed-batch | {pack_cnt or 0} pack train examples")
+        cap_dec = st.get("release_capsule_decision")
+        exp_cnt = st.get("exposure_ledger_count")
+        lm_rep = st.get("lm_eval_gsm8k_sample")
+        if cap_dec is not None or exp_cnt is not None or lm_rep is not None:
+            lm_str = (
+                f" | LM-Eval GSM8K: {lm_rep['candidate']['correct']}/{lm_rep['candidate']['total']}"
+                if isinstance(lm_rep, dict) and "candidate" in lm_rep
+                else ""
+            )
+            print(f"Release Gate  : capsule={cap_dec or 'pending'} | exposure_records={exp_cnt or 0}{lm_str}")
         return 0
 
     if args.command in ("run", "run-once", "start", "start-daemon"):
