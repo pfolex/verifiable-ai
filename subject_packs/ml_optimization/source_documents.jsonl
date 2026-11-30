@@ -1,0 +1,1 @@
+{"doc_id": "opt_doc_01", "license_spdx": "MIT", "text": "SGD updates w - lr*g; momentum updates beta*v + g; weight decay scales w by (1 - wd).", "title": "First-Order Optimization Rules"}

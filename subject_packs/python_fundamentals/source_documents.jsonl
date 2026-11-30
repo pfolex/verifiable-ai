@@ -1,0 +1,1 @@
+{"doc_id": "py_doc_01", "license_spdx": "MIT", "text": "Python sequences use 0-based indexing, half-open slices [a:b], and dict.get(key, default).", "title": "Python Sequences and Mappings"}

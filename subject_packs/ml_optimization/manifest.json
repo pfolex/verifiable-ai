@@ -1,0 +1,74 @@
+{
+  "build_recipe": "python -c 'from aix_zero.reviewed_subject_packs import export_three_reviewed_packs'",
+  "change_history": [
+    {
+      "date": "2026-11-30",
+      "note": "Reviewed initial release (#459)",
+      "version": "1.0.0"
+    }
+  ],
+  "example_counts": {
+    "development": 2,
+    "reserved_final": 2,
+    "train": 4
+  },
+  "families_by_split": {
+    "development": [
+      "momentum_vel"
+    ],
+    "reserved_final": [
+      "weight_decay"
+    ],
+    "train": [
+      "grad_clip",
+      "sgd_step"
+    ]
+  },
+  "formats": [
+    "instruction",
+    "chat"
+  ],
+  "grants_automatic_sme_certification": false,
+  "languages": [
+    "en"
+  ],
+  "learned_weights_included": false,
+  "limitations": [
+    "Scalar exact-rational updates only; does not cover large-scale non-convex convergence."
+  ],
+  "prerequisites": [
+    "LINEAR_ALGEBRA"
+  ],
+  "provenance": {
+    "license_spdx": "MIT",
+    "redistribution_status": "verified_permissive",
+    "reviewer_checked": true,
+    "source_type": "authored_verified_pack"
+  },
+  "schema_version": "1.0.0",
+  "scope": "Exact rational SGD steps, gradient clipping, momentum updates, and decoupled weight decay.",
+  "skill_ids": [
+    "ML_OPTIMIZATION"
+  ],
+  "source_document_count": 1,
+  "source_documents_sha256": "1122d6adbbf405fdd060c2d1dd451d139dd253b65992dd492c62eeabf5d6eede",
+  "split_files": {
+    "development": "development.jsonl",
+    "reserved_final": "reserved_final.jsonl",
+    "train": "train.jsonl"
+  },
+  "split_sha256": {
+    "development": "f31f12c3e1870cdb7ed3ec1399142c50ddb4e824c8d97755eef2778d1f20a1c6",
+    "reserved_final": "3c07ec1c93661a45c0e9111e268863e39dc02b2b027d1d35c9f3417d7c9241df",
+    "train": "744006361b41d3eebcd9ae99968b0145896eadb29c33c3d4f20059f41cf1d734"
+  },
+  "subject_id": "ML_OPTIMIZATION",
+  "task_families": [
+    "sgd_step",
+    "grad_clip",
+    "momentum_vel",
+    "weight_decay"
+  ],
+  "title": "ML Optimization Reviewed Pack",
+  "validator_id": "exact_rational_deterministic"
+}

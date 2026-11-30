@@ -1,0 +1,74 @@
+{
+  "build_recipe": "python -c 'from aix_zero.reviewed_subject_packs import export_three_reviewed_packs'",
+  "change_history": [
+    {
+      "date": "2026-11-30",
+      "note": "Reviewed initial release (#459)",
+      "version": "1.0.0"
+    }
+  ],
+  "example_counts": {
+    "development": 2,
+    "reserved_final": 2,
+    "train": 4
+  },
+  "families_by_split": {
+    "development": [
+      "slice_bounds"
+    ],
+    "reserved_final": [
+      "dict_lookup"
+    ],
+    "train": [
+      "list_indexing",
+      "str_ops"
+    ]
+  },
+  "formats": [
+    "instruction",
+    "chat",
+    "code"
+  ],
+  "grants_automatic_sme_certification": false,
+  "languages": [
+    "en",
+    "python"
+  ],
+  "learned_weights_included": false,
+  "limitations": [
+    "Bounded expressions only; does not establish general Python software engineering mastery."
+  ],
+  "prerequisites": [],
+  "provenance": {
+    "license_spdx": "MIT",
+    "redistribution_status": "verified_permissive",
+    "reviewer_checked": true,
+    "source_type": "authored_verified_pack"
+  },
+  "schema_version": "1.0.0",
+  "scope": "Bounded Python 3.11 list indexing, string lengths, slicing, and dict defaults.",
+  "skill_ids": [
+    "PYTHON_FUNDAMENTALS"
+  ],
+  "source_document_count": 1,
+  "source_documents_sha256": "fec14010fc5280a410d65d48fe5d2a033abb7fbea6a3963534b519c0099c6466",
+  "split_files": {
+    "development": "development.jsonl",
+    "reserved_final": "reserved_final.jsonl",
+    "train": "train.jsonl"
+  },
+  "split_sha256": {
+    "development": "d73581a37f95b4eac79cae61d28de51fa8ebf91fe855387ee42b21ccd95bf264",
+    "reserved_final": "df411af96fc51f40e0f4ae602d1435568378ffcb0f2c3c48f64c693bf76d7a06",
+    "train": "cb3da78e3c8e322f890bd8064bf15eb460265d6392b296a69651cd21ceb7727f"
+  },
+  "subject_id": "PYTHON_FUNDAMENTALS",
+  "task_families": [
+    "list_indexing",
+    "str_ops",
+    "slice_bounds",
+    "dict_lookup"
+  ],
+  "title": "Python Fundamentals Reviewed Pack",
+  "validator_id": "python_expression_deterministic"
+}

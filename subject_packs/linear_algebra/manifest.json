@@ -1,0 +1,74 @@
+{
+  "build_recipe": "python -c 'from aix_zero.reviewed_subject_packs import export_three_reviewed_packs'",
+  "change_history": [
+    {
+      "date": "2026-11-30",
+      "note": "Reviewed initial release (#459)",
+      "version": "1.0.0"
+    }
+  ],
+  "example_counts": {
+    "development": 2,
+    "reserved_final": 2,
+    "train": 4
+  },
+  "families_by_split": {
+    "development": [
+      "det_2x2"
+    ],
+    "reserved_final": [
+      "l1_norm"
+    ],
+    "train": [
+      "dot_product",
+      "matrix_trace"
+    ]
+  },
+  "formats": [
+    "instruction",
+    "chat"
+  ],
+  "grants_automatic_sme_certification": false,
+  "languages": [
+    "en"
+  ],
+  "learned_weights_included": false,
+  "limitations": [
+    "Small integer matrices/vectors only; not continuous floating-point numerical linear algebra."
+  ],
+  "prerequisites": [
+    "PYTHON_FUNDAMENTALS"
+  ],
+  "provenance": {
+    "license_spdx": "MIT",
+    "redistribution_status": "verified_permissive",
+    "reviewer_checked": true,
+    "source_type": "authored_verified_pack"
+  },
+  "schema_version": "1.0.0",
+  "scope": "2D/3D integer dot products, 2x2 matrix traces, 2x2 determinants, and L1 norms.",
+  "skill_ids": [
+    "LINEAR_ALGEBRA"
+  ],
+  "source_document_count": 1,
+  "source_documents_sha256": "262233bfbf360ffb8639ad869cad61ae8c330ae73f2a9552ed8d2a600b52b727",
+  "split_files": {
+    "development": "development.jsonl",
+    "reserved_final": "reserved_final.jsonl",
+    "train": "train.jsonl"
+  },
+  "split_sha256": {
+    "development": "215ecd99ab28e7645ef84dc8119dba3eb4e51463ccf3629631407be12c220a0a",
+    "reserved_final": "3de3fa2b43f7016c4b2d73a88128355a6bd558bd7acbac31a16bdd8956948ffd",
+    "train": "0e985e28e9063b19ba2acec1a08282930b611ee8eed18a423c8cc35a530143e8"
+  },
+  "subject_id": "LINEAR_ALGEBRA",
+  "task_families": [
+    "dot_product",
+    "matrix_trace",
+    "det_2x2",
+    "l1_norm"
+  ],
+  "title": "Linear Algebra Reviewed Pack",
+  "validator_id": "exact_rational_deterministic"
+}

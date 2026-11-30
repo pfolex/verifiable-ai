@@ -1,0 +1,2 @@
+{"example_id": "py_dev_1", "messages": [{"content": "Q:Py:sum([2, 4, 6, 8][1:3])?", "role": "user"}], "prompt": "Q:Py:sum([2, 4, 6, 8][1:3])?", "provenance_source": "independent_python_eval", "split": "development", "target": "10", "task_family": "slice_bounds"}
+{"example_id": "py_dev_2", "messages": [{"content": "Q:Py:len([1, 2, 3, 4, 5][:2])?", "role": "user"}], "prompt": "Q:Py:len([1, 2, 3, 4, 5][:2])?", "provenance_source": "independent_python_eval", "split": "development", "target": "2", "task_family": "slice_bounds"}

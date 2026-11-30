@@ -1,0 +1,2 @@
+{"example_id": "py_fin_1", "messages": [{"content": "Q:Py:{'k': 7}.get('m', 3)?", "role": "user"}], "prompt": "Q:Py:{'k': 7}.get('m', 3)?", "provenance_source": "independent_python_eval", "split": "reserved_final", "target": "3", "task_family": "dict_lookup"}
+{"example_id": "py_fin_2", "messages": [{"content": "Q:Py:len({'a': 1, 'b': 2})?", "role": "user"}], "prompt": "Q:Py:len({'a': 1, 'b': 2})?", "provenance_source": "independent_python_eval", "split": "reserved_final", "target": "2", "task_family": "dict_lookup"}

@@ -1,0 +1,4 @@
+{"example_id": "py_tr_1", "messages": [{"content": "Q:Py:len([4, 8, 12])?", "role": "user"}], "prompt": "Q:Py:len([4, 8, 12])?", "provenance_source": "independent_python_eval", "split": "train", "target": "3", "task_family": "list_indexing"}
+{"example_id": "py_tr_2", "messages": [{"content": "Q:Py:[4, 8, 12][-1]?", "role": "user"}], "prompt": "Q:Py:[4, 8, 12][-1]?", "provenance_source": "independent_python_eval", "split": "train", "target": "12", "task_family": "list_indexing"}
+{"example_id": "py_tr_3", "messages": [{"content": "Q:Py:'aix'.upper()?", "role": "user"}], "prompt": "Q:Py:'aix'.upper()?", "provenance_source": "independent_python_eval", "split": "train", "target": "AIX", "task_family": "str_ops"}
+{"example_id": "py_tr_4", "messages": [{"content": "Q:Py:len('verifiable')?", "role": "user"}], "prompt": "Q:Py:len('verifiable')?", "provenance_source": "independent_python_eval", "split": "train", "target": "10", "task_family": "str_ops"}

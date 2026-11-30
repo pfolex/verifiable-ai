@@ -1,0 +1,2 @@
+{"example_id": "opt_dev_1", "messages": [{"content": "Q:Opt:v=4;beta=1/2;g=6->v_next?", "role": "user"}], "prompt": "Q:Opt:v=4;beta=1/2;g=6->v_next?", "provenance_source": "independent_rational_calc", "split": "development", "target": "8", "task_family": "momentum_vel"}
+{"example_id": "opt_dev_2", "messages": [{"content": "Q:Opt:v=8;beta=1/4;g=2->v_next?", "role": "user"}], "prompt": "Q:Opt:v=8;beta=1/4;g=2->v_next?", "provenance_source": "independent_rational_calc", "split": "development", "target": "4", "task_family": "momentum_vel"}

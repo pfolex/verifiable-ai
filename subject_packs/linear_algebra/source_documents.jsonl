@@ -1,0 +1,1 @@
+{"doc_id": "la_doc_01", "license_spdx": "MIT", "text": "Dot product sums elementwise products; 2x2 determinant is a*d - b*c; trace is sum of diagonal entries.", "title": "Core Matrix & Vector Operations"}

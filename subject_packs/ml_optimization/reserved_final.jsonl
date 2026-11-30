@@ -1,0 +1,2 @@
+{"example_id": "opt_fin_1", "messages": [{"content": "Q:Opt:w=10;wd=1/5->decayed?", "role": "user"}], "prompt": "Q:Opt:w=10;wd=1/5->decayed?", "provenance_source": "independent_rational_calc", "split": "reserved_final", "target": "8", "task_family": "weight_decay"}
+{"example_id": "opt_fin_2", "messages": [{"content": "Q:Opt:w=12;wd=1/4->decayed?", "role": "user"}], "prompt": "Q:Opt:w=12;wd=1/4->decayed?", "provenance_source": "independent_rational_calc", "split": "reserved_final", "target": "9", "task_family": "weight_decay"}

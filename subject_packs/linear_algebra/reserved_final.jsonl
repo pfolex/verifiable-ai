@@ -1,0 +1,2 @@
+{"example_id": "la_fin_1", "messages": [{"content": "Q:LinAlg:l1([-3,4,-2])?", "role": "user"}], "prompt": "Q:LinAlg:l1([-3,4,-2])?", "provenance_source": "independent_rational_calc", "split": "reserved_final", "target": "9", "task_family": "l1_norm"}
+{"example_id": "la_fin_2", "messages": [{"content": "Q:LinAlg:l1([5,-1,2])?", "role": "user"}], "prompt": "Q:LinAlg:l1([5,-1,2])?", "provenance_source": "independent_rational_calc", "split": "reserved_final", "target": "8", "task_family": "l1_norm"}
