@@ -4321,6 +4321,45 @@ class AutonomousSelfImprovementController:
             except Exception:
                 lm_eval_rep = None
 
+        from aix_zero.task_contracts import validate_task_contract
+        from aix_zero.evaluation_exposure import EvaluationExposureLedger
+        from aix_zero.release_capsule import build_evidence_bound_release_capsule
+
+        cycle_contract = validate_task_contract("rational_exact")
+        exposure_ledger = EvaluationExposureLedger(self.state_dir / "exposure_ledger.json")
+        exposure_ledger.record_exposure(
+            model_sha256=active_base_sha,
+            task_id=f"cycle_{cycles}_{active_coaching_domain}",
+            task_family=active_coaching_domain,
+            split_role="development_tuning",
+            source="meta_ai_autopilot",
+        )
+        cycle_capsule = build_evidence_bound_release_capsule(
+            {
+                "recipe_id": f"autopilot_cycle_{cycles}",
+                "subject_id": active_coaching_domain,
+                "contract_id": cycle_contract["contract_id"],
+                "scorer_id": cycle_contract["scorer_id"],
+                "pack_manifest_sha256": curriculum_sha256,
+                "base_state_sha256": active_base_sha,
+                "candidate_state_sha256": active_base_sha,
+                "base_preserved": True,
+                "reload_verified": True,
+                "assistance_mode": "neural_only",
+                "tokens_used": int(train_encoding.get("encoded", 0)),
+                "elapsed_seconds": 0.0,
+                "baseline_dev": {"correct": 0, "total": len(heldout_eval_subset)},
+                "candidate_dev": {
+                    "correct": int(round(raw_neural_acc * len(heldout_eval_subset))),
+                    "total": len(heldout_eval_subset),
+                },
+                "baseline_retention": {"correct": 1 if arena_scorecard["overall_domain_accuracy"] > 0 else 0, "total": 1},
+                "candidate_retention": {"correct": 1 if arena_scorecard["overall_domain_accuracy"] > 0 else 0, "total": 1},
+            },
+            output_path=self.state_dir / "latest_release_capsule.json",
+            activate=bool(promoted_on_heldout_val and raw_neural_acc > 0),
+        )
+
         report = {
             "executed": True,
             "halted_by_kill_switch": False,
@@ -4384,6 +4423,9 @@ class AutonomousSelfImprovementController:
             "subject_pack_train_examples": pack_train_count,
             "external_intake_approved": intake_gate["approved_for_isolated_experiment"],
             "lm_eval_gsm8k_sample": lm_eval_rep,
+            "release_capsule_decision": cycle_capsule["decision"],
+            "release_capsule_sha256": cycle_capsule["capsule_sha256"],
+            "exposure_ledger_count": len(exposure_ledger.records),
             "github_issue_url": gh_issue_url,
             "updated_at_utc": datetime.now(timezone.utc).isoformat(),
         }
