@@ -54,11 +54,16 @@ python -m aix_zero.aix_ctl start --max-cycles 20 --interval-seconds 10 --threads
 # Turn OFF immediately before shutting down your machine
 python -m aix_zero.aix_ctl stop
 
-# Check live status, query the evolving model, or coach a peer AI
+# Check live status, inspect skills, route deliverables, query, or coach a peer AI
 python -m aix_zero.aix_ctl status
+python -m aix_zero.aix_ctl skills
+python -m aix_zero.aix_ctl deliver --task-type quantitative_analysis --input "Q:DiscAstro:num=8;den=12->ratio?"
+python -m aix_zero.aix_ctl train-scratch --steps 20
 python -m aix_zero.aix_ctl query --prompt "Q:MetaScale:C=144;N=4->D_opt?"
 python -m aix_zero.aix_ctl coach --prompt "Q:MetaRLVR:r=1;successes=2;group=8->grpo_advantage?" --peer-response "<think>mean=2/8;adv=1-1/4=3/4</think><ans>3/4</ans>"
 ```
+
+Additional subsystem guides: [Subject Packs](docs/SUBJECT-PACKS.md), [LM Evaluation Harness](docs/LM-EVAL-HARNESS.md), [BYOM Workflow](docs/BYOM-WORKFLOW.md), and [Open-Model Weakness Register](docs/OPEN-MODEL-WEAKNESS-REGISTER.md).
 
 ---
 

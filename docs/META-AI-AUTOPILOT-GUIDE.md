@@ -179,3 +179,17 @@ Every cycle (`cycle_index = 1, 2, 3, ...`) executes 6 distinct stages:
 | `aix_zero/autopilot_state/.aix_autopilot.stop` | Kill-switch sentinel created by `aix_ctl stop` (and cleared automatically on `start` or `run-once`). |
 | `aix_zero/autopilot_state/aix_zero_v12_evolving.pt` | Local evolving 817,410-parameter MoE checkpoint updated whenever held-out validation loss improves (keeps `aix_zero_v11_kip.safetensors` immutable). |
 | `aix_zero/autopilot_state/meta_ai_cartridges/` | Content-addressed `.safetensors` Meta-AI expert shards and `cartridge_manifest.json`. |
+| `aix_zero/autopilot_state/canonical_skill_registry.json` | Canonical skill IDs vs. normalized `_Vn` aliases (`aix skills`). |
+| `aix_zero/autopilot_state/exposure_ledger.json` | Evaluation exposure ledger separating `development_tuning`, `retention`, and `independent_confirmation`. |
+| `aix_zero/autopilot_state/latest_release_capsule.json` | Evidence-bound cycle release capsule (`failed`, `insufficient_evidence`, `rejected`, `eligible_for_review`, `activated`). |
+
+---
+
+## 4. Skills, Subject Packs, Exposure & New CLI Commands
+
+- **`aix status`** prints `Skills/Packs` (canonical skills, mixed-batch size, and ingested `subject_packs/` training examples) and `Release Gate` (`release_capsule_decision`, `exposure_ledger_count`, and periodic `lm_eval` GSM8K sample scores).
+- **`aix skills`** inspects `CanonicalSkillRegistry` vs. normalized `_Vn` aliases.
+- **`aix deliver --task-type ... --input ...`** routes `coding`, `quantitative_analysis`, and `source_grounded_research` through verified contracts and abstains on unrecognized inputs.
+- **`aix train-scratch`** runs the reproducible random-initialized baseline (`random_init_baseline.py`).
+- **Proficiency-gated skill expansion:** `discover_and_learn_new_subject` rotates discovered subjects across 4 verifiable templates (`ratio?`, `y?`, `prod_ratio?`, `mod_sum?`), ingests verified `train.jsonl` splits from [`subject_packs/`](../subject_packs/) via `MixedSkillCurriculumScheduler`, and unlocks new canonical subjects only when `promoted_on_heldout_val` and `arena_overall_accuracy >= 0.45` hold.
+- **Standalone long-context & evaluation modules:** `long_context_workspace.py` (`>=1M`-token retrieval workspace, distinct from `native_model_context_tokens=112`), `million_token_output.py` (resumable sectioned output), and `lm_eval_integration.py` (`lm_eval==0.4.5`).
