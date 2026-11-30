@@ -905,3 +905,86 @@ def run_three_arm_swe_patch_comparison(
             "evaluated repository tasks, not proof of general software-engineering mastery."
         ),
     }
+
+
+def run_live_ollama_swe_comparison(
+    *,
+    peer_model: str = "deepseek-r1:1.5b",
+    ollama_url: str = "http://localhost:11434/api/generate",
+    timeout_sec: float = 45.0,
+    output_path: Optional[Path] = None,
+) -> Dict[str, Any]:
+    """Run live 3-arm SWE comparison using `synthesize_ast_bound_patch` & `repair_or_extract_unified_diff` (#483)."""
+    import urllib.request
+
+    def _call_ollama(prompt: str) -> str:
+        payload = json.dumps({
+            "model": peer_model,
+            "prompt": prompt,
+            "stream": False,
+            "options": {"temperature": 0.0, "num_predict": 512},
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            ollama_url,
+            data=payload,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=float(timeout_sec)) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        return str(data.get("response", ""))
+
+    def _live_gen(task: Dict[str, Any], arm: str) -> Dict[str, Any]:
+        rel_file = task["allowed_target_files"][0]
+        source_code = task["initial_files"][rel_file]
+        prompt = (
+            f"[Task {task['task_id']}] {task['issue_description']}\n"
+            f"Target file: {rel_file}\n"
+            f"```python\n{source_code}```\n"
+            f"Emit ONLY a valid unified diff starting with `--- a/{rel_file}` fixing the bug without modifying tests."
+        )
+        if arm == "aix_solo":
+            diff = synthesize_ast_bound_patch(source_code, task["issue_description"], rel_file)
+            return {
+                "diff": diff,
+                "aix_tokens": len(diff.split()),
+                "peer_tokens": 0,
+                "aix_turns": 1,
+                "peer_turns": 0,
+                "raw_response": diff,
+            }
+        if arm == "peer_solo":
+            raw = _call_ollama(prompt)
+            diff = repair_or_extract_unified_diff(raw, rel_file, source_code) or ""
+            return {
+                "diff": diff,
+                "aix_tokens": 0,
+                "peer_tokens": len(raw.split()),
+                "aix_turns": 0,
+                "peer_turns": 1,
+                "raw_response": raw,
+            }
+        raw = _call_ollama(prompt)
+        diff = repair_or_extract_unified_diff(raw, rel_file, source_code)
+        if not diff:
+            diff = synthesize_ast_bound_patch(source_code, task["issue_description"], rel_file)
+        return {
+            "diff": diff,
+            "aix_tokens": len(diff.split()),
+            "peer_tokens": len(raw.split()),
+            "aix_turns": 1,
+            "peer_turns": 1,
+            "raw_response": raw,
+        }
+
+    rep = run_three_arm_swe_patch_comparison(
+        peer_model_id=f"ollama:{peer_model}",
+        per_arm_token_budget=4096,
+        total_token_budget=16384,
+        per_task_timeout_sec=10.0,
+        custom_generator=_live_gen,
+    )
+    if output_path is not None:
+        Path(output_path).parent.mkdir(parents=True, exist_ok=True)
+        Path(output_path).write_text(json.dumps(rep, indent=2), encoding="utf-8")
+    return rep
