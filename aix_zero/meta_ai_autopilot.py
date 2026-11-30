@@ -3803,7 +3803,7 @@ class AutonomousSelfImprovementController:
         all_subjects_catalog = self.get_all_subjects_catalog()
         raw_curriculum = (
             build_meta_ai_self_improvement_curriculum(cycle_index=cycles)
-            + self.build_discovered_subjects_curriculum(cycle_index=cycles, items_per_subject=1)
+            + self.build_discovered_subjects_curriculum(cycle_index=cycles, items_per_subject=4)
             + discovery_report["curriculum_items"]
         )
         seen_curr_prompts = set()

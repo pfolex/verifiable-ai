@@ -964,3 +964,69 @@ def evaluate_routed_cartridge_paired_comparison(
         },
         "retention": retention_report,
     }
+
+
+def measure_discovered_template_accuracy(
+    model: AIXZeroModel,
+    tokenizer: Any,
+    items: Sequence[Dict[str, Any]],
+    *,
+    bank: Optional[SparseExpertCartridgeBank] = None,
+    active_base_checkpoint_sha256: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Measure neural-only accuracy broken down by the 4 symbolic templates (`ratio?`, `y?`, `prod_ratio?`, `mod_sum?`)."""
+    from aix_zero.eval_harness_bridge import score_rational_or_probability
+
+    templates = ("ratio?", "y?", "prod_ratio?", "mod_sum?")
+    stats: Dict[str, Dict[str, Any]] = {
+        t: {"correct": 0, "total": 0, "accuracy": 0.0}
+        for t in templates
+    }
+    stats["other"] = {"correct": 0, "total": 0, "accuracy": 0.0}
+
+    model.eval()
+    with torch.no_grad():
+        for it in items:
+            prompt = str(it["prompt"])
+            gold = str(it["gold"])
+            matched_tpl = next((t for t in templates if prompt.endswith(f"->{t}")), "other")
+            p_ids = tokenizer.encode(prompt, add_bos=True, add_eos=False)
+            if bank is not None and active_base_checkpoint_sha256 is not None:
+                gen_ids, _, _ = bank.execute_routed_request(
+                    model,
+                    prompt,
+                    lambda m, _p: m.generate_verified(
+                        p_ids,
+                        eos_id=tokenizer.eos_id,
+                        max_new_tokens=36,
+                        num_candidates=1,
+                        temperature=0.0,
+                        tokenizer=tokenizer,
+                        inflight_alu=False,
+                    ),
+                    active_base_checkpoint_sha256=active_base_checkpoint_sha256,
+                )
+            else:
+                gen_ids, _, _ = model.generate_verified(
+                    p_ids,
+                    eos_id=tokenizer.eos_id,
+                    max_new_tokens=36,
+                    num_candidates=1,
+                    temperature=0.0,
+                    tokenizer=tokenizer,
+                    inflight_alu=False,
+                )
+            gen_str = tokenizer.decode(gen_ids[len(p_ids) :], skip_special=False)
+            ok = score_rational_or_probability(gen_str, gold, is_probability=False)["score"] == 1.0
+            stats[matched_tpl]["total"] += 1
+            if ok:
+                stats[matched_tpl]["correct"] += 1
+
+    for bucket in stats.values():
+        tot = bucket["total"]
+        bucket["accuracy"] = round(bucket["correct"] / tot, 4) if tot else 0.0
+
+    return {
+        "assistance_mode": "neural_only",
+        "templates": {k: v for k, v in stats.items() if v["total"] > 0 or k in templates},
+    }
