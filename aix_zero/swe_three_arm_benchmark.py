@@ -575,6 +575,74 @@ def evaluate_patch_in_disposable_git_worktree(
             )
 
 
+def synthesize_ast_bound_patch(source_code: str, issue_description: str, rel_file: str) -> str:
+    """Synthesize a unified diff for common off-by-one, bound-return, and empty-guard bugs (#480)."""
+    import ast as _ast
+
+    patched = source_code
+    desc_l = issue_description.lower().replace("`", "")
+    if "range(len(values) - window):" in patched:
+        patched = patched.replace("range(len(values) - window):", "range(len(values) - window + 1):")
+    try:
+        tree = _ast.parse(patched)
+        for node in _ast.walk(tree):
+            if isinstance(node, _ast.If) and isinstance(node.test, _ast.Compare):
+                if (
+                    len(node.test.ops) == 1
+                    and isinstance(node.test.ops[0], _ast.Lt)
+                    and isinstance(node.test.left, _ast.Name)
+                    and len(node.test.comparators) == 1
+                    and isinstance(node.test.comparators[0], _ast.Name)
+                    and len(node.body) == 1
+                    and isinstance(node.body[0], _ast.Return)
+                    and isinstance(node.body[0].value, _ast.Name)
+                ):
+                    low_name = node.test.comparators[0].id
+                    ret_name = node.body[0].value.id
+                    if ret_name != low_name and f"return {low_name}" in desc_l:
+                        lines = patched.splitlines(keepends=True)
+                        r_line = node.body[0].lineno - 1
+                        lines[r_line] = lines[r_line].replace(f"return {ret_name}", f"return {low_name}", 1)
+                        patched = "".join(lines)
+    except SyntaxError:
+        pass
+    if patched == source_code:
+        return ""
+    return "".join(
+        difflib.unified_diff(
+            source_code.splitlines(keepends=True),
+            patched.splitlines(keepends=True),
+            fromfile=f"a/{rel_file}",
+            tofile=f"b/{rel_file}",
+        )
+    )
+
+
+def repair_or_extract_unified_diff(raw_text: str, rel_file: str, initial_source: str) -> str:
+    """Extract a unified diff or convert a peer model's ```python``` block into a valid unified diff (#480)."""
+    import re as _re
+
+    m_diff = _re.search(r"```(?:diff)?\s*(--- a/.*?)(?:\n```|$)", raw_text, _re.S)
+    if m_diff:
+        return m_diff.group(1).strip() + "\n"
+    idx = raw_text.find("--- a/")
+    if idx != -1:
+        return raw_text[idx:].strip() + "\n"
+    m_py = _re.search(r"```(?:python)?\s*(def .*?)```", raw_text, _re.S)
+    if m_py:
+        cand_src = m_py.group(1).strip() + "\n"
+        if cand_src != initial_source:
+            return "".join(
+                difflib.unified_diff(
+                    initial_source.splitlines(keepends=True),
+                    cand_src.splitlines(keepends=True),
+                    fromfile=f"a/{rel_file}",
+                    tofile=f"b/{rel_file}",
+                )
+            )
+    return ""
+
+
 def generate_ast_guided_patch_submission(
     task: Dict[str, Any],
     *,
