@@ -245,3 +245,73 @@ def run_random_init_baseline(
     }
     write_json(report, out_dir / "scratch_baseline_report.json")
     return report
+
+
+def run_multi_family_generalization_study(
+    output_dir: Path,
+    *,
+    steps: int = 60,
+    lr: float = 4e-3,
+    seed: int = 20261130,
+) -> Dict[str, Any]:
+    """Compare single-family vs. multi-family pretraining on disjoint-family generalization (#481)."""
+    out_dir = Path(output_dir)
+    single_rep = run_random_init_baseline(out_dir / "single_family", steps=steps, lr=lr, seed=seed)
+
+    # Multi-family arm: adds disjoint linear (a*x+b) and modular (x+y)%m families to training,
+    # keeping development (prod_dev) and retention (scale_ret) strictly unseen.
+    ds = build_disjoint_scratch_dataset(seed=seed)
+    multi_train = list(ds["splits"]["train"])
+    for idx in range(8):
+        a_v, x_v, b_v = 2 + (idx % 4), 3 + (idx % 5), 1 + (idx % 6)
+        y_v = a_v * x_v + b_v
+        multi_train.append({
+            "id": f"lin_{idx}",
+            "family": "linear_train",
+            "prompt": f"Q:ScratchLin:a={a_v};x={x_v};b={b_v}->y?",
+            "completion": f"<think>{a_v}*{x_v}={a_v*x_v};{a_v*x_v}+{b_v}={y_v}</think><ans>{y_v}</ans>",
+            "gold": str(y_v),
+        })
+        x_m, y_m, m_v = 10 + idx * 3, 5 + idx * 2, 3 + (idx % 5)
+        r_m = (x_m + y_m) % m_v
+        multi_train.append({
+            "id": f"mod_{idx}",
+            "family": "mod_train",
+            "prompt": f"Q:ScratchMod:x={x_m};y={y_m};m={m_v}->mod_sum?",
+            "completion": f"<think>{x_m}+{y_m}={x_m+y_m};{x_m+y_m}%{m_v}={r_m}</think><ans>{r_m}</ans>",
+            "gold": str(r_m),
+        })
+
+    torch.manual_seed(int(seed))
+    tokenizer = build_v11_tokenizer()
+    cfg = AIXZeroConfig(
+        vocab_size=tokenizer.vocab_size, d_model=64, n_heads=4, n_kv_heads=2, d_ff=128,
+        n_encoder_layers=1, n_recurrent_steps=3, n_decoder_layers=1, max_seq_len=96,
+        use_moe=True, n_experts=4, moe_top_k=2,
+    )
+    model = AIXZeroModel(cfg)
+    tr_ids, tr_lbls = _encode_batch(multi_train, tokenizer, cfg.max_seq_len)
+    opt = torch.optim.AdamW(model.parameters(), lr=float(lr), weight_decay=0.01)
+    model.train()
+    for _ in range(int(steps)):
+        opt.zero_grad(set_to_none=True)
+        loss = model(tr_ids, labels=tr_lbls)["loss"]
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        opt.step()
+
+    multi_train_fit = _evaluate_split(model, tokenizer, multi_train)
+    multi_dev = _evaluate_split(model, tokenizer, ds["splits"]["development"])
+    multi_ret = _evaluate_split(model, tokenizer, ds["splits"]["retention"])
+    study = {
+        "schema_version": "1.0.0",
+        "steps": int(steps),
+        "single_family_arm": single_rep["trained_outcomes"],
+        "multi_family_arm": {
+            "train_fit": multi_train_fit,
+            "development_generalization": multi_dev,
+            "retention": multi_ret,
+        },
+    }
+    write_json(study, out_dir / "multi_family_study_report.json")
+    return study

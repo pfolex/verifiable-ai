@@ -3384,7 +3384,7 @@ class AutonomousSelfImprovementController:
         for idx, (subj_id, s_meta) in enumerate(sorted(discovered_map.items())):
             pref = str(s_meta.get("prefix", f"Q:{subj_id}:"))
             for k in range(max(1, int(items_per_subject))):
-                tpl_idx = (idx + k) % 4
+                tpl_idx = (idx + k + raw_idx) % 4
                 if tpl_idx == 0:
                     mult = 2 + ((c_idx + idx + k) % 4)
                     den_v = 4 + ((c_idx + k) % 4) + mult
