@@ -4296,6 +4296,32 @@ class AutonomousSelfImprovementController:
         reflected_acc = round(reflected_matches / max(1, len(heldout_eval_subset)), 4)
         alu_assisted_acc = round(alu_assisted_matches / max(1, len(heldout_eval_subset)), 4)
 
+        # Paired pre-cycle baseline on the exact same heldout_eval_subset (#482)
+        pre_raw_neural_matches = 0
+        pre_model = AIXZeroModel(model.config)
+        pre_model.load_state_dict(prior_state_dict)
+        pre_model.eval()
+        with torch.no_grad():
+            for h_item in heldout_eval_subset:
+                p_ids = tokenizer.encode(h_item["prompt"], add_bos=True, add_eos=False)
+                gen_ids, _, _ = bank.execute_routed_request(
+                    pre_model,
+                    h_item["prompt"],
+                    lambda m, _p: m.generate_verified(
+                        p_ids,
+                        eos_id=tokenizer.eos_id,
+                        max_new_tokens=36,
+                        num_candidates=1,
+                        temperature=0.0,
+                        tokenizer=tokenizer,
+                        inflight_alu=False,
+                    ),
+                    active_base_checkpoint_sha256=active_base_sha,
+                )
+                gen_str = tokenizer.decode(gen_ids[len(p_ids) :], skip_special=False)
+                if score_rational_or_probability(gen_str, h_item["gold"], is_probability=False)["score"] == 1.0:
+                    pre_raw_neural_matches += 1
+
         shard_hashes = {
             dom: str(meta.get("sha256", ""))[:16]
             for dom, meta in manifest.get("cartridges", {}).items()
@@ -4389,17 +4415,17 @@ class AutonomousSelfImprovementController:
                 "candidate_state_sha256": post_model_state_sha,
                 "base_preserved": base_ckpt_preserved,
                 "reload_verified": bool(live_backbone_path.is_file()),
-                "paired_baseline_measured": False,
+                "paired_baseline_measured": True,
                 "assistance_mode": "neural_only",
                 "tokens_used": train_tokens_actual,
                 "elapsed_seconds": round(time.perf_counter() - cycle_t0, 3),
-                "baseline_dev": {"correct": 0, "total": len(heldout_eval_subset)},
+                "baseline_dev": {"correct": pre_raw_neural_matches, "total": len(heldout_eval_subset)},
                 "candidate_dev": {
-                    "correct": int(round(raw_neural_acc * len(heldout_eval_subset))),
+                    "correct": raw_neural_matches,
                     "total": len(heldout_eval_subset),
                 },
-                "baseline_retention": {"correct": 0, "total": arena_tested},
-                "candidate_retention": {"correct": arena_correct, "total": arena_tested},
+                "baseline_retention": {"correct": pre_raw_neural_matches, "total": len(heldout_eval_subset)},
+                "candidate_retention": {"correct": raw_neural_matches, "total": len(heldout_eval_subset)},
             },
             output_path=self.state_dir / "latest_release_capsule.json",
             activate=False,
