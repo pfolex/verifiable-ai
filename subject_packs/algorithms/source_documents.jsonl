@@ -1,0 +1,1 @@
+{"doc_id": "alg_doc_01", "license_spdx": "MIT", "text": "Binary search halves N in log2(N) comparisons; sum(1..n)=n*(n+1)//2.", "title": "Discrete Algorithm Fundamentals"}

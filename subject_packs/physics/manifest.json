@@ -1,0 +1,76 @@
+{
+  "build_recipe": "python -c 'from aix_zero.reviewed_subject_packs import export_second_batch_reviewed_packs'",
+  "change_history": [
+    {
+      "date": "2026-11-30",
+      "note": "Second batch reviewed release (#485)",
+      "version": "1.0.0"
+    }
+  ],
+  "example_counts": {
+    "development": 2,
+    "reserved_final": 2,
+    "train": 4
+  },
+  "families_by_split": {
+    "development": [
+      "kinetic_energy",
+      "ohms_law"
+    ],
+    "reserved_final": [
+      "power_watts",
+      "work_force"
+    ],
+    "train": [
+      "kinematics",
+      "momentum"
+    ]
+  },
+  "formats": [
+    "instruction",
+    "chat"
+  ],
+  "grants_automatic_sme_certification": false,
+  "languages": [
+    "en"
+  ],
+  "learned_weights_included": false,
+  "limitations": [
+    "Exact rational scalar physics problems only."
+  ],
+  "prerequisites": [],
+  "provenance": {
+    "license_spdx": "MIT",
+    "redistribution_status": "verified_permissive",
+    "reviewer_checked": true,
+    "source_type": "authored_verified_pack"
+  },
+  "schema_version": "1.0.0",
+  "scope": "Exact rational kinematics, momentum, kinetic energy, and Ohm's law calculations.",
+  "skill_ids": [
+    "PHYSICS"
+  ],
+  "source_document_count": 1,
+  "source_documents_sha256": "edfe6192e7bae52bdc2f88392a6f2629768f107b4810f42c8a62b0b7f142faba",
+  "split_files": {
+    "development": "development.jsonl",
+    "reserved_final": "reserved_final.jsonl",
+    "train": "train.jsonl"
+  },
+  "split_sha256": {
+    "development": "bf10b58ec24d4c5d58f117c7b8695c76e9c03c216a10deb39a9bea36eee0a9a3",
+    "reserved_final": "4d5460306d556b52109cd46435c3e02b2a2c3cdfb2353e0f1018857d8eef7e82",
+    "train": "f3f43e1b7e81f62cb29232c2fbeb7f190205ac41edc2131eb4373dfdd9d749bd"
+  },
+  "subject_id": "PHYSICS",
+  "task_families": [
+    "kinematics",
+    "momentum",
+    "ohms_law",
+    "kinetic_energy",
+    "work_force",
+    "power_watts"
+  ],
+  "title": "Classical Physics Reviewed Pack",
+  "validator_id": "rational_exact"
+}

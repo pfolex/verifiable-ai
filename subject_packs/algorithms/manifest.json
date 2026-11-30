@@ -1,0 +1,76 @@
+{
+  "build_recipe": "python -c 'from aix_zero.reviewed_subject_packs import export_second_batch_reviewed_packs'",
+  "change_history": [
+    {
+      "date": "2026-11-30",
+      "note": "Second batch reviewed release (#485)",
+      "version": "1.0.0"
+    }
+  ],
+  "example_counts": {
+    "development": 2,
+    "reserved_final": 2,
+    "train": 4
+  },
+  "families_by_split": {
+    "development": [
+      "gcd_euclid",
+      "modulo_hash"
+    ],
+    "reserved_final": [
+      "geom_series",
+      "merge_sort_depth"
+    ],
+    "train": [
+      "arith_series",
+      "binary_search_steps"
+    ]
+  },
+  "formats": [
+    "instruction",
+    "chat"
+  ],
+  "grants_automatic_sme_certification": false,
+  "languages": [
+    "en"
+  ],
+  "learned_weights_included": false,
+  "limitations": [
+    "Bounded scalar integer algorithm probes only."
+  ],
+  "prerequisites": [],
+  "provenance": {
+    "license_spdx": "MIT",
+    "redistribution_status": "verified_permissive",
+    "reviewer_checked": true,
+    "source_type": "authored_verified_pack"
+  },
+  "schema_version": "1.0.0",
+  "scope": "Exact integer recurrences, binary-search depth, arithmetic series, GCD, and modular hashing.",
+  "skill_ids": [
+    "ALGORITHMS"
+  ],
+  "source_document_count": 1,
+  "source_documents_sha256": "aece2c95f30c146e53ee0facaee9e79ec245c5ad5f323c73c6dc6738ee7942be",
+  "split_files": {
+    "development": "development.jsonl",
+    "reserved_final": "reserved_final.jsonl",
+    "train": "train.jsonl"
+  },
+  "split_sha256": {
+    "development": "4546006f416ab0037bf921252fafcac010adea3a9137c642efc6ff12c788c9f5",
+    "reserved_final": "0cc6098231b34336cacb81eb8967fc91617f97c6b327dfa0e61b4ade9bc63bb7",
+    "train": "87d8f9f974db204f23a0aaa5f1ad25bcb96342399145bce5b1a6cd91500b5cab"
+  },
+  "subject_id": "ALGORITHMS",
+  "task_families": [
+    "binary_search_steps",
+    "arith_series",
+    "modulo_hash",
+    "gcd_euclid",
+    "merge_sort_depth",
+    "geom_series"
+  ],
+  "title": "Algorithms & Discrete Complexity Reviewed Pack",
+  "validator_id": "rational_exact"
+}

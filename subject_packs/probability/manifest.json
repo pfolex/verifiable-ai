@@ -1,0 +1,77 @@
+{
+  "build_recipe": "python -c 'from aix_zero.reviewed_subject_packs import export_second_batch_reviewed_packs'",
+  "change_history": [
+    {
+      "date": "2026-11-30",
+      "note": "Second batch reviewed release (#485)",
+      "version": "1.0.0"
+    }
+  ],
+  "example_counts": {
+    "development": 2,
+    "reserved_final": 2,
+    "train": 4
+  },
+  "families_by_split": {
+    "development": [
+      "conditional_bayes",
+      "union_disjoint"
+    ],
+    "reserved_final": [
+      "expected_value",
+      "variance_bernoulli"
+    ],
+    "train": [
+      "bernoulli_odds",
+      "complement_rule"
+    ]
+  },
+  "formats": [
+    "instruction",
+    "chat"
+  ],
+  "grants_automatic_sme_certification": false,
+  "languages": [
+    "en"
+  ],
+  "learned_weights_included": false,
+  "limitations": [
+    "Finite rational probability tasks only."
+  ],
+  "prerequisites": [],
+  "provenance": {
+    "license_spdx": "MIT",
+    "redistribution_status": "verified_permissive",
+    "reviewer_checked": true,
+    "source_type": "authored_verified_pack"
+  },
+  "schema_version": "1.0.0",
+  "scope": "Exact rational probability rules, complements, expectations, and Bernoulli variance.",
+  "skill_ids": [
+    "PROBABILITY"
+  ],
+  "source_document_count": 1,
+  "source_documents_sha256": "8b922fb087e4098c0515db2800ee3f7458477b2611a4b34970900755f4310f00",
+  "split_files": {
+    "development": "development.jsonl",
+    "reserved_final": "reserved_final.jsonl",
+    "train": "train.jsonl"
+  },
+  "split_sha256": {
+    "development": "8d1ff8b91a2c39e157a2c2a5c8b044fbdea4e57f8e54b6fe3387eea79b6150de",
+    "reserved_final": "4f1f295dcc0f9ab7d6ae629e1e2509e9e9de6f7a6a153a6ec0f96a394f893468",
+    "train": "5c9503bfdbb3dc3803b94b9fe439db48b721a1708d74d2c3a5260cf35b14e09a"
+  },
+  "subject_id": "PROBABILITY",
+  "task_families": [
+    "bernoulli_odds",
+    "complement_rule",
+    "independent_and",
+    "expected_value",
+    "conditional_bayes",
+    "union_disjoint",
+    "variance_bernoulli"
+  ],
+  "title": "Probability & Bayesian Odds Reviewed Pack",
+  "validator_id": "rational_exact"
+}

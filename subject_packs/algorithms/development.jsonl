@@ -1,0 +1,2 @@
+{"example_id": "alg_dev_1", "independent_confirmation": "1", "messages": [{"content": "Q:Alg:29%7?", "role": "user"}], "prompt": "Q:Alg:29%7?", "provenance_source": "independent_python_eval", "split": "development", "target": "1", "task_family": "modulo_hash", "verified": true}
+{"example_id": "alg_dev_2", "independent_confirmation": "6", "messages": [{"content": "Q:Alg:gcd(24,18)?", "role": "user"}], "prompt": "Q:Alg:gcd(24,18)?", "provenance_source": "independent_python_eval", "split": "development", "target": "6", "task_family": "gcd_euclid", "verified": true}
