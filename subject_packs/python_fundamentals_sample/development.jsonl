@@ -1,0 +1,1 @@
+{"example_id": "py_slice_01", "messages": [{"content": "In Python, what is len([10, 20, 30, 40][1:3])?", "role": "user"}], "prompt": "In Python, what is len([10, 20, 30, 40][1:3])?", "provenance_source": "authored_unit_checked", "split": "development", "target": "2", "task_family": "slice_bounds"}

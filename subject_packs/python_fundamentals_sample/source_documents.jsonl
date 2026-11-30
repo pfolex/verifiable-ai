@@ -1,0 +1,1 @@
+{"doc_id": "doc_py_lists_01", "license_spdx": "MIT", "text": "Python 0-based indexing uses negative indices from the end; slices [a:b] exclude index b.", "title": "Python List & Slice Semantics"}

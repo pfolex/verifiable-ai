@@ -1,0 +1,73 @@
+{
+  "build_recipe": "python -c 'from aix_zero.subject_pack import build_python_fundamentals_sample_pack'",
+  "change_history": [
+    {
+      "date": "2026-11-30",
+      "note": "Initial schema sample",
+      "version": "1.0.0"
+    }
+  ],
+  "example_counts": {
+    "development": 1,
+    "reserved_final": 1,
+    "train": 1
+  },
+  "families_by_split": {
+    "development": [
+      "slice_bounds"
+    ],
+    "reserved_final": [
+      "dict_lookup"
+    ],
+    "train": [
+      "list_indexing"
+    ]
+  },
+  "formats": [
+    "instruction",
+    "chat",
+    "code"
+  ],
+  "grants_automatic_sme_certification": false,
+  "languages": [
+    "en",
+    "python"
+  ],
+  "learned_weights_included": false,
+  "limitations": [
+    "Small illustrative sample pack only; does not establish broad Python competence.",
+    "Contains examples only, not learned adapter or cartridge weights."
+  ],
+  "prerequisites": [],
+  "provenance": {
+    "author": "pfolex/verifiable-ai",
+    "license_spdx": "MIT",
+    "redistribution_status": "verified_permissive",
+    "source_type": "authored_verified_sample"
+  },
+  "schema_version": "1.0.0",
+  "scope": "Bounded integer arithmetic, list indexing, and slice semantics in Python 3.11.",
+  "skill_ids": [
+    "PYTHON_FUNDAMENTALS_SAMPLE"
+  ],
+  "source_document_count": 1,
+  "source_documents_sha256": "92b539be8594e8a39bacad7f884d6251c3385d724c180fd03fbf4e576ac2adbb",
+  "split_files": {
+    "development": "development.jsonl",
+    "reserved_final": "reserved_final.jsonl",
+    "train": "train.jsonl"
+  },
+  "split_sha256": {
+    "development": "109593a1bb304bc3472c60d77c4379507e3637cea21a4c88f9eb2d0355c1a68e",
+    "reserved_final": "837f2dc9504da16c10fd93c9f2500cf036a8cda9695bbf9c44b09a293a3a0c9c",
+    "train": "f95beba8aa346557d1064737dbb188910a73b37501ec3e1ac58ff66c45a1ccff"
+  },
+  "subject_id": "PYTHON_FUNDAMENTALS_SAMPLE",
+  "task_families": [
+    "list_indexing",
+    "slice_bounds",
+    "dict_lookup"
+  ],
+  "title": "Python Fundamentals Sample Pack",
+  "validator_id": "exact_match_deterministic"
+}

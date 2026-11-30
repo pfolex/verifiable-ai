@@ -1,0 +1,1 @@
+{"example_id": "py_idx_01", "messages": [{"content": "In Python, what is [10, 20, 30][-1]?", "role": "user"}], "prompt": "In Python, what is [10, 20, 30][-1]?", "provenance_source": "authored_unit_checked", "split": "train", "target": "30", "task_family": "list_indexing"}
