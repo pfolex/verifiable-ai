@@ -41,6 +41,21 @@ def build_scaled_30m_config(vocab_size: int, *, max_seq_len: int = 2048) -> AIXZ
     )
 
 
+def _build_disjoint_english_math_rows(count: int = 32) -> List[Dict[str, str]]:
+    """Generate disjoint English arithmetic word problems with <think>/<ans> traces (#486)."""
+    rows: List[Dict[str, str]] = []
+    for i in range(int(count)):
+        a = 4 + (i % 9)
+        b = 2 + ((i * 3) % 7)
+        c = 1 + (i % 5)
+        total = a * b + c
+        rows.append({
+            "prompt": f"A workshop packs {a} boxes with {b} tools each and adds {c} spare tools. How many tools in total?",
+            "completion": f"<think>{a}*{b}={a*b};{a*b}+{c}={total}</think><ans>{total}</ans>",
+        })
+    return rows
+
+
 def run_scaled_30m_pretraining(
     output_dir: Path,
     *,
@@ -49,18 +64,24 @@ def run_scaled_30m_pretraining(
     batch_limit: int = 16,
     tokenizer_mode: str = "v11",
     include_subject_packs: bool = True,
+    resume_if_exists: bool = True,
     seed: int = 20261130,
 ) -> Dict[str, Any]:
-    """Instantiate a >30M-parameter AIXZeroModel, run verified curriculum steps, export .safetensors, and verify reload."""
+    """Instantiate or resume a >30M-parameter AIXZeroModel, run verified curriculum steps, export .safetensors, and verify reload."""
     t0 = time.perf_counter()
     out_dir = Path(output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     torch.manual_seed(int(seed))
 
     repo_root = Path(__file__).resolve().parents[1]
+    tok_path = out_dir / "bpe_tokenizer.json"
     if tokenizer_mode == "bpe":
-        tokenizer = build_default_bpe_tokenizer(repo_root=repo_root, target_vocab_size=1024)
-        tokenizer.save(out_dir / "bpe_tokenizer.json")
+        if resume_if_exists and tok_path.is_file():
+            from aix_zero.bpe_tokenizer import AIXSubwordTokenizer
+            tokenizer = AIXSubwordTokenizer.load(tok_path)
+        else:
+            tokenizer = build_default_bpe_tokenizer(repo_root=repo_root, target_vocab_size=1024)
+            tokenizer.save(tok_path)
     elif tokenizer_mode == "v11":
         tokenizer = build_v11_tokenizer()
     else:
@@ -68,6 +89,15 @@ def run_scaled_30m_pretraining(
 
     cfg = build_scaled_30m_config(tokenizer.vocab_size, max_seq_len=2048)
     model = AIXZeroModel(cfg)
+    ckpt_path = out_dir / "aix_zero_30m_pretrained.safetensors"
+    if resume_if_exists and ckpt_path.is_file():
+        from safetensors.torch import load_file
+        try:
+            st_prev = load_file(str(ckpt_path))
+            if st_prev.get("token_emb.weight", torch.empty(0)).shape[0] == tokenizer.vocab_size:
+                model.load_state_dict(st_prev, strict=True)
+        except Exception:
+            pass
     param_counts = model.count_parameters()
     if param_counts["total_parameters"] < 30_000_000:
         raise RuntimeError(f"Expected >= 30M parameters, got {param_counts['total_parameters']}")
@@ -84,6 +114,8 @@ def run_scaled_30m_pretraining(
                             "prompt": str(row["prompt"]),
                             "completion": f"<ans>{row['target']}</ans>",
                         })
+    if tokenizer_mode == "bpe":
+        items.extend(_build_disjoint_english_math_rows(32))
     items = items[: max(1, int(batch_limit))]
     encoded: List[tuple[List[int], List[int]]] = []
     for it in items:
