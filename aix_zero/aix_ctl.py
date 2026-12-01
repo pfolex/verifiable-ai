@@ -77,6 +77,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_start.add_argument("--threads", type=int, default=1, help="Max CPU threads (default: 1)")
     p_start.add_argument("--sync-github", action="store_true", help="Open and close auditable GitHub issues")
     p_start.add_argument("--auto-push", action="store_true", help="Automatically commit and push verified shards/telemetry")
+    p_start.add_argument("--with-benchmarks", action="store_true", help="Run full benchmark & comparison suite on every cycle (#491)")
+    p_start.add_argument("--benchmark-every", type=int, default=5, help="Run benchmark & comparison suite every N cycles (0 disables)")
+    p_start.add_argument("--with-swe", action="store_true", help="Include live Ollama 3-arm SWE check during benchmark cycles")
 
     p_daemon = sub.add_parser("start-daemon", help="Launch detached background self-improvement daemon and return immediately")
     p_daemon.add_argument("--max-cycles", type=int, default=1000, help="Maximum cycles before pausing")
@@ -352,6 +355,19 @@ def main(argv: Optional[List[str]] = None) -> int:
                 else ""
             )
             print(f"Release Gate  : capsule={cap_dec or 'pending'} | exposure_records={exp_cnt or 0}{lm_str}")
+            bench_cmp = st.get("latest_benchmark_comparison")
+            if isinstance(bench_cmp, dict) and isinstance(bench_cmp.get("metrics"), dict):
+                bm = bench_cmp["metrics"]
+                bd = (bench_cmp.get("comparisons") or {}).get("delta_vs_previous") or {}
+                ac_dev = bm.get("ai_coding_dev_accuracy")
+                gsm = bm.get("gsm8k_512_accuracy")
+                disc4 = bm.get("discovered_4template_accuracy")
+                d_arena = bd.get("arena_overall_accuracy")
+                d_str = f" (Δarena={d_arena:+.2%})" if isinstance(d_arena, (int, float)) else ""
+                ac_str = f"{ac_dev*100:.1f}%" if isinstance(ac_dev, (int, float)) else "n/a"
+                gsm_str = f"{gsm*100:.1f}%" if isinstance(gsm, (int, float)) else "n/a"
+                d4_str = f"{disc4*100:.1f}%" if isinstance(disc4, (int, float)) else "n/a"
+                print(f"Benchmarks    : Cycle #{bench_cmp.get('cycle_index')} | Disc-4T={d4_str} | AI-Coding Dev={ac_str} | GSM8K-512={gsm_str}{d_str}")
         return 0
 
     if args.command in ("run", "run-once", "start", "start-daemon"):
@@ -425,6 +441,9 @@ def main(argv: Optional[List[str]] = None) -> int:
             last_res = ctrl.run_single_self_improvement_cycle(
                 sync_github_issue=args.sync_github,
                 auto_push=args.auto_push,
+                run_benchmarks=bool(args.with_benchmarks),
+                benchmark_every=int(args.benchmark_every),
+                include_swe_benchmark=bool(args.with_swe),
             )
             if not last_res.get("executed", False):
                 break

@@ -3741,6 +3741,10 @@ class AutonomousSelfImprovementController:
         allow_hf_network_stream: bool = False,
         gh_binary: str = "/Users/alexpfeil/.local/bin/gh",
         repo_slug: str = "pfolex/verifiable-ai",
+        run_benchmarks: bool = False,
+        benchmark_every: int = 5,
+        include_swe_benchmark: bool = False,
+        ai_coding_steps: int = 20,
     ) -> Dict[str, Any]:
         """Execute one bounded, verifiable self-improvement cycle across all 16 Meta-AI & external
         open-source breakthrough domains (`STREAM-01..03`, `GROWTH-01..03`, `FRONTIER-01..03`, `ARENA-01..03`).
@@ -4431,6 +4435,27 @@ class AutonomousSelfImprovementController:
             activate=False,
         )
 
+        latest_bench_cmp = self.get_status().get("latest_benchmark_comparison")
+        should_run_bench = bool(run_benchmarks) or (int(benchmark_every) > 0 and cycles % int(benchmark_every) == 0)
+        if should_run_bench:
+            from aix_zero.cycle_benchmarks import run_cycle_benchmark_and_comparison
+
+            disc_items = self.build_discovered_subjects_curriculum(cycle_index=cycles, items_per_subject=4)
+            latest_bench_cmp = run_cycle_benchmark_and_comparison(
+                state_dir=self.state_dir,
+                repo_root=self.repo_root,
+                cycle_index=cycles,
+                model=model,
+                tokenizer=tokenizer,
+                bank=bank,
+                v11_ckpt_path=v11_ckpt_path,
+                live_backbone_path=live_backbone_path,
+                discovered_items=disc_items,
+                arena_overall_accuracy=float(arena_scorecard["overall_domain_accuracy"]),
+                ai_coding_steps=int(ai_coding_steps),
+                include_swe=bool(include_swe_benchmark),
+            )
+
         report = {
             "executed": True,
             "halted_by_kill_switch": False,
@@ -4497,6 +4522,7 @@ class AutonomousSelfImprovementController:
             "release_capsule_decision": cycle_capsule["decision"],
             "release_capsule_sha256": cycle_capsule["capsule_sha256"],
             "exposure_ledger_count": len(exposure_ledger.records),
+            "latest_benchmark_comparison": latest_bench_cmp,
             "github_issue_url": gh_issue_url,
             "updated_at_utc": datetime.now(timezone.utc).isoformat(),
         }
