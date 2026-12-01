@@ -297,6 +297,9 @@ def generate_aix_vs_llms_progression_report(
     qwen_path = s_dir / "byom_qwen25_15b_lm_eval_32k_report.json"
     qwen_rep = json.loads(qwen_path.read_text(encoding="utf-8")) if qwen_path.is_file() else {}
 
+    open_path = s_dir / "open_source_benchmarks_scorecard.json"
+    open_rep = json.loads(open_path.read_text(encoding="utf-8")) if open_path.is_file() else {}
+
     first = history[0] if history else None
     latest = history[-1] if history else None
     progression_deltas: Dict[str, Optional[float]] = {}
@@ -349,6 +352,7 @@ def generate_aix_vs_llms_progression_report(
         ],
         "aix_models_gsm8k_512": h2h.get("models_gsm8k_512", {}),
         "external_llm_comparisons": external_llms,
+        "open_source_benchmark_tracks": open_rep.get("tracks", {}),
     }
 
     md_lines = [
@@ -386,6 +390,19 @@ def generate_aix_vs_llms_progression_report(
         md_lines.append("### External LLMs (SWE & GSM8K)")
         for llm_id, info in external_llms.items():
             md_lines.append(f"- `{llm_id}`: `{json.dumps(info)}`")
+    if open_rep.get("tracks"):
+        md_lines.extend([
+            "",
+            "## 3. Public Open-Source Benchmark Tracks",
+            "",
+            "| Track | Harness Mode | Score | Accuracy |",
+            "| --- | --- | --- | --- |",
+        ])
+        for tname, tinfo in open_rep["tracks"].items():
+            tacc = f"{float(tinfo.get('accuracy', 0.0))*100:.1f}%"
+            md_lines.append(
+                f"| `{tname}` | `{tinfo.get('harness_mode')}` | {tinfo.get('correct')}/{tinfo.get('total')} | {tacc} |"
+            )
 
     json_out = Path(output_json) if output_json is not None else (s_dir / "aix_vs_llms_comparison_report.json")
     md_out = Path(output_md) if output_md is not None else (s_dir / "aix_vs_llms_comparison_report.md")

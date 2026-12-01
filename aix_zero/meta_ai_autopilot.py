@@ -4069,6 +4069,7 @@ class AutonomousSelfImprovementController:
             else "none"
         )
         pre_raw_neural_matches = 0
+        weak_dev_domains: List[str] = []
         pre_model = AIXZeroModel(model.config)
         pre_model.load_state_dict(prior_state_dict)
         pre_model.eval()
@@ -4093,6 +4094,10 @@ class AutonomousSelfImprovementController:
                 gen_str = tokenizer.decode(gen_ids[len(p_ids) :], skip_special=False)
                 if score_rational_or_probability(gen_str, h_item["gold"], is_probability=False)["score"] == 1.0:
                     pre_raw_neural_matches += 1
+                else:
+                    d_name = str(h_item.get("domain", ""))
+                    if d_name and d_name in domain_keys and d_name not in weak_dev_domains:
+                        weak_dev_domains.append(d_name)
 
         # Build an 18-cycle training pool for specialist cartridges across all core + discovered domains
         linear_c_idx_domains = {
@@ -4160,6 +4165,7 @@ class AutonomousSelfImprovementController:
         rotating_specialist_domains: List[str] = []
         for candidate_dom in (
             unpromoted_domains
+            + weak_dev_domains
             + needs_neural_replay_domains
             + [active_coaching_domain]
             + ranked_by_loss

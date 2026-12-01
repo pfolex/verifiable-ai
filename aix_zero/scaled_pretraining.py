@@ -99,6 +99,7 @@ def run_scaled_30m_pretraining(
     labels = torch.tensor([y + [0] * (width - len(y)) for _, y in encoded], dtype=torch.long)
 
     opt = torch.optim.AdamW(model.parameters(), lr=float(lr), weight_decay=0.01)
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=max(1, int(steps)), eta_min=max(1e-5, float(lr) * 0.1))
     model.train()
     losses: List[float] = []
     for _ in range(max(1, int(steps))):
@@ -107,6 +108,7 @@ def run_scaled_30m_pretraining(
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         opt.step()
+        sched.step()
         losses.append(round(float(loss.detach().item()), 6))
 
     ckpt_path = out_dir / "aix_zero_30m_pretrained.safetensors"

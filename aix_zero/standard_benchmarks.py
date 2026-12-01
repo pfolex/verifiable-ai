@@ -93,8 +93,8 @@ def evaluate_ai_coding_expression_suite(
     model: AIXZeroModel,
     tokenizer: Any,
     *,
-    train_steps: int = 100,
-    lr: float = 4e-3,
+    train_steps: int = 120,
+    lr: float = 5e-3,
     seed: int = 42,
 ) -> Dict[str, Any]:
     """Evaluate and optionally train an isolated copy of `model` on the scalar Python expression
@@ -185,6 +185,7 @@ def evaluate_ai_coding_expression_suite(
     for p in work_model.parameters():
         p.requires_grad = True
     opt = torch.optim.AdamW(work_model.parameters(), lr=float(lr))
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=max(1, int(train_steps)), eta_min=5e-4)
     work_model.train()
     losses: List[float] = []
     for _ in range(int(train_steps)):
@@ -193,6 +194,7 @@ def evaluate_ai_coding_expression_suite(
         loss.backward()
         torch.nn.utils.clip_grad_norm_(work_model.parameters(), 1.0)
         opt.step()
+        sched.step()
         losses.append(round(float(loss.detach().item()), 6))
 
     train_after = _eval_rows(work_model, train_rows)
@@ -226,7 +228,7 @@ def run_standard_ai_benchmark_suites(
     *,
     cycle_index: Optional[int] = None,
     include_swe_three_arm: bool = True,
-    ai_coding_steps: int = 100,
+    ai_coding_steps: int = 120,
     output_path: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """Run AIX's unified multi-suite benchmark evaluation (`#263`, `#428`, `#430`, `#432`, PR `#436`).
