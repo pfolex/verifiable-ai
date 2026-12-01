@@ -4055,6 +4055,39 @@ class AutonomousSelfImprovementController:
             active_base_checkpoint_sha256=active_base_sha,
         )
 
+        # Paired pre-cycle baseline BEFORE specialist cartridge updates (#482, #487)
+        heldout_eval_subset = stratified_val_20
+        pre_bank_manifest_sha = (
+            hashlib.sha256(bank.manifest_path.read_bytes()).hexdigest()
+            if bank.manifest_path.is_file()
+            else "none"
+        )
+        pre_raw_neural_matches = 0
+        pre_model = AIXZeroModel(model.config)
+        pre_model.load_state_dict(prior_state_dict)
+        pre_model.eval()
+        pre_base_sha = compute_model_state_sha256(pre_model)
+        with torch.no_grad():
+            for h_item in heldout_eval_subset:
+                p_ids = tokenizer.encode(h_item["prompt"], add_bos=True, add_eos=False)
+                gen_ids, _, _ = bank.execute_routed_request(
+                    pre_model,
+                    h_item["prompt"],
+                    lambda m, _p: m.generate_verified(
+                        p_ids,
+                        eos_id=tokenizer.eos_id,
+                        max_new_tokens=36,
+                        num_candidates=1,
+                        temperature=0.0,
+                        tokenizer=tokenizer,
+                        inflight_alu=False,
+                    ),
+                    active_base_checkpoint_sha256=pre_base_sha,
+                )
+                gen_str = tokenizer.decode(gen_ids[len(p_ids) :], skip_special=False)
+                if score_rational_or_probability(gen_str, h_item["gold"], is_probability=False)["score"] == 1.0:
+                    pre_raw_neural_matches += 1
+
         # Build an 18-cycle training pool for specialist cartridges across all core + discovered domains
         linear_c_idx_domains = {
             "META_SCALING_OPTIMIZER",
@@ -4243,6 +4276,9 @@ class AutonomousSelfImprovementController:
             all_subjects_catalog,
             active_base_checkpoint_sha256=active_base_sha,
         )
+
+        # Paired pre-cycle baseline BEFORE specialist cartridge updates (#482, #487)
+        # (already measured above)
         manifest = bank.get_manifest()
 
         # Synthesize and execute AST, external open-source kernels, Python mastery idioms, SWE patches, and Routed Arena
@@ -4299,32 +4335,6 @@ class AutonomousSelfImprovementController:
         raw_neural_acc = round(raw_neural_matches / max(1, len(heldout_eval_subset)), 4)
         reflected_acc = round(reflected_matches / max(1, len(heldout_eval_subset)), 4)
         alu_assisted_acc = round(alu_assisted_matches / max(1, len(heldout_eval_subset)), 4)
-
-        # Paired pre-cycle baseline on the exact same heldout_eval_subset (#482)
-        pre_raw_neural_matches = 0
-        pre_model = AIXZeroModel(model.config)
-        pre_model.load_state_dict(prior_state_dict)
-        pre_model.eval()
-        with torch.no_grad():
-            for h_item in heldout_eval_subset:
-                p_ids = tokenizer.encode(h_item["prompt"], add_bos=True, add_eos=False)
-                gen_ids, _, _ = bank.execute_routed_request(
-                    pre_model,
-                    h_item["prompt"],
-                    lambda m, _p: m.generate_verified(
-                        p_ids,
-                        eos_id=tokenizer.eos_id,
-                        max_new_tokens=36,
-                        num_candidates=1,
-                        temperature=0.0,
-                        tokenizer=tokenizer,
-                        inflight_alu=False,
-                    ),
-                    active_base_checkpoint_sha256=active_base_sha,
-                )
-                gen_str = tokenizer.decode(gen_ids[len(p_ids) :], skip_special=False)
-                if score_rational_or_probability(gen_str, h_item["gold"], is_probability=False)["score"] == 1.0:
-                    pre_raw_neural_matches += 1
 
         shard_hashes = {
             dom: str(meta.get("sha256", ""))[:16]
@@ -4393,6 +4403,13 @@ class AutonomousSelfImprovementController:
         exposure_ledger = EvaluationExposureLedger(self.state_dir / "exposure_ledger.json")
         post_model_state_sha = compute_model_state_sha256(model)
         pre_model_state_sha = compute_model_state_sha256(prior_state_dict)
+        post_bank_manifest_sha = (
+            hashlib.sha256(bank.manifest_path.read_bytes()).hexdigest()
+            if bank.manifest_path.is_file()
+            else "none"
+        )
+        pre_system_state_sha = hashlib.sha256(f"{pre_model_state_sha}:{pre_bank_manifest_sha}".encode("utf-8")).hexdigest()
+        post_system_state_sha = hashlib.sha256(f"{post_model_state_sha}:{post_bank_manifest_sha}".encode("utf-8")).hexdigest()
         base_ckpt_preserved = True
         if v11_ckpt_path.is_file():
             base_ckpt_sha_now = hashlib.sha256(v11_ckpt_path.read_bytes()).hexdigest()
@@ -4415,8 +4432,8 @@ class AutonomousSelfImprovementController:
                 "scorer_id": cycle_contract["scorer_id"],
                 "pack_manifest_sha256": None,
                 "curriculum_sha256": curriculum_sha256,
-                "base_state_sha256": pre_model_state_sha,
-                "candidate_state_sha256": post_model_state_sha,
+                "base_state_sha256": pre_system_state_sha,
+                "candidate_state_sha256": post_system_state_sha,
                 "base_preserved": base_ckpt_preserved,
                 "reload_verified": bool(live_backbone_path.is_file()),
                 "paired_baseline_measured": True,
