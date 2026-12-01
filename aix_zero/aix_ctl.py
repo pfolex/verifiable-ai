@@ -192,6 +192,17 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_ctx_out.add_argument("--topic", type=str, default="AIXZero 1M Context Synthesis")
     p_ctx_out.add_argument("--overwrite", action="store_true")
 
+    p_selfrev = sub.add_parser("self-review", help="Scan aix_zero/ and emit worktree-verified programming improvements (#496)")
+    p_selfrev.add_argument("--max-candidates", type=int, default=1)
+
+    p_bm = sub.add_parser("benchmark-models", help="Run head-to-head comparison across 817K, 37.5M, and Ollama models (#492)")
+    p_bm.add_argument("--ollama-model", action="append", default=[], help="Ollama peer model (default: deepseek-r1:1.5b)")
+    p_bm.add_argument("--skip-swe", action="store_true")
+
+    p_scale = sub.add_parser("scale-up", help="Train/refresh 37.5M BPE physical AIXZero checkpoint (#493)")
+    p_scale.add_argument("--steps", type=int, default=5)
+    p_scale.add_argument("--batch-limit", type=int, default=32)
+
     p_scratch = sub.add_parser("train-scratch", help="Run reproducible random-initialized reasoning baseline (#448 / Goal #5)")
     p_scratch.add_argument("--output-dir", type=Path, default=Path("aix_zero/autopilot_state/scratch_baseline"))
     p_scratch.add_argument("--steps", type=int, default=20)
@@ -823,6 +834,42 @@ def main(argv: Optional[List[str]] = None) -> int:
             allow_overwrite=bool(args.overwrite),
         )
         print(json.dumps(res, indent=2))
+        return 0
+
+    if args.command == "self-review":
+        from aix_zero.self_review_engine import run_worktree_verified_self_review
+        repo_root = Path(__file__).resolve().parents[1]
+        rep = run_worktree_verified_self_review(
+            repo_root,
+            output_dir=ctrl.state_dir / "self_review_patches",
+            max_candidates=int(args.max_candidates),
+        )
+        print(json.dumps(rep, indent=2))
+        return 0
+
+    if args.command == "benchmark-models":
+        from aix_zero.cycle_benchmarks import run_head_to_head_model_comparison
+        repo_root = Path(__file__).resolve().parents[1]
+        oms = tuple(args.ollama_model) if args.ollama_model else ("deepseek-r1:1.5b",)
+        rep = run_head_to_head_model_comparison(
+            state_dir=ctrl.state_dir,
+            repo_root=repo_root,
+            ollama_models=oms,
+            include_swe=not bool(args.skip_swe),
+        )
+        print(json.dumps(rep, indent=2))
+        return 0
+
+    if args.command == "scale-up":
+        from aix_zero.scaled_pretraining import run_scaled_30m_pretraining
+        rep = run_scaled_30m_pretraining(
+            ctrl.state_dir / "scaled_30m_bpe",
+            steps=int(args.steps),
+            batch_limit=int(args.batch_limit),
+            tokenizer_mode="bpe",
+            include_subject_packs=True,
+        )
+        print(json.dumps(rep, indent=2))
         return 0
 
     return 1

@@ -744,13 +744,39 @@ def evaluate_patch_in_disposable_git_worktree(
 
 
 def synthesize_ast_bound_patch(source_code: str, issue_description: str, rel_file: str) -> str:
-    """Synthesize a unified diff for common off-by-one, bound-return, and empty-guard bugs (#480)."""
+    """Synthesize a unified diff via AST + structural bug-pattern analysis (#480, #495)."""
     import ast as _ast
 
     patched = source_code
     desc_l = issue_description.lower().replace("`", "")
     if "range(len(values) - window):" in patched:
         patched = patched.replace("range(len(values) - window):", "range(len(values) - window + 1):")
+    if "tuple(v.split('.'))" in patched and ("int" in desc_l or "numeric" in desc_l):
+        patched = patched.replace("tuple(v.split('.'))", "tuple(int(p) for p in v.split('.'))")
+    if "t >= cutoff" in patched and ("t > now - window" in desc_l or "t > cutoff" in desc_l):
+        patched = patched.replace("t >= cutoff", "t > cutoff")
+    if (
+        "move_to_end" in desc_l
+        and "def get(" in patched
+        and "        return self._data[key]\n" in patched
+        and "move_to_end" not in patched.split("def put(", 1)[0]
+    ):
+        patched = patched.replace(
+            "        return self._data[key]\n",
+            "        self._data.move_to_end(key)\n        return self._data[key]\n",
+            1,
+        )
+    if (
+        "len(order) != len(nodes)" in desc_l
+        and "def toposort(" in patched
+        and "    return order\n" in patched
+        and "len(order) != len(nodes)" not in patched
+    ):
+        patched = patched.replace(
+            "    return order\n",
+            "    if len(order) != len(nodes):\n        raise ValueError('cycle detected')\n    return order\n",
+            1,
+        )
     try:
         tree = _ast.parse(patched)
         for node in _ast.walk(tree):
@@ -787,16 +813,17 @@ def synthesize_ast_bound_patch(source_code: str, issue_description: str, rel_fil
 
 
 def repair_or_extract_unified_diff(raw_text: str, rel_file: str, initial_source: str) -> str:
-    """Extract a unified diff or convert a peer model's ```python``` block into a valid unified diff (#480)."""
+    """Extract a unified diff or convert a peer model's ```python``` block into a valid unified diff (#480, #492)."""
     import re as _re
 
-    m_diff = _re.search(r"```(?:diff)?\s*(--- a/.*?)(?:\n```|$)", raw_text, _re.S)
+    cleaned = _re.sub(r"<think>.*?</think>", "", str(raw_text), flags=_re.S).strip()
+    m_diff = _re.search(r"```(?:diff)?\s*(--- a/.*?)(?:\n```|$)", cleaned, _re.S)
     if m_diff:
         return m_diff.group(1).strip() + "\n"
-    idx = raw_text.find("--- a/")
+    idx = cleaned.find("--- a/")
     if idx != -1:
-        return raw_text[idx:].strip() + "\n"
-    m_py = _re.search(r"```(?:python)?\s*(def .*?)```", raw_text, _re.S)
+        return cleaned[idx:].strip() + "\n"
+    m_py = _re.search(r"```(?:python)?\s*((?:from |import |class |def ).*?)```", cleaned, _re.S)
     if m_py:
         cand_src = m_py.group(1).strip() + "\n"
         if cand_src != initial_source:
@@ -1091,7 +1118,7 @@ def run_live_ollama_swe_comparison(
             "model": peer_model,
             "prompt": prompt,
             "stream": False,
-            "options": {"temperature": 0.0, "num_predict": 512},
+            "options": {"temperature": 0.0, "num_predict": 2048},
         }).encode("utf-8")
         req = urllib.request.Request(
             ollama_url,

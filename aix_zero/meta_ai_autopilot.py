@@ -3486,6 +3486,7 @@ class AutonomousSelfImprovementController:
             neural_acc = round(n_verified / n_tested, 4) if n_tested > 0 else None
 
             is_certified = total_items > 0 and verifier_mastery >= 1.0
+            neural_mastered = bool(neural_acc is not None and neural_acc >= 0.75)
             if is_certified:
                 certified_count += 1
             cat = str(meta.get("category", "universal_tree_phase6"))
@@ -3507,9 +3508,13 @@ class AutonomousSelfImprovementController:
                 "mastery_score": verifier_mastery,
                 "mastery_evaluation_mode": "neuro_symbolic_r1_verifier",
                 "neural_only_diagnostic_accuracy": neural_acc,
+                "neural_mastery_status": "NEURAL_MASTERED" if neural_mastered else "NEEDS_NEURAL_REPLAY",
                 "certification_status": "CERTIFIED_SME" if is_certified else "IN_PROGRESS",
             }
 
+        neural_mastered_count = sum(
+            1 for v in subjects_index.values() if v.get("neural_mastery_status") == "NEURAL_MASTERED"
+        )
         payload = {
             "schema_version": "1.0.0",
             "cycle_index": int(cycle_index),
@@ -3517,6 +3522,7 @@ class AutonomousSelfImprovementController:
             "core_universal_subject_count": len(META_AI_EXPERT_DOMAINS),
             "dynamically_discovered_subject_count": len(discovered_subjects),
             "certified_sme_subject_count": certified_count,
+            "neural_mastered_subject_count": neural_mastered_count,
             "subject_categories": categories_summary,
             "subjects": subjects_index,
         }
@@ -4111,18 +4117,29 @@ class AutonomousSelfImprovementController:
                 if p_str not in forbidden_linear_prompts and p_str not in seen_spec_prompts:
                     seen_spec_prompts.add(p_str)
                     specialist_train_pool.append(it)
-            for it in self.build_discovered_subjects_curriculum(cycle_index=cyc_cand, items_per_subject=1):
+            for it in self.build_discovered_subjects_curriculum(cycle_index=cyc_cand, items_per_subject=2):
                 p_str = it["prompt"]
                 if p_str not in seen_spec_prompts:
                     seen_spec_prompts.add(p_str)
                     specialist_train_pool.append(it)
 
-        # Prioritize any unpromoted domains across the entire open-ended catalog; then fill with highest-loss cartridges (#409)
+        # Prioritize unpromoted domains, then skills needing neural replay (#494), then highest-loss cartridges (#409)
         current_carts = bank.get_manifest().get("cartridges", {})
         unpromoted_domains = [
             d for d in domain_keys
             if current_carts.get(d, {}).get("promotion_status") != "APPROVED_ACTIVE"
         ]
+        needs_neural_replay_domains: List[str] = []
+        sme_idx_path = self.state_dir / "subject_expertise_index.json"
+        if sme_idx_path.is_file():
+            try:
+                sme_prev = json.loads(sme_idx_path.read_text(encoding="utf-8")).get("subjects", {})
+                needs_neural_replay_domains = [
+                    d for d in domain_keys
+                    if sme_prev.get(d, {}).get("neural_mastery_status") == "NEEDS_NEURAL_REPLAY"
+                ]
+            except Exception:
+                needs_neural_replay_domains = []
         ranked_by_loss = sorted(
             domain_keys,
             key=lambda d: float(current_carts.get(d, {}).get("training", {}).get("post_train_loss", 10.0)),
@@ -4131,6 +4148,7 @@ class AutonomousSelfImprovementController:
         rotating_specialist_domains: List[str] = []
         for candidate_dom in (
             unpromoted_domains
+            + needs_neural_replay_domains
             + [active_coaching_domain]
             + ranked_by_loss
         ):
@@ -4473,11 +4491,23 @@ class AutonomousSelfImprovementController:
                 include_swe=bool(include_swe_benchmark),
             )
 
+        scaled_ckpt_path = self.state_dir / "scaled_30m_bpe/aix_zero_30m_pretrained.safetensors"
+        scaled_report_path = self.state_dir / "scaled_30m_bpe/scaled_30m_report.json"
+        scaled_physical_params = None
+        if scaled_report_path.is_file():
+            try:
+                scaled_physical_params = int(json.loads(scaled_report_path.read_text(encoding="utf-8")).get("physical_parameters", 0))
+            except Exception:
+                scaled_physical_params = None
+
         report = {
             "executed": True,
             "halted_by_kill_switch": False,
             "daemon_state": "RUNNING_IDLE_BETWEEN_CYCLES",
             "cycles_completed": cycles,
+            "physical_backbone_tier": "37.5M_bpe_available" if scaled_ckpt_path.is_file() else "817K_v11",
+            "physical_parameters": int(model.count_parameters()["total_parameters"]),
+            "scaled_physical_parameters": scaled_physical_params,
             "max_cpu_threads": self.max_cpu_threads,
             "codebase_index_sha256": code_index["codebase_index_sha256"],
             "knowledge_graph_sha256": kg_report["knowledge_graph_sha256"],

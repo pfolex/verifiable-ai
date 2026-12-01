@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 import json
 from pathlib import Path
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Sequence
 import urllib.request
 
 from aix_zero.backend_interface import AIXZeroBackendAdapter
@@ -165,3 +165,85 @@ def run_cycle_benchmark_and_comparison(
     history.append(entry)
     history_path.write_text(json.dumps(history, indent=2) + "\n", encoding="utf-8")
     return entry
+
+
+def run_head_to_head_model_comparison(
+    *,
+    state_dir: Path,
+    repo_root: Path,
+    ollama_models: Sequence[str] = ("deepseek-r1:1.5b",),
+    include_swe: bool = True,
+) -> Dict[str, Any]:
+    """Compare AIXZero (817K v11 + 37.5M BPE if present) against live Ollama models on GSM8K-512 & SWE (#492)."""
+    t0 = time.perf_counter()
+    s_dir = Path(state_dir)
+    r_root = Path(repo_root)
+    gsm_path = r_root / "aix_zero/benchmarks/gsm8k_pinned_sample.jsonl"
+    v11_ckpt = r_root / "aix_zero/checkpoints/aix_zero_v11_kip.safetensors"
+
+    models_report: Dict[str, Any] = {}
+    if gsm_path.is_file() and v11_ckpt.is_file():
+        bundle = load_pinned_external_benchmark(gsm_path)
+        adapter_817k = AIXZeroBackendAdapter(v11_ckpt, max_seq_len=512)
+        rep_817k = evaluate_backend_on_pinned_external_benchmark(adapter_817k, bundle, max_new_tokens=36)
+        models_report["aix_zero_817k_v11"] = {
+            "physical_parameters": int(adapter_817k.model.count_parameters()["total_parameters"]),
+            "gsm8k_512_accuracy": float(rep_817k["accuracy"]),
+            "gsm8k_512_tested": int(rep_817k["tested_samples"]),
+        }
+
+    scaled_ckpt = s_dir / "scaled_30m_bpe/aix_zero_30m_pretrained.safetensors"
+    scaled_tok = s_dir / "scaled_30m_bpe/bpe_tokenizer.json"
+    if scaled_ckpt.is_file() and scaled_tok.is_file() and gsm_path.is_file():
+        from safetensors.torch import load_file
+        import torch
+        from aix_zero.architecture import AIXZeroModel
+        from aix_zero.bpe_tokenizer import AIXSubwordTokenizer
+        from aix_zero.checkpoint_registry import infer_config_from_state_dict
+        from aix_zero.eval_harness_bridge import score_rational_or_probability
+
+        st = load_file(str(scaled_ckpt))
+        m_37m = AIXZeroModel(infer_config_from_state_dict(st))
+        m_37m.load_state_dict(st, strict=True)
+        m_37m.eval()
+        tok_bpe = AIXSubwordTokenizer.load(scaled_tok)
+        rows = [json.loads(line) for line in gsm_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+        hits = 0
+        with torch.no_grad():
+            for row in rows:
+                p_ids = tok_bpe.encode(row["prompt"], add_bos=True, add_eos=False)
+                gen_ids, _, _ = m_37m.generate_verified(p_ids, eos_id=tok_bpe.eos_id, max_new_tokens=36, temperature=0.0)
+                gen_str = tok_bpe.decode(gen_ids[len(p_ids) :], skip_special=False)
+                gold_ans = str(row.get("answer") or row.get("gold") or row.get("target") or "")
+                if score_rational_or_probability(gen_str, gold_ans, is_probability=False)["score"] == 1.0:
+                    hits += 1
+        models_report["aix_zero_37m_bpe"] = {
+            "physical_parameters": int(m_37m.count_parameters()["total_parameters"]),
+            "gsm8k_512_accuracy": round(hits / max(1, len(rows)), 4),
+            "gsm8k_512_tested": len(rows),
+        }
+
+    swe_comparisons: Dict[str, Any] = {}
+    if include_swe and _ollama_reachable():
+        from aix_zero.swe_three_arm_benchmark import run_live_ollama_swe_comparison
+
+        for om in ollama_models:
+            swe_rep = run_live_ollama_swe_comparison(peer_model=om, extended_tasks=True)
+            swe_comparisons[om] = {
+                arm: {
+                    "verified": v["verified_patches_numerator"],
+                    "offered": v["offered_tasks_denominator"],
+                    "pass_rate": v["pass_rate"],
+                }
+                for arm, v in swe_rep["arms"].items()
+            }
+
+    out = {
+        "schema_version": "1.0.0",
+        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        "models_gsm8k_512": models_report,
+        "swe_6task_ollama_comparisons": swe_comparisons,
+        "elapsed_seconds": round(time.perf_counter() - t0, 3),
+    }
+    (s_dir / "head_to_head_model_comparison.json").write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8")
+    return out
