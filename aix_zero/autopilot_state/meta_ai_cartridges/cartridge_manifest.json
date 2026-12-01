@@ -12,6 +12,8 @@
     "n_decoder_layers": 1,
     "max_seq_len": 112,
     "rope_theta": 10000.0,
+    "rope_scaling_type": "none",
+    "rope_scaling_factor": 1.0,
     "rms_eps": 1e-06,
     "dropout": 0.0,
     "use_moe": true,
@@ -26,8 +28,8 @@
   },
   "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
   "active_core_physical_parameters": 817410,
-  "registered_cartridges": 280,
-  "total_cartridge_bank_parameters": 13762560,
+  "registered_cartridges": 281,
+  "total_cartridge_bank_parameters": 13811712,
   "cartridges": {
     "META_SCALING_OPTIMIZER": {
       "domain": "META_SCALING_OPTIMIZER",
@@ -16827,6 +16829,66 @@
         "decision": "PASS",
         "val_loss_delta": -0.008751,
         "train_loss_delta": -0.284611
+      }
+    },
+    "DISC_GRAPH_NEURAL_MESSAGE_PASSING": {
+      "domain": "DISC_GRAPH_NEURAL_MESSAGE_PASSING",
+      "title": "Graph Neural Network Over-Squashing & Spectral Gap Ratio",
+      "category": "graph_machine_learning",
+      "prefix": "Q:DiscGraphNeuralMessage:",
+      "formula": "ratio = num / den",
+      "introduced_in": "cycle_460",
+      "cartridge_file": "expert_disc_fluid_navier_stokes_reynolds_v2_dd41aec4b913f24397decaac058eb446f594801c6b07fc650789f26be63aabde.safetensors",
+      "sha256": "dd41aec4b913f24397decaac058eb446f594801c6b07fc650789f26be63aabde",
+      "serialized_bytes": 196864,
+      "source_expert_index": 0,
+      "parameters": 49152,
+      "tensors": {
+        "gate_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "up_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        },
+        "down_proj.weight": {
+          "shape": [
+            128,
+            128
+          ],
+          "dtype": "torch.float32"
+        }
+      },
+      "base_checkpoint_sha256": "b3a1ca9c013c61cbd71740e71acd93c96f7844fe92c2283b310a0e31d77aaa57",
+      "base_model_accuracy_pct": null,
+      "verified_accuracy_pct": null,
+      "sprt_gate": "PASS",
+      "provenance": "frozen_v11_single_expert_training_candidate",
+      "promotion_status": "APPROVED_ACTIVE",
+      "training": {
+        "frozen_tensors_unchanged": true,
+        "frozen_backbone_sha256": "e71b75d804c0736e11f836f39171ee8ecd583fc516a3156aada3c4450a3e96db",
+        "target_slot": 0,
+        "trainable_parameters": 49152,
+        "steps_completed": 45,
+        "learning_rate": 0.000351,
+        "seed": 20272005,
+        "pre_train_loss": 0.116918,
+        "post_train_loss": 0.106089,
+        "pre_val_loss": 0.173948,
+        "post_val_loss": 0.155884
+      },
+      "empirical_gate": {
+        "decision": "PASS",
+        "val_loss_delta": -0.018064,
+        "train_loss_delta": -0.010829
       }
     }
   },
