@@ -64,6 +64,8 @@ class CycleBenchmarksTests(unittest.TestCase):
             self.assertAlmostEqual(e2["comparisons"]["delta_vs_previous"]["arena_overall_accuracy"], 0.05, places=4)
             hist = json.loads((tmp_path / "benchmark_comparison_history.json").read_text(encoding="utf-8"))
             self.assertEqual(len(hist), 2)
+            self.assertTrue((tmp_path / "aix_vs_llms_comparison_report.json").is_file())
+            self.assertTrue((tmp_path / "aix_vs_llms_comparison_report.md").is_file())
 
 
 if __name__ == "__main__":

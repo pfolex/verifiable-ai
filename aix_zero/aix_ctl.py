@@ -203,6 +203,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_scale.add_argument("--steps", type=int, default=5)
     p_scale.add_argument("--batch-limit", type=int, default=32)
 
+    sub.add_parser("benchmark-report", help="Generate AIX progression vs. external LLMs comparison report (JSON + Markdown)")
+
     p_scratch = sub.add_parser("train-scratch", help="Run reproducible random-initialized reasoning baseline (#448 / Goal #5)")
     p_scratch.add_argument("--output-dir", type=Path, default=Path("aix_zero/autopilot_state/scratch_baseline"))
     p_scratch.add_argument("--steps", type=int, default=20)
@@ -869,6 +871,12 @@ def main(argv: Optional[List[str]] = None) -> int:
             tokenizer_mode="bpe",
             include_subject_packs=True,
         )
+        print(json.dumps(rep, indent=2))
+        return 0
+
+    if args.command == "benchmark-report":
+        from aix_zero.cycle_benchmarks import generate_aix_vs_llms_progression_report
+        rep = generate_aix_vs_llms_progression_report(ctrl.state_dir)
         print(json.dumps(rep, indent=2))
         return 0
 

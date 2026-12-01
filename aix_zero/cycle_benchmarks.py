@@ -164,6 +164,7 @@ def run_cycle_benchmark_and_comparison(
     entry["comparisons"] = comparisons
     history.append(entry)
     history_path.write_text(json.dumps(history, indent=2) + "\n", encoding="utf-8")
+    generate_aix_vs_llms_progression_report(s_dir)
     return entry
 
 
@@ -246,4 +247,133 @@ def run_head_to_head_model_comparison(
         "elapsed_seconds": round(time.perf_counter() - t0, 3),
     }
     (s_dir / "head_to_head_model_comparison.json").write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8")
+    generate_aix_vs_llms_progression_report(s_dir)
     return out
+
+
+def generate_aix_vs_llms_progression_report(
+    state_dir: Path,
+    *,
+    output_json: Optional[Path] = None,
+    output_md: Optional[Path] = None,
+) -> Dict[str, Any]:
+    """Build a time-series JSON & Markdown report comparing AIX progression over cycles vs. external LLMs."""
+    s_dir = Path(state_dir)
+    s_dir.mkdir(parents=True, exist_ok=True)
+
+    history_path = s_dir / "benchmark_comparison_history.json"
+    history: List[Dict[str, Any]] = []
+    if history_path.is_file():
+        try:
+            loaded = json.loads(history_path.read_text(encoding="utf-8"))
+            if isinstance(loaded, list):
+                history = loaded
+        except Exception:
+            history = []
+
+    h2h_path = s_dir / "head_to_head_model_comparison.json"
+    h2h = json.loads(h2h_path.read_text(encoding="utf-8")) if h2h_path.is_file() else {}
+
+    swe_path = s_dir / "swe_three_arm_live_ollama_report.json"
+    swe_live = json.loads(swe_path.read_text(encoding="utf-8")) if swe_path.is_file() else {}
+
+    qwen_path = s_dir / "byom_qwen25_15b_lm_eval_32k_report.json"
+    qwen_rep = json.loads(qwen_path.read_text(encoding="utf-8")) if qwen_path.is_file() else {}
+
+    first = history[0] if history else None
+    latest = history[-1] if history else None
+    progression_deltas: Dict[str, Optional[float]] = {}
+    if first and latest:
+        fm = first.get("metrics", {})
+        lm = latest.get("metrics", {})
+        for key in (
+            "arena_overall_accuracy",
+            "discovered_4template_accuracy",
+            "ai_coding_dev_accuracy",
+            "gsm8k_512_accuracy",
+        ):
+            progression_deltas[key] = _metric_delta(lm.get(key), fm.get(key))
+
+    external_llms: Dict[str, Any] = {}
+    for model_name, arms in (h2h.get("swe_6task_ollama_comparisons") or {}).items():
+        external_llms[f"ollama:{model_name}"] = {
+            "swe_6task_peer_solo_pass_rate": arms.get("peer_solo", {}).get("pass_rate"),
+            "swe_6task_aix_solo_pass_rate": arms.get("aix_solo", {}).get("pass_rate"),
+            "swe_6task_collaborative_pass_rate": arms.get("collaborative_aix_plus_peer", {}).get("pass_rate"),
+        }
+    if not external_llms and isinstance(swe_live.get("arms"), dict):
+        arms = swe_live["arms"]
+        external_llms["ollama:live_peer"] = {
+            "swe_peer_solo_pass_rate": arms.get("peer_solo", {}).get("pass_rate"),
+            "swe_aix_solo_pass_rate": arms.get("aix_solo", {}).get("pass_rate"),
+            "swe_collaborative_pass_rate": arms.get("collaborative_aix_plus_peer", {}).get("pass_rate"),
+        }
+    if qwen_rep:
+        external_llms["hf:Qwen/Qwen2.5-1.5B-Instruct"] = {
+            "gsm8k_sample_accuracy": qwen_rep.get("accuracy") or qwen_rep.get("results", {}).get("gsm8k_pinned_sample", {}).get("exact_match,flexible-extract"),
+            "max_gen_toks": qwen_rep.get("max_gen_toks"),
+            "elapsed_seconds": qwen_rep.get("elapsed_seconds"),
+        }
+
+    report = {
+        "schema_version": "1.0.0",
+        "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+        "recorded_benchmark_cycles": len(history),
+        "first_cycle": first.get("cycle_index") if first else None,
+        "latest_cycle": latest.get("cycle_index") if latest else None,
+        "aix_progression_deltas": progression_deltas,
+        "aix_timeline": [
+            {
+                "cycle_index": e.get("cycle_index"),
+                "timestamp_utc": e.get("timestamp_utc"),
+                "metrics": e.get("metrics", {}),
+            }
+            for e in history
+        ],
+        "aix_models_gsm8k_512": h2h.get("models_gsm8k_512", {}),
+        "external_llm_comparisons": external_llms,
+    }
+
+    md_lines = [
+        "# AIX Capability Progression vs. External LLMs",
+        "",
+        f"- **Generated:** `{report['generated_at_utc']}`",
+        f"- **Recorded Benchmark Cycles:** `{len(history)}` (first: `{report['first_cycle']}`, latest: `{report['latest_cycle']}`)",
+        "",
+        "## 1. AIX Progression Over Time",
+        "",
+        "| Cycle | Arena (Neural) | Discovered-4T | AI-Coding Dev | GSM8K-512 |",
+        "| --- | --- | --- | --- | --- |",
+    ]
+    for e in history:
+        m = e.get("metrics", {})
+        def _fmt(v: Any) -> str:
+            return f"{float(v)*100:.1f}%" if isinstance(v, (int, float)) else "n/a"
+        md_lines.append(
+            f"| #{e.get('cycle_index')} | {_fmt(m.get('arena_overall_accuracy'))} | "
+            f"{_fmt(m.get('discovered_4template_accuracy'))} | {_fmt(m.get('ai_coding_dev_accuracy'))} | "
+            f"{_fmt(m.get('gsm8k_512_accuracy'))} |"
+        )
+    if not history:
+        md_lines.append("| (none) | n/a | n/a | n/a | n/a |")
+
+    md_lines.extend(["", "## 2. Head-to-Head vs. External LLMs", ""])
+    if report["aix_models_gsm8k_512"]:
+        md_lines.append("### GSM8K-512 (AIX Models)")
+        for name, info in report["aix_models_gsm8k_512"].items():
+            acc = info.get("gsm8k_512_accuracy")
+            acc_s = f"{float(acc)*100:.1f}%" if isinstance(acc, (int, float)) else "n/a"
+            md_lines.append(f"- `{name}` ({info.get('physical_parameters')} params): **{acc_s}** (`{info.get('gsm8k_512_tested')}` tested)")
+        md_lines.append("")
+    if external_llms:
+        md_lines.append("### External LLMs (SWE & GSM8K)")
+        for llm_id, info in external_llms.items():
+            md_lines.append(f"- `{llm_id}`: `{json.dumps(info)}`")
+
+    json_out = Path(output_json) if output_json is not None else (s_dir / "aix_vs_llms_comparison_report.json")
+    md_out = Path(output_md) if output_md is not None else (s_dir / "aix_vs_llms_comparison_report.md")
+    json_out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    md_out.write_text("\n".join(md_lines) + "\n", encoding="utf-8")
+    report["json_report_path"] = str(json_out)
+    report["markdown_report_path"] = str(md_out)
+    return report
