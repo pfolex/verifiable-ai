@@ -93,8 +93,8 @@ def evaluate_ai_coding_expression_suite(
     model: AIXZeroModel,
     tokenizer: Any,
     *,
-    train_steps: int = 60,
-    lr: float = 3e-3,
+    train_steps: int = 100,
+    lr: float = 4e-3,
     seed: int = 42,
 ) -> Dict[str, Any]:
     """Evaluate and optionally train an isolated copy of `model` on the scalar Python expression
@@ -226,7 +226,7 @@ def run_standard_ai_benchmark_suites(
     *,
     cycle_index: Optional[int] = None,
     include_swe_three_arm: bool = True,
-    ai_coding_steps: int = 60,
+    ai_coding_steps: int = 100,
     output_path: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """Run AIX's unified multi-suite benchmark evaluation (`#263`, `#428`, `#430`, `#432`, PR `#436`).
