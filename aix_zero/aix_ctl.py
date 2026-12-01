@@ -205,6 +205,9 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     sub.add_parser("benchmark-report", help="Generate AIX progression vs. external LLMs comparison report (JSON + Markdown)")
 
+    p_open = sub.add_parser("open-benchmarks", help="Run all 7 open-source benchmark tracks & emit disjoint training remediation")
+    p_open.add_argument("--skip-swe", action="store_true")
+
     p_scratch = sub.add_parser("train-scratch", help="Run reproducible random-initialized reasoning baseline (#448 / Goal #5)")
     p_scratch.add_argument("--output-dir", type=Path, default=Path("aix_zero/autopilot_state/scratch_baseline"))
     p_scratch.add_argument("--steps", type=int, default=20)
@@ -877,6 +880,28 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.command == "benchmark-report":
         from aix_zero.cycle_benchmarks import generate_aix_vs_llms_progression_report
         rep = generate_aix_vs_llms_progression_report(ctrl.state_dir)
+        print(json.dumps(rep, indent=2))
+        return 0
+
+    if args.command == "open-benchmarks":
+        from aix_zero.benchmark_baseline import load_v11
+        from aix_zero.open_benchmark_adapters import run_all_open_source_benchmarks
+        repo_root = Path(__file__).resolve().parents[1]
+        v11_ckpt = repo_root / "aix_zero/checkpoints/aix_zero_v11_kip.safetensors"
+        live_pt = ctrl.state_dir / "aix_zero_v12_evolving.pt"
+        model, tok = load_v11(v11_ckpt)
+        if live_pt.is_file():
+            import torch
+            model.load_state_dict(torch.load(live_pt, map_location="cpu", weights_only=True))
+        rep = run_all_open_source_benchmarks(
+            state_dir=ctrl.state_dir,
+            repo_root=repo_root,
+            model=model,
+            tokenizer=tok,
+            v11_ckpt_path=v11_ckpt,
+            live_backbone_path=live_pt,
+            run_swe=not bool(args.skip_swe),
+        )
         print(json.dumps(rep, indent=2))
         return 0
 

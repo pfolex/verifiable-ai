@@ -4123,6 +4123,18 @@ class AutonomousSelfImprovementController:
                     seen_spec_prompts.add(p_str)
                     specialist_train_pool.append(it)
 
+        open_sc_path = self.state_dir / "open_source_benchmarks_scorecard.json"
+        if open_sc_path.is_file():
+            try:
+                open_sc = json.loads(open_sc_path.read_text(encoding="utf-8"))
+                for rem_it in open_sc.get("disjoint_remediation_items", []):
+                    p_str = str(rem_it.get("prompt", ""))
+                    if p_str and p_str not in seen_spec_prompts:
+                        seen_spec_prompts.add(p_str)
+                        specialist_train_pool.append(rem_it)
+            except Exception:
+                pass
+
         # Prioritize unpromoted domains, then skills needing neural replay (#494), then highest-loss cartridges (#409)
         current_carts = bank.get_manifest().get("cartridges", {})
         unpromoted_domains = [

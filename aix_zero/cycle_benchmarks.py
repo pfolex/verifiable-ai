@@ -102,7 +102,20 @@ def run_cycle_benchmark_and_comparison(
         )
         ai_coding_dev_acc = float(ac_rep["dev_after"]["accuracy"])
 
-    # 4. Optional live Ollama 3-arm SWE check (#483)
+    # 4. Open-source benchmark suite (lm_eval GSM8K, IFEval, RULER/NIAH, Garak/Safety, + EvalPlus/SWE/LiveCodeBench when include_swe=True)
+    from aix_zero.open_benchmark_adapters import run_all_open_source_benchmarks
+
+    open_bench = run_all_open_source_benchmarks(
+        state_dir=s_dir,
+        repo_root=Path(repo_root),
+        model=model,
+        tokenizer=tokenizer,
+        v11_ckpt_path=v11_ckpt_path,
+        live_backbone_path=live_backbone_path,
+        run_swe=bool(include_swe),
+    )
+
+    # 5. Optional live Ollama 3-arm SWE check (#483)
     swe_summary: Optional[Dict[str, float]] = None
     if include_swe and _ollama_reachable():
         from aix_zero.swe_three_arm_benchmark import run_live_ollama_swe_comparison
@@ -129,6 +142,10 @@ def run_cycle_benchmark_and_comparison(
             "gsm8k_512_tested": gsm_tested,
             "ai_coding_dev_accuracy": ai_coding_dev_acc,
             "swe_live_pass_rates": swe_summary,
+            "open_source_tracks": {
+                k: float(v.get("accuracy", 0.0))
+                for k, v in open_bench.get("tracks", {}).items()
+            },
         },
     }
 
