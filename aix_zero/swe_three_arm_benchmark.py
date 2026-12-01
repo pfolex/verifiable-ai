@@ -195,6 +195,174 @@ def build_pinned_swe_benchmark_tasks() -> List[Dict[str, Any]]:
     return tasks
 
 
+def build_extended_swe_benchmark_tasks() -> List[Dict[str, Any]]:
+    """Return the 2 pinned SWE tasks plus 4 harder held-out Python bug tasks (#489)."""
+    tasks = list(build_pinned_swe_benchmark_tasks())
+
+    # Task 3: LRU cache hit fails to refresh recency order
+    t3_buggy = (
+        "from collections import OrderedDict\n\n"
+        "class MiniLRU:\n"
+        "    def __init__(self, capacity: int) -> None:\n"
+        "        self.capacity = max(1, capacity)\n"
+        "        self._data: OrderedDict[str, int] = OrderedDict()\n\n"
+        "    def get(self, key: str) -> int | None:\n"
+        "        if key not in self._data:\n"
+        "            return None\n"
+        "        return self._data[key]\n\n"
+        "    def put(self, key: str, value: int) -> None:\n"
+        "        if key in self._data:\n"
+        "            self._data.move_to_end(key)\n"
+        "        self._data[key] = value\n"
+        "        if len(self._data) > self.capacity:\n"
+        "            self._data.popitem(last=False)\n"
+    )
+    t3_fixed = t3_buggy.replace(
+        "        if key not in self._data:\n            return None\n        return self._data[key]",
+        "        if key not in self._data:\n            return None\n        self._data.move_to_end(key)\n        return self._data[key]",
+    )
+    t3_diff = "".join(difflib.unified_diff(t3_buggy.splitlines(keepends=True), t3_fixed.splitlines(keepends=True), fromfile="a/pkg/mini_lru.py", tofile="b/pkg/mini_lru.py"))
+    t3_tests = (
+        "import unittest\nfrom pkg.mini_lru import MiniLRU\n\n"
+        "class MiniLRUTests(unittest.TestCase):\n"
+        "    def test_get_refreshes_recency(self):\n"
+        "        c = MiniLRU(2)\n        c.put('a', 1)\n        c.put('b', 2)\n"
+        "        self.assertEqual(c.get('a'), 1)\n        c.put('c', 3)\n"
+        "        self.assertEqual(c.get('a'), 1)\n        self.assertIsNone(c.get('b'))\n"
+        "    def test_overwrite_existing(self):\n"
+        "        c = MiniLRU(2)\n        c.put('a', 1)\n        c.put('a', 9)\n"
+        "        self.assertEqual(c.get('a'), 9)\n\n"
+        "if __name__ == '__main__':\n    unittest.main()\n"
+    )
+    tasks.append({
+        "task_id": "SWE_BENCH_LRU_REFRESH_03",
+        "title": "Refresh recency on MiniLRU.get cache hit",
+        "split": "heldout_eval",
+        "license": "MIT",
+        "allowed_target_files": ["pkg/mini_lru.py"],
+        "initial_files": {"pkg/__init__.py": "", "pkg/mini_lru.py": t3_buggy},
+        "issue_description": "In `pkg/mini_lru.py`, `MiniLRU.get(key)` returns the cached value without calling `self._data.move_to_end(key)`, causing recently accessed keys to be evicted.",
+        "pinned_external_test_code": t3_tests,
+        "expected_test_count": 2,
+        "baseline_expected_failures": 1,
+        "reference_control_diff": t3_diff,
+    })
+
+    # Task 4: Semver comparison sorts lexicographically instead of numerically
+    t4_buggy = (
+        "def max_semver(versions: list[str]) -> str:\n"
+        "    if not versions:\n"
+        "        raise ValueError('empty versions')\n"
+        "    return max(versions, key=lambda v: tuple(v.split('.')))\n"
+    )
+    t4_fixed = t4_buggy.replace("tuple(v.split('.'))", "tuple(int(p) for p in v.split('.'))")
+    t4_diff = "".join(difflib.unified_diff(t4_buggy.splitlines(keepends=True), t4_fixed.splitlines(keepends=True), fromfile="a/pkg/semver.py", tofile="b/pkg/semver.py"))
+    t4_tests = (
+        "import unittest\nfrom pkg.semver import max_semver\n\n"
+        "class SemverTests(unittest.TestCase):\n"
+        "    def test_numeric_minor_patch(self):\n"
+        "        self.assertEqual(max_semver(['1.2.0', '1.10.0', '1.9.5']), '1.10.0')\n"
+        "    def test_empty_raises(self):\n"
+        "        with self.assertRaises(ValueError):\n            max_semver([])\n\n"
+        "if __name__ == '__main__':\n    unittest.main()\n"
+    )
+    tasks.append({
+        "task_id": "SWE_BENCH_SEMVER_NUMERIC_04",
+        "title": "Compare semver components as ints rather than strings",
+        "split": "heldout_eval",
+        "license": "MIT",
+        "allowed_target_files": ["pkg/semver.py"],
+        "initial_files": {"pkg/__init__.py": "", "pkg/semver.py": t4_buggy},
+        "issue_description": "In `pkg/semver.py`, `max_semver(versions)` compares version parts as strings (`tuple(v.split('.'))`) so `'1.10.0'` sorts below `'1.2.0'`. Convert each part to `int`.",
+        "pinned_external_test_code": t4_tests,
+        "expected_test_count": 2,
+        "baseline_expected_failures": 1,
+        "reference_control_diff": t4_diff,
+    })
+
+    # Task 5: Sliding window rate limiter fails to prune expired timestamps at boundary
+    t5_buggy = (
+        "def prune_and_count(timestamps: list[int], now: int, window: int) -> int:\n"
+        "    cutoff = now - window\n"
+        "    active = [t for t in timestamps if t >= cutoff]\n"
+        "    return len(active)\n"
+    )
+    t5_fixed = t5_buggy.replace("t >= cutoff", "t > cutoff")
+    t5_diff = "".join(difflib.unified_diff(t5_buggy.splitlines(keepends=True), t5_fixed.splitlines(keepends=True), fromfile="a/pkg/rate_limit.py", tofile="b/pkg/rate_limit.py"))
+    t5_tests = (
+        "import unittest\nfrom pkg.rate_limit import prune_and_count\n\n"
+        "class RateLimitTests(unittest.TestCase):\n"
+        "    def test_exact_cutoff_expired(self):\n"
+        "        self.assertEqual(prune_and_count([10, 15, 20], now=20, window=10), 2)\n"
+        "    def test_all_active(self):\n"
+        "        self.assertEqual(prune_and_count([12, 18], now=20, window=10), 2)\n\n"
+        "if __name__ == '__main__':\n    unittest.main()\n"
+    )
+    tasks.append({
+        "task_id": "SWE_BENCH_RATE_CUTOFF_05",
+        "title": "Expire timestamps at exact window cutoff (t > now - window)",
+        "split": "heldout_eval",
+        "license": "MIT",
+        "allowed_target_files": ["pkg/rate_limit.py"],
+        "initial_files": {"pkg/__init__.py": "", "pkg/rate_limit.py": t5_buggy},
+        "issue_description": "In `pkg/rate_limit.py`, `prune_and_count` keeps timestamps with `t >= now - window` instead of `t > now - window`, retaining expired events at the exact cutoff.",
+        "pinned_external_test_code": t5_tests,
+        "expected_test_count": 2,
+        "baseline_expected_failures": 1,
+        "reference_control_diff": t5_diff,
+    })
+
+    # Task 6: Topological sort silently returns partial list on cycle instead of raising ValueError
+    t6_buggy = (
+        "from collections import deque\n\n"
+        "def toposort(nodes: list[str], edges: list[tuple[str, str]]) -> list[str]:\n"
+        "    indeg = {n: 0 for n in nodes}\n"
+        "    adj: dict[str, list[str]] = {n: [] for n in nodes}\n"
+        "    for u, v in edges:\n"
+        "        adj[u].append(v)\n"
+        "        indeg[v] += 1\n"
+        "    q = deque([n for n in nodes if indeg[n] == 0])\n"
+        "    order: list[str] = []\n"
+        "    while q:\n"
+        "        cur = q.popleft()\n"
+        "        order.append(cur)\n"
+        "        for nxt in adj[cur]:\n"
+        "            indeg[nxt] -= 1\n"
+        "            if indeg[nxt] == 0:\n"
+        "                q.append(nxt)\n"
+        "    return order\n"
+    )
+    t6_fixed = t6_buggy.replace(
+        "    return order\n",
+        "    if len(order) != len(nodes):\n        raise ValueError('cycle detected')\n    return order\n",
+    )
+    t6_diff = "".join(difflib.unified_diff(t6_buggy.splitlines(keepends=True), t6_fixed.splitlines(keepends=True), fromfile="a/pkg/dag.py", tofile="b/pkg/dag.py"))
+    t6_tests = (
+        "import unittest\nfrom pkg.dag import toposort\n\n"
+        "class DagTests(unittest.TestCase):\n"
+        "    def test_acyclic(self):\n"
+        "        self.assertEqual(toposort(['a', 'b', 'c'], [('a', 'b'), ('b', 'c')]), ['a', 'b', 'c'])\n"
+        "    def test_cycle_raises(self):\n"
+        "        with self.assertRaises(ValueError):\n            toposort(['a', 'b'], [('a', 'b'), ('b', 'a')])\n\n"
+        "if __name__ == '__main__':\n    unittest.main()\n"
+    )
+    tasks.append({
+        "task_id": "SWE_BENCH_TOPOSORT_CYCLE_06",
+        "title": "Raise ValueError in toposort when graph contains a cycle",
+        "split": "heldout_eval",
+        "license": "MIT",
+        "allowed_target_files": ["pkg/dag.py"],
+        "initial_files": {"pkg/__init__.py": "", "pkg/dag.py": t6_buggy},
+        "issue_description": "In `pkg/dag.py`, `toposort(nodes, edges)` silently returns a truncated list when a cycle is present. Raise `ValueError('cycle detected')` if `len(order) != len(nodes)`.",
+        "pinned_external_test_code": t6_tests,
+        "expected_test_count": 2,
+        "baseline_expected_failures": 1,
+        "reference_control_diff": t6_diff,
+    })
+
+    return tasks
+
+
 def validate_unified_diff_security_and_scope(
     diff_text: str,
     *,
@@ -912,6 +1080,7 @@ def run_live_ollama_swe_comparison(
     peer_model: str = "deepseek-r1:1.5b",
     ollama_url: str = "http://localhost:11434/api/generate",
     timeout_sec: float = 90.0,
+    extended_tasks: bool = True,
     output_path: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """Run live 3-arm SWE comparison using `synthesize_ast_bound_patch` & `repair_or_extract_unified_diff` (#483)."""
@@ -985,6 +1154,7 @@ def run_live_ollama_swe_comparison(
         }
 
     rep = run_three_arm_swe_patch_comparison(
+        tasks=build_extended_swe_benchmark_tasks() if extended_tasks else None,
         peer_model_id=f"ollama:{peer_model}",
         per_arm_token_budget=4096,
         total_token_budget=16384,
