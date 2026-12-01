@@ -160,6 +160,9 @@ def evaluate_ai_coding_expression_suite(
             ("decay_aux", f"Decay: m minus {k} times eta times d.", f"m-{k}*eta*d"),
             ("affine_aux", f"Affine: {k} times u plus c.", f"{k}*u+c"),
             ("ratio_aux", f"Scale: root plus {k}/n times p times q.", f"root+{k}/n*p*q"),
+            ("sgd_var_aux", f"SGD: w minus {k} times lr times h.", f"w-{k}*lr*h"),
+            ("linear_var_aux", f"Linear: {k} times x plus c.", f"{k}*x+c"),
+            ("lora_var_aux", f"LoRA: base plus {k}/r times a times z.", f"base+{k}/r*a*z"),
         ):
             aux_train_rows.append(
                 {

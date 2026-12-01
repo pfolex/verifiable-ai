@@ -1,0 +1,120 @@
+"""Scaled 30M+ Parameter AIXZero Pretraining & Checkpoint Export (non-destructive to v11)."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import time
+from typing import Any, Dict, List
+
+from safetensors.torch import save_file
+import torch
+
+from aix_zero.architecture import AIXZeroConfig, AIXZeroModel
+from aix_zero.benchmark_baseline import load_v11
+from aix_zero.meta_ai_autopilot import build_meta_ai_self_improvement_curriculum
+from aix_zero.tokenizer import build_v11_tokenizer
+
+
+def build_scaled_30m_config(vocab_size: int, *, max_seq_len: int = 2048) -> AIXZeroConfig:
+    """Return a >30M physical-parameter `AIXZeroConfig` (36.6M params at vocab_size=134)."""
+    return AIXZeroConfig(
+        vocab_size=int(vocab_size),
+        d_model=512,
+        n_heads=8,
+        n_kv_heads=2,
+        d_ff=1536,
+        n_encoder_layers=4,
+        n_recurrent_steps=4,
+        n_decoder_layers=4,
+        max_seq_len=int(max_seq_len),
+        use_moe=True,
+        use_shared_expert=True,
+        n_experts=6,
+        moe_top_k=2,
+        use_memory_bank=True,
+        n_memory_slots=8,
+        use_prompt_pointer=True,
+        pointer_temperature=0.35,
+        use_key_ngram_conv=True,
+    )
+
+
+def run_scaled_30m_pretraining(
+    output_dir: Path,
+    *,
+    steps: int = 3,
+    lr: float = 3e-4,
+    batch_limit: int = 16,
+    seed: int = 20261130,
+) -> Dict[str, Any]:
+    """Instantiate a 36.6M-parameter AIXZeroModel, run verified curriculum steps, export .safetensors, and verify reload."""
+    t0 = time.perf_counter()
+    out_dir = Path(output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    torch.manual_seed(int(seed))
+
+    tokenizer = build_v11_tokenizer()
+    cfg = build_scaled_30m_config(tokenizer.vocab_size, max_seq_len=2048)
+    model = AIXZeroModel(cfg)
+    param_counts = model.count_parameters()
+    if param_counts["total_parameters"] < 30_000_000:
+        raise RuntimeError(f"Expected >= 30M parameters, got {param_counts['total_parameters']}")
+
+    items = build_meta_ai_self_improvement_curriculum(cycle_index=1)[: max(1, int(batch_limit))]
+    encoded: List[tuple[List[int], List[int]]] = []
+    for it in items:
+        p_ids = tokenizer.encode(it["prompt"], add_bos=True, add_eos=False)
+        c_ids = tokenizer.encode(it["completion"], add_bos=False, add_eos=True)
+        full = p_ids + c_ids
+        lbls = [0] * len(p_ids) + c_ids
+        if len(full) <= cfg.max_seq_len:
+            encoded.append((full, lbls))
+
+    width = max(len(x) for x, _ in encoded)
+    inputs = torch.tensor([x + [0] * (width - len(x)) for x, _ in encoded], dtype=torch.long)
+    labels = torch.tensor([y + [0] * (width - len(y)) for _, y in encoded], dtype=torch.long)
+
+    opt = torch.optim.AdamW(model.parameters(), lr=float(lr), weight_decay=0.01)
+    model.train()
+    losses: List[float] = []
+    for _ in range(max(1, int(steps))):
+        opt.zero_grad(set_to_none=True)
+        loss = model(inputs, labels=labels)["loss"]
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        opt.step()
+        losses.append(round(float(loss.detach().item()), 6))
+
+    ckpt_path = out_dir / "aix_zero_30m_pretrained.safetensors"
+    state_to_save = {k: v.detach().cpu().contiguous() for k, v in model.state_dict().items()}
+    save_file(
+        state_to_save,
+        str(ckpt_path),
+        metadata={
+            "tokenizer_sha256": tokenizer.vocab_sha256,
+            "tokenizer_vocab_size": str(tokenizer.vocab_size),
+            "physical_parameters": str(param_counts["total_parameters"]),
+            "max_seq_len": str(cfg.max_seq_len),
+        },
+    )
+
+    reloaded, _ = load_v11(ckpt_path)
+    reloaded.eval()
+    with torch.no_grad():
+        check_logits = reloaded(inputs[:1, : min(64, inputs.shape[1])])["logits"]
+        finite_ok = bool(torch.isfinite(check_logits).all().item())
+
+    report = {
+        "schema_version": "1.0.0",
+        "checkpoint_path": str(ckpt_path),
+        "physical_parameters": int(param_counts["total_parameters"]),
+        "max_seq_len": int(cfg.max_seq_len),
+        "steps": len(losses),
+        "initial_loss": losses[0],
+        "final_loss": losses[-1],
+        "reload_verified": finite_ok,
+        "elapsed_seconds": round(time.perf_counter() - t0, 3),
+    }
+    (out_dir / "scaled_30m_report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    return report

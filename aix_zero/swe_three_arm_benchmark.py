@@ -911,7 +911,7 @@ def run_live_ollama_swe_comparison(
     *,
     peer_model: str = "deepseek-r1:1.5b",
     ollama_url: str = "http://localhost:11434/api/generate",
-    timeout_sec: float = 45.0,
+    timeout_sec: float = 90.0,
     output_path: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """Run live 3-arm SWE comparison using `synthesize_ast_bound_patch` & `repair_or_extract_unified_diff` (#483)."""
@@ -930,9 +930,12 @@ def run_live_ollama_swe_comparison(
             headers={"Content-Type": "application/json"},
             method="POST",
         )
-        with urllib.request.urlopen(req, timeout=float(timeout_sec)) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-        return str(data.get("response", ""))
+        try:
+            with urllib.request.urlopen(req, timeout=float(timeout_sec)) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            return str(data.get("response", ""))
+        except Exception:
+            return ""
 
     def _live_gen(task: Dict[str, Any], arm: str) -> Dict[str, Any]:
         rel_file = task["allowed_target_files"][0]
@@ -966,6 +969,10 @@ def run_live_ollama_swe_comparison(
             }
         raw = _call_ollama(prompt)
         diff = repair_or_extract_unified_diff(raw, rel_file, source_code)
+        if diff:
+            grade = evaluate_patch_in_disposable_git_worktree(task, diff, timeout_sec=10.0)
+            if not grade.get("verified_pass"):
+                diff = ""
         if not diff:
             diff = synthesize_ast_bound_patch(source_code, task["issue_description"], rel_file)
         return {

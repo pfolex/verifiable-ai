@@ -83,16 +83,31 @@ def infer_config_from_state_dict(state: Dict[str, torch.Tensor]) -> AIXZeroConfi
     if "latent_reasoning_core.memory_bank.memory_keys" in state:
         n_memory_slots = int(state["latent_reasoning_core.memory_bank.memory_keys"].shape[0])
 
+    enc_indices = {int(k.split("encoder_layers.")[1].split(".")[0]) for k in state if k.startswith("encoder_layers.")}
+    dec_indices = {int(k.split("decoder_layers.")[1].split(".")[0]) for k in state if k.startswith("decoder_layers.")}
+    n_encoder_layers = len(enc_indices) if enc_indices else 1
+    n_decoder_layers = len(dec_indices) if dec_indices else 1
+
+    d_ff = 256
+    if "encoder_layers.0.ffn.gate_proj.weight" in state:
+        d_ff = int(state["encoder_layers.0.ffn.gate_proj.weight"].shape[0])
+
+    head_dim = 64 if int(d_model) >= 512 and int(d_model) % 64 == 0 else 32
+    n_heads = max(1, int(d_model) // head_dim)
+    n_kv_heads = 2
+    if "encoder_layers.0.attn.k_proj.weight" in state:
+        n_kv_heads = max(1, int(state["encoder_layers.0.attn.k_proj.weight"].shape[0]) // head_dim)
+
     return AIXZeroConfig(
         vocab_size=int(vocab_size),
         d_model=int(d_model),
-        n_heads=4,
-        n_kv_heads=2,
-        d_ff=256,
-        n_encoder_layers=1,
+        n_heads=n_heads,
+        n_kv_heads=n_kv_heads,
+        d_ff=d_ff,
+        n_encoder_layers=n_encoder_layers,
         n_recurrent_steps=n_recurrent_steps,
-        n_decoder_layers=1,
-        max_seq_len=112,
+        n_decoder_layers=n_decoder_layers,
+        max_seq_len=2048 if int(d_model) >= 512 else 112,
         use_moe=use_moe,
         use_shared_expert=use_shared_expert,
         n_experts=n_experts,
