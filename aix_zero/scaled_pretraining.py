@@ -12,6 +12,7 @@ import torch
 
 from aix_zero.architecture import AIXZeroConfig, AIXZeroModel
 from aix_zero.benchmark_baseline import load_v11
+from aix_zero.bpe_tokenizer import build_default_bpe_tokenizer
 from aix_zero.meta_ai_autopilot import build_meta_ai_self_improvement_curriculum
 from aix_zero.tokenizer import build_v11_tokenizer
 
@@ -46,22 +47,44 @@ def run_scaled_30m_pretraining(
     steps: int = 3,
     lr: float = 3e-4,
     batch_limit: int = 16,
+    tokenizer_mode: str = "v11",
+    include_subject_packs: bool = True,
     seed: int = 20261130,
 ) -> Dict[str, Any]:
-    """Instantiate a 36.6M-parameter AIXZeroModel, run verified curriculum steps, export .safetensors, and verify reload."""
+    """Instantiate a >30M-parameter AIXZeroModel, run verified curriculum steps, export .safetensors, and verify reload."""
     t0 = time.perf_counter()
     out_dir = Path(output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     torch.manual_seed(int(seed))
 
-    tokenizer = build_v11_tokenizer()
+    repo_root = Path(__file__).resolve().parents[1]
+    if tokenizer_mode == "bpe":
+        tokenizer = build_default_bpe_tokenizer(repo_root=repo_root, target_vocab_size=1024)
+        tokenizer.save(out_dir / "bpe_tokenizer.json")
+    elif tokenizer_mode == "v11":
+        tokenizer = build_v11_tokenizer()
+    else:
+        raise ValueError(f"Unsupported tokenizer_mode={tokenizer_mode!r}")
+
     cfg = build_scaled_30m_config(tokenizer.vocab_size, max_seq_len=2048)
     model = AIXZeroModel(cfg)
     param_counts = model.count_parameters()
     if param_counts["total_parameters"] < 30_000_000:
         raise RuntimeError(f"Expected >= 30M parameters, got {param_counts['total_parameters']}")
 
-    items = build_meta_ai_self_improvement_curriculum(cycle_index=1)[: max(1, int(batch_limit))]
+    items = list(build_meta_ai_self_improvement_curriculum(cycle_index=1))
+    if include_subject_packs:
+        packs_dir = repo_root / "subject_packs"
+        if packs_dir.is_dir():
+            for p_file in sorted(packs_dir.glob("*/train.jsonl")):
+                for line in p_file.read_text(encoding="utf-8").splitlines():
+                    if line.strip():
+                        row = json.loads(line)
+                        items.append({
+                            "prompt": str(row["prompt"]),
+                            "completion": f"<ans>{row['target']}</ans>",
+                        })
+    items = items[: max(1, int(batch_limit))]
     encoded: List[tuple[List[int], List[int]]] = []
     for it in items:
         p_ids = tokenizer.encode(it["prompt"], add_bos=True, add_eos=False)
@@ -99,7 +122,14 @@ def run_scaled_30m_pretraining(
         },
     )
 
-    reloaded, _ = load_v11(ckpt_path)
+    if tokenizer_mode == "v11":
+        reloaded, _ = load_v11(ckpt_path)
+    else:
+        from safetensors.torch import load_file
+        from aix_zero.checkpoint_registry import infer_config_from_state_dict
+        st = load_file(str(ckpt_path))
+        reloaded = AIXZeroModel(infer_config_from_state_dict(st))
+        reloaded.load_state_dict(st, strict=True)
     reloaded.eval()
     with torch.no_grad():
         check_logits = reloaded(inputs[:1, : min(64, inputs.shape[1])])["logits"]
@@ -108,6 +138,9 @@ def run_scaled_30m_pretraining(
     report = {
         "schema_version": "1.0.0",
         "checkpoint_path": str(ckpt_path),
+        "tokenizer_mode": tokenizer_mode,
+        "vocab_size": int(tokenizer.vocab_size),
+        "examples_used": len(encoded),
         "physical_parameters": int(param_counts["total_parameters"]),
         "max_seq_len": int(cfg.max_seq_len),
         "steps": len(losses),
