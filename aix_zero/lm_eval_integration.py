@@ -61,6 +61,8 @@ class AIXLMEvalBackend(_LMEvalBase):  # type: ignore[misc]
         raise_on_overlength: bool = True,
         max_seq_len: Optional[int] = None,
         rope_scaling_type: str = "ntk",
+        preloaded_model: Optional[Any] = None,
+        preloaded_tokenizer: Optional[Any] = None,
     ) -> None:
         if _LMEvalBase is not object:
             super().__init__()
@@ -71,12 +73,16 @@ class AIXLMEvalBackend(_LMEvalBase):  # type: ignore[misc]
         self.assistance_mode = assistance_mode
         self.raise_on_overlength = bool(raise_on_overlength)
         self.overlength_records: List[Dict[str, Any]] = []
-        self.adapter = AIXZeroBackendAdapter(
-            checkpoint_path,
-            state_dict_override_path=state_dict_override_path,
-            max_seq_len=max_seq_len,
-            rope_scaling_type=rope_scaling_type,
-        )
+        if preloaded_model is not None and preloaded_tokenizer is not None:
+            from types import SimpleNamespace
+            self.adapter = SimpleNamespace(model=preloaded_model, tokenizer=preloaded_tokenizer)
+        else:
+            self.adapter = AIXZeroBackendAdapter(
+                checkpoint_path,
+                state_dict_override_path=state_dict_override_path,
+                max_seq_len=max_seq_len,
+                rope_scaling_type=rope_scaling_type,
+            )
         self._rank = 0
         self._world_size = 1
 

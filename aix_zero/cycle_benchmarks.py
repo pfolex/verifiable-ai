@@ -247,10 +247,27 @@ def run_head_to_head_model_comparison(
                 gold_ans = str(row.get("answer") or row.get("gold") or row.get("target") or "")
                 if score_rational_or_probability(gen_str, gold_ans, is_probability=False)["score"] == 1.0:
                     hits += 1
+        arc_acc_37m: Optional[float] = None
+        try:
+            import lm_eval
+            from aix_zero.lm_eval_integration import AIXLMEvalBackend
+
+            lm_37m = AIXLMEvalBackend(
+                scaled_ckpt,
+                raise_on_overlength=False,
+                preloaded_model=m_37m,
+                preloaded_tokenizer=tok_bpe,
+            )
+            ev_37m = lm_eval.simple_evaluate(model=lm_37m, tasks=["arc_easy"], limit=5, verbosity="WARNING")
+            arc_r37 = ev_37m.get("results", {}).get("arc_easy", {})
+            arc_acc_37m = round(float(arc_r37.get("acc,none", arc_r37.get("acc", 0.0))), 4)
+        except Exception:
+            arc_acc_37m = None
         models_report["aix_zero_37m_bpe"] = {
             "physical_parameters": int(m_37m.count_parameters()["total_parameters"]),
             "gsm8k_512_accuracy": round(hits / max(1, len(rows)), 4),
             "gsm8k_512_tested": len(rows),
+            "lm_eval_arc_easy_limit5": arc_acc_37m,
         }
 
     swe_comparisons: Dict[str, Any] = {}
@@ -392,11 +409,13 @@ def generate_aix_vs_llms_progression_report(
 
     md_lines.extend(["", "## 2. Head-to-Head vs. External LLMs", ""])
     if report["aix_models_gsm8k_512"]:
-        md_lines.append("### GSM8K-512 (AIX Models)")
+        md_lines.append("### GSM8K-512 & ARC-Easy (AIX Models)")
         for name, info in report["aix_models_gsm8k_512"].items():
             acc = info.get("gsm8k_512_accuracy")
             acc_s = f"{float(acc)*100:.1f}%" if isinstance(acc, (int, float)) else "n/a"
-            md_lines.append(f"- `{name}` ({info.get('physical_parameters')} params): **{acc_s}** (`{info.get('gsm8k_512_tested')}` tested)")
+            arc = info.get("lm_eval_arc_easy_limit5")
+            arc_s = f" | ARC-Easy(5): **{float(arc)*100:.1f}%**" if isinstance(arc, (int, float)) else ""
+            md_lines.append(f"- `{name}` ({info.get('physical_parameters')} params): GSM8K-512 **{acc_s}** (`{info.get('gsm8k_512_tested')}` tested){arc_s}")
         md_lines.append("")
     if external_llms:
         md_lines.append("### External LLMs (SWE & GSM8K)")
