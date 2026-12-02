@@ -7,7 +7,6 @@ enabled only when `allow_promotion=True` AND an independent confirmation protoco
 non-vacuous retention gates (#413 / #426) pass.
 """
 import argparse
-from copy import deepcopy
 from datetime import datetime, timezone
 import hashlib
 import json

@@ -208,6 +208,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_open = sub.add_parser("open-benchmarks", help="Run all 7 open-source benchmark tracks & emit disjoint training remediation")
     p_open.add_argument("--skip-swe", action="store_true")
 
+    p_lb = sub.add_parser("leaderboard", help="Run apples-to-apples public lm-eval leaderboard across AIXZero & cached HF LLMs")
+    p_lb.add_argument("--task", default="arc_easy")
+    p_lb.add_argument("--limit", type=int, default=20)
+
     p_scratch = sub.add_parser("train-scratch", help="Run reproducible random-initialized reasoning baseline (#448 / Goal #5)")
     p_scratch.add_argument("--output-dir", type=Path, default=Path("aix_zero/autopilot_state/scratch_baseline"))
     p_scratch.add_argument("--steps", type=int, default=20)
@@ -907,6 +911,18 @@ def main(argv: Optional[List[str]] = None) -> int:
             v11_ckpt_path=v11_ckpt,
             live_backbone_path=live_pt,
             run_swe=not bool(args.skip_swe),
+        )
+        print(json.dumps(rep, indent=2))
+        return 0
+
+    if args.command == "leaderboard":
+        from aix_zero.cycle_benchmarks import run_public_leaderboard_comparison
+        repo_root = Path(__file__).resolve().parents[1]
+        rep = run_public_leaderboard_comparison(
+            state_dir=ctrl.state_dir,
+            repo_root=repo_root,
+            task=str(args.task),
+            limit=int(args.limit),
         )
         print(json.dumps(rep, indent=2))
         return 0

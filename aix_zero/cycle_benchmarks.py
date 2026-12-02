@@ -329,6 +329,9 @@ def generate_aix_vs_llms_progression_report(
     open_path = s_dir / "open_source_benchmarks_scorecard.json"
     open_rep = json.loads(open_path.read_text(encoding="utf-8")) if open_path.is_file() else {}
 
+    lb_path = s_dir / "public_leaderboard_comparison.json"
+    lb_rep = json.loads(lb_path.read_text(encoding="utf-8")) if lb_path.is_file() else {}
+
     first = history[0] if history else None
     latest = history[-1] if history else None
     progression_deltas: Dict[str, Optional[float]] = {}
@@ -434,6 +437,17 @@ def generate_aix_vs_llms_progression_report(
             md_lines.append(
                 f"| `{tname}` | `{tinfo.get('harness_mode')}` | {tinfo.get('correct')}/{tinfo.get('total')} | {tacc} |"
             )
+    if lb_rep.get("leaderboard"):
+        md_lines.extend([
+            "",
+            f"## 4. Public `lm-eval` Leaderboard (`{lb_rep.get('task')}`, limit={lb_rep.get('limit')})",
+            "",
+            "| Rank | Model | Params | Accuracy |",
+            "| --- | --- | --- | --- |",
+        ])
+        for idx, r in enumerate(lb_rep["leaderboard"], 1):
+            acc_v = f"{float(r['acc'])*100:.1f}%" if isinstance(r.get("acc"), (int, float)) else f"err: {r.get('error', 'n/a')}"
+            md_lines.append(f"| {idx} | `{r['model']}` | {r.get('physical_parameters', 'n/a')} | **{acc_v}** |")
 
     json_out = Path(output_json) if output_json is not None else (s_dir / "aix_vs_llms_comparison_report.json")
     md_out = Path(output_md) if output_md is not None else (s_dir / "aix_vs_llms_comparison_report.md")
@@ -497,3 +511,108 @@ def build_self_diagnostic_training_plan(state_dir: Path) -> Dict[str, Any]:
         "priority_replay_domains": needs_replay,
         "recommended_actions": actions,
     }
+
+
+def run_public_leaderboard_comparison(
+    *,
+    state_dir: Path,
+    repo_root: Path,
+    task: str = "arc_easy",
+    limit: int = 20,
+    hf_peers: Sequence[str] = ("Qwen/Qwen2.5-1.5B-Instruct", "deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B"),
+) -> Dict[str, Any]:
+    """Run an apples-to-apples public `lm_eval` leaderboard comparison across AIXZero and cached HF LLMs."""
+    import lm_eval
+    from safetensors.torch import load_file
+    from aix_zero.architecture import AIXZeroModel
+    from aix_zero.bpe_tokenizer import AIXSubwordTokenizer
+    from aix_zero.checkpoint_registry import infer_config_from_state_dict
+    from aix_zero.lm_eval_integration import AIXLMEvalBackend
+
+    t0 = time.perf_counter()
+    s_dir = Path(state_dir)
+    r_root = Path(repo_root)
+    v11_ckpt = r_root / "aix_zero/checkpoints/aix_zero_v11_kip.safetensors"
+
+    rows: List[Dict[str, Any]] = []
+
+    def _extract_acc(res: Dict[str, Any]) -> float:
+        t_res = res.get("results", {}).get(task, {})
+        return round(float(t_res.get("acc,none", t_res.get("acc", 0.0))), 4)
+
+    # 1. AIXZero 817K v11
+    if v11_ckpt.is_file():
+        b_817 = AIXLMEvalBackend(v11_ckpt, raise_on_overlength=False, max_seq_len=512)
+        ev_817 = lm_eval.simple_evaluate(model=b_817, tasks=[task], limit=int(limit), verbosity="WARNING")
+        rows.append({
+            "model": "AIXZero-817K-v11",
+            "source": "aix_zero_native",
+            "physical_parameters": int(b_817.adapter.model.count_parameters()["total_parameters"]),
+            "task": task,
+            "limit": int(limit),
+            "acc": _extract_acc(ev_817),
+        })
+
+    # 2. AIXZero 37.5M BPE
+    scaled_ckpt = s_dir / "scaled_30m_bpe/aix_zero_30m_pretrained.safetensors"
+    scaled_tok = s_dir / "scaled_30m_bpe/bpe_tokenizer.json"
+    if scaled_ckpt.is_file() and scaled_tok.is_file():
+        st = load_file(str(scaled_ckpt))
+        m_37m = AIXZeroModel(infer_config_from_state_dict(st))
+        m_37m.load_state_dict(st, strict=True)
+        m_37m.eval()
+        tok_bpe = AIXSubwordTokenizer.load(scaled_tok)
+        b_37m = AIXLMEvalBackend(scaled_ckpt, raise_on_overlength=False, preloaded_model=m_37m, preloaded_tokenizer=tok_bpe)
+        ev_37m = lm_eval.simple_evaluate(model=b_37m, tasks=[task], limit=int(limit), verbosity="WARNING")
+        rows.append({
+            "model": "AIXZero-37.5M-BPE",
+            "source": "aix_zero_native",
+            "physical_parameters": int(m_37m.count_parameters()["total_parameters"]),
+            "task": task,
+            "limit": int(limit),
+            "acc": _extract_acc(ev_37m),
+        })
+
+    # 3. Cached external HF peer models
+    for peer_id in hf_peers:
+        try:
+            ev_p = lm_eval.simple_evaluate(
+                model="hf",
+                model_args=f"pretrained={peer_id},dtype=float32",
+                tasks=[task],
+                limit=int(limit),
+                device="cpu",
+                batch_size=1,
+                verbosity="WARNING",
+            )
+            rows.append({
+                "model": peer_id,
+                "source": "huggingface_lm_eval",
+                "physical_parameters": 1_500_000_000,
+                "task": task,
+                "limit": int(limit),
+                "acc": _extract_acc(ev_p),
+            })
+        except Exception as exc:
+            rows.append({
+                "model": peer_id,
+                "source": "huggingface_lm_eval",
+                "task": task,
+                "limit": int(limit),
+                "acc": None,
+                "error": str(exc)[:200],
+            })
+
+    rows.sort(key=lambda r: float(r["acc"]) if isinstance(r.get("acc"), (int, float)) else -1.0, reverse=True)
+    out = {
+        "schema_version": "1.0.0",
+        "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+        "harness": f"lm_eval=={getattr(lm_eval, '__version__', 'unknown')}",
+        "task": task,
+        "limit": int(limit),
+        "leaderboard": rows,
+        "elapsed_seconds": round(time.perf_counter() - t0, 3),
+    }
+    (s_dir / "public_leaderboard_comparison.json").write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8")
+    generate_aix_vs_llms_progression_report(s_dir)
+    return out
