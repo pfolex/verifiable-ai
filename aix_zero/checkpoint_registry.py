@@ -107,7 +107,7 @@ def infer_config_from_state_dict(state: Dict[str, torch.Tensor]) -> AIXZeroConfi
         n_encoder_layers=n_encoder_layers,
         n_recurrent_steps=n_recurrent_steps,
         n_decoder_layers=n_decoder_layers,
-        max_seq_len=2048 if int(d_model) >= 512 else 112,
+        max_seq_len=2048 if int(d_model) >= 512 else (1024 if int(d_model) >= 256 else 112),
         use_moe=use_moe,
         use_shared_expert=use_shared_expert,
         n_experts=n_experts,

@@ -553,25 +553,26 @@ def run_public_leaderboard_comparison(
             "acc": _extract_acc(ev_817),
         })
 
-    # 2. AIXZero 37.5M BPE
-    scaled_ckpt = s_dir / "scaled_30m_bpe/aix_zero_30m_pretrained.safetensors"
-    scaled_tok = s_dir / "scaled_30m_bpe/bpe_tokenizer.json"
-    if scaled_ckpt.is_file() and scaled_tok.is_file():
-        st = load_file(str(scaled_ckpt))
-        m_37m = AIXZeroModel(infer_config_from_state_dict(st))
-        m_37m.load_state_dict(st, strict=True)
-        m_37m.eval()
-        tok_bpe = AIXSubwordTokenizer.load(scaled_tok)
-        b_37m = AIXLMEvalBackend(scaled_ckpt, raise_on_overlength=False, preloaded_model=m_37m, preloaded_tokenizer=tok_bpe)
-        ev_37m = lm_eval.simple_evaluate(model=b_37m, tasks=[task], limit=int(limit), verbosity="WARNING")
-        rows.append({
-            "model": "AIXZero-37.5M-BPE",
-            "source": "aix_zero_native",
-            "physical_parameters": int(m_37m.count_parameters()["total_parameters"]),
-            "task": task,
-            "limit": int(limit),
-            "acc": _extract_acc(ev_37m),
-        })
+    # 2. AIXZero 7.8M & 37.5M BPE tiers
+    for label, subdir in (("AIXZero-7.8M-BPE", "scaled_8m_bpe"), ("AIXZero-37.5M-BPE", "scaled_30m_bpe")):
+        scaled_ckpt = s_dir / f"{subdir}/aix_zero_30m_pretrained.safetensors"
+        scaled_tok = s_dir / f"{subdir}/bpe_tokenizer.json"
+        if scaled_ckpt.is_file() and scaled_tok.is_file():
+            st = load_file(str(scaled_ckpt))
+            m_sc = AIXZeroModel(infer_config_from_state_dict(st))
+            m_sc.load_state_dict(st, strict=True)
+            m_sc.eval()
+            tok_bpe = AIXSubwordTokenizer.load(scaled_tok)
+            b_sc = AIXLMEvalBackend(scaled_ckpt, raise_on_overlength=False, preloaded_model=m_sc, preloaded_tokenizer=tok_bpe)
+            ev_sc = lm_eval.simple_evaluate(model=b_sc, tasks=[task], limit=int(limit), verbosity="WARNING")
+            rows.append({
+                "model": label,
+                "source": "aix_zero_native",
+                "physical_parameters": int(m_sc.count_parameters()["total_parameters"]),
+                "task": task,
+                "limit": int(limit),
+                "acc": _extract_acc(ev_sc),
+            })
 
     # 3. Cached external HF peer models
     for peer_id in hf_peers:

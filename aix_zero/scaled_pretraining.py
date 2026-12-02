@@ -18,6 +18,30 @@ from aix_zero.meta_ai_autopilot import build_meta_ai_self_improvement_curriculum
 from aix_zero.tokenizer import build_v11_tokenizer
 
 
+def build_scaled_8m_cpu_config(vocab_size: int, *, max_seq_len: int = 1024) -> AIXZeroConfig:
+    """Return a CPU-friendly ~7.8M physical-parameter `AIXZeroConfig` (10x larger than 817K v11)."""
+    return AIXZeroConfig(
+        vocab_size=int(vocab_size),
+        d_model=256,
+        n_heads=8,
+        n_kv_heads=2,
+        d_ff=768,
+        n_encoder_layers=3,
+        n_recurrent_steps=3,
+        n_decoder_layers=3,
+        max_seq_len=int(max_seq_len),
+        use_moe=True,
+        use_shared_expert=True,
+        n_experts=4,
+        moe_top_k=2,
+        use_memory_bank=True,
+        n_memory_slots=8,
+        use_prompt_pointer=True,
+        pointer_temperature=0.35,
+        use_key_ngram_conv=True,
+    )
+
+
 def build_scaled_30m_config(vocab_size: int, *, max_seq_len: int = 2048) -> AIXZeroConfig:
     """Return a >30M physical-parameter `AIXZeroConfig` (36.6M params at vocab_size=134)."""
     return AIXZeroConfig(
@@ -84,10 +108,9 @@ def _build_hf_train_split_rows(arc_limit: int = 80, gsm_limit: int = 60) -> List
             texts = choices.get("text", [])
             ans_key = str(ex.get("answerKey", "")).strip()
             ans_txt = next((t for l, t in zip(labels, texts) if str(l) == ans_key), ans_key)
-            opts = " ".join(f"({l}) {t}" for l, t in zip(labels, texts))
             if q and ans_txt:
                 rows.append({
-                    "prompt": f"Question: {q} {opts}\nAnswer:",
+                    "prompt": f"Question: {q}\nAnswer:",
                     "completion": f" {ans_txt}",
                 })
     except Exception:
@@ -117,6 +140,7 @@ def run_scaled_30m_pretraining(
     batch_limit: int = 16,
     micro_batch_size: int = 16,
     device: str = "auto",
+    tier: str = "37m",
     tokenizer_mode: str = "v11",
     include_subject_packs: bool = True,
     include_hf_train_splits: bool = True,
@@ -143,7 +167,10 @@ def run_scaled_30m_pretraining(
     else:
         raise ValueError(f"Unsupported tokenizer_mode={tokenizer_mode!r}")
 
-    cfg = build_scaled_30m_config(tokenizer.vocab_size, max_seq_len=2048)
+    if str(tier).lower() == "8m":
+        cfg = build_scaled_8m_cpu_config(tokenizer.vocab_size, max_seq_len=1024)
+    else:
+        cfg = build_scaled_30m_config(tokenizer.vocab_size, max_seq_len=2048)
     dev = select_training_device(device)
     model = AIXZeroModel(cfg).to(dev)
     ckpt_path = out_dir / "aix_zero_30m_pretrained.safetensors"
@@ -156,7 +183,7 @@ def run_scaled_30m_pretraining(
         except Exception:
             pass
     param_counts = model.count_parameters()
-    if param_counts["total_parameters"] < 30_000_000:
+    if str(tier).lower() != "8m" and param_counts["total_parameters"] < 30_000_000:
         raise RuntimeError(f"Expected >= 30M parameters, got {param_counts['total_parameters']}")
 
     items = list(build_meta_ai_self_improvement_curriculum(cycle_index=1))

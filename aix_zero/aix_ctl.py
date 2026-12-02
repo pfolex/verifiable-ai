@@ -200,7 +200,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_bm.add_argument("--ollama-model", action="append", default=[], help="Ollama peer model (default: deepseek-r1:1.5b)")
     p_bm.add_argument("--skip-swe", action="store_true")
 
-    p_scale = sub.add_parser("scale-up", help="Train/refresh 37.5M BPE physical AIXZero checkpoint (#493)")
+    p_scale = sub.add_parser("scale-up", help="Train/refresh scaled BPE physical AIXZero checkpoint (#493)")
+    p_scale.add_argument("--tier", choices=["8m", "37m"], default="37m", help="Physical model tier (8m CPU-fast or 37m)")
     p_scale.add_argument("--steps", type=int, default=5)
     p_scale.add_argument("--batch-limit", type=int, default=32)
 
@@ -878,10 +879,12 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     if args.command == "scale-up":
         from aix_zero.scaled_pretraining import run_scaled_30m_pretraining
+        sub_dir = "scaled_8m_bpe" if args.tier == "8m" else "scaled_30m_bpe"
         rep = run_scaled_30m_pretraining(
-            ctrl.state_dir / "scaled_30m_bpe",
+            ctrl.state_dir / sub_dir,
             steps=int(args.steps),
             batch_limit=int(args.batch_limit),
+            tier=str(args.tier),
             tokenizer_mode="bpe",
             include_subject_packs=True,
         )
