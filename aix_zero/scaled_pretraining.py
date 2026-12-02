@@ -134,6 +134,29 @@ def _build_hf_train_split_rows(arc_limit: int = 80, gsm_limit: int = 60) -> List
     return rows
 
 
+def pack_encoded_sequences(
+    encoded: Sequence[tuple[List[int], List[int]]],
+    max_seq_len: int,
+) -> List[tuple[List[int], List[int]]]:
+    """Greedily pack already-EOS-delimited `(input_ids, labels)` pairs up to `max_seq_len`."""
+    packed: List[tuple[List[int], List[int]]] = []
+    cur_x: List[int] = []
+    cur_y: List[int] = []
+    cap = max(1, int(max_seq_len))
+    for x, y in encoded:
+        if len(x) > cap:
+            continue
+        if cur_x and len(cur_x) + len(x) > cap:
+            packed.append((cur_x, cur_y))
+            cur_x = []
+            cur_y = []
+        cur_x.extend(x)
+        cur_y.extend(y)
+    if cur_x:
+        packed.append((cur_x, cur_y))
+    return packed
+
+
 def run_scaled_30m_pretraining(
     output_dir: Path,
     *,
@@ -147,6 +170,7 @@ def run_scaled_30m_pretraining(
     include_subject_packs: bool = True,
     include_hf_train_splits: bool = True,
     resume_if_exists: bool = True,
+    pack_sequences: bool = True,
     seed: int = 20261130,
 ) -> Dict[str, Any]:
     """Instantiate or resume a >30M-parameter AIXZeroModel, run verified curriculum steps, export .safetensors, and verify reload."""
@@ -214,8 +238,8 @@ def run_scaled_30m_pretraining(
                 load_permissive_python_train_rows,
                 load_verified_patch_replay_rows,
             )
-            items.extend(load_permissive_python_train_rows(repo_root, mbpp_limit=40, workspace_limit=30))
-            items.extend(load_verified_patch_replay_rows(repo_root / "aix_zero/autopilot_state", limit=20))
+            items.extend(load_permissive_python_train_rows(repo_root, mbpp_limit=374, workspace_limit=150))
+            items.extend(load_verified_patch_replay_rows(repo_root / "aix_zero/autopilot_state", limit=50))
         except Exception:
             pass
     items = items[: max(1, int(batch_limit))]
@@ -250,16 +274,21 @@ def run_scaled_30m_pretraining(
 
     fixed_val_loss_before = _eval_fixed_val_loss()
 
+    unique_tokens = sum(len(x) for x, _ in encoded)
+    train_seqs = pack_encoded_sequences(encoded, cfg.max_seq_len) if pack_sequences else encoded
+    if not train_seqs:
+        train_seqs = encoded
+
     opt = torch.optim.AdamW(model.parameters(), lr=float(lr), weight_decay=0.01)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=max(1, int(steps)), eta_min=max(1e-5, float(lr) * 0.1))
     model.train()
     losses: List[float] = []
-    n_ex = len(encoded)
+    n_ex = len(train_seqs)
     mb = max(1, min(int(micro_batch_size), n_ex))
     repeated_tokens = 0
     for step_idx in range(max(1, int(steps))):
         start_i = (step_idx * mb) % n_ex
-        batch_pairs = [encoded[(start_i + j) % n_ex] for j in range(mb)]
+        batch_pairs = [train_seqs[(start_i + j) % n_ex] for j in range(mb)]
         b_width = max(len(x) for x, _ in batch_pairs)
         repeated_tokens += sum(len(x) for x, _ in batch_pairs)
         xb = torch.tensor([x + [0] * (b_width - len(x)) for x, _ in batch_pairs], dtype=torch.long, device=dev)
@@ -302,7 +331,6 @@ def run_scaled_30m_pretraining(
         finite_ok = bool(torch.isfinite(check_logits).all().item())
 
     elapsed = round(time.perf_counter() - t0, 3)
-    unique_tokens = sum(len(x) for x, _ in encoded)
     ru_max = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     peak_rss_mb = round(ru_max / (1024.0 * 1024.0) if os.uname().sysname == "Darwin" else ru_max / 1024.0, 2)
     est_flops = int(6 * param_counts["total_parameters"] * repeated_tokens)
@@ -313,6 +341,8 @@ def run_scaled_30m_pretraining(
         "tier": str(tier),
         "device": str(dev),
         "micro_batch_size": mb,
+        "pack_sequences": bool(pack_sequences),
+        "packed_sequence_count": len(train_seqs),
         "tokenizer_mode": tokenizer_mode,
         "tokenizer_sha256": tokenizer.vocab_sha256,
         "vocab_size": int(tokenizer.vocab_size),

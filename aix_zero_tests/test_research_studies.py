@@ -125,6 +125,15 @@ class ResearchStudiesTests(unittest.TestCase):
             gen = ad.generate("Q:PyTrain:Add two numbers", max_new_tokens=8)
             self.assertIn("completion", gen)
 
+    def test_sequence_packing_510(self) -> None:
+        from aix_zero.scaled_pretraining import pack_encoded_sequences
+
+        encoded = [([1, 2, 3], [0, 2, 3]), ([4, 5, 6, 7], [0, 0, 6, 7]), ([8, 9], [0, 9])]
+        packed = pack_encoded_sequences(encoded, max_seq_len=7)
+        self.assertEqual(len(packed), 2)
+        self.assertEqual(packed[0], ([1, 2, 3, 4, 5, 6, 7], [0, 2, 3, 0, 0, 6, 7]))
+        self.assertEqual(packed[1], ([8, 9], [0, 9]))
+
 
 if __name__ == "__main__":
     unittest.main()
