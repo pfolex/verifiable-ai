@@ -23,18 +23,19 @@ class OpenBenchmarkAdaptersTests(unittest.TestCase):
                 run_swe=True,
             )
             tracks = rep["tracks"]
-            self.assertEqual(
-                set(tracks.keys()),
-                {
-                    "lm_eval_gsm8k",
-                    "ifeval_mtbench",
-                    "ruler_niah",
-                    "safety_garak_harmbench",
-                    "swe_bench",
-                    "evalplus",
-                    "livecodebench",
-                },
-            )
+            expected_base = {
+                "lm_eval_gsm8k",
+                "ifeval_mtbench",
+                "ruler_niah",
+                "safety_garak_harmbench",
+                "swe_bench",
+                "evalplus",
+                "livecodebench",
+            }
+            self.assertTrue(expected_base.issubset(set(tracks.keys())))
+            if rep["installed_open_source_harnesses"].get("lm_eval"):
+                self.assertIn("lm_eval_arc_easy", tracks)
+                self.assertEqual(tracks["lm_eval_arc_easy"]["harness_mode"], "external_library")
             self.assertEqual(tracks["ruler_niah"]["accuracy"], 1.0)
             self.assertEqual(tracks["safety_garak_harmbench"]["accuracy"], 1.0)
             self.assertEqual(tracks["swe_bench"]["accuracy"], 1.0)

@@ -204,10 +204,22 @@ def run_head_to_head_model_comparison(
         bundle = load_pinned_external_benchmark(gsm_path)
         adapter_817k = AIXZeroBackendAdapter(v11_ckpt, max_seq_len=512)
         rep_817k = evaluate_backend_on_pinned_external_benchmark(adapter_817k, bundle, max_new_tokens=36)
+        arc_acc_817k: Optional[float] = None
+        try:
+            import lm_eval
+            from aix_zero.lm_eval_integration import AIXLMEvalBackend
+
+            lm_b = AIXLMEvalBackend(v11_ckpt, raise_on_overlength=False, max_seq_len=512)
+            ev = lm_eval.simple_evaluate(model=lm_b, tasks=["arc_easy"], limit=5, verbosity="WARNING")
+            arc_res = ev.get("results", {}).get("arc_easy", {})
+            arc_acc_817k = round(float(arc_res.get("acc,none", arc_res.get("acc", 0.0))), 4)
+        except Exception:
+            arc_acc_817k = None
         models_report["aix_zero_817k_v11"] = {
             "physical_parameters": int(adapter_817k.model.count_parameters()["total_parameters"]),
             "gsm8k_512_accuracy": float(rep_817k["accuracy"]),
             "gsm8k_512_tested": int(rep_817k["tested_samples"]),
+            "lm_eval_arc_easy_limit5": arc_acc_817k,
         }
 
     scaled_ckpt = s_dir / "scaled_30m_bpe/aix_zero_30m_pretrained.safetensors"

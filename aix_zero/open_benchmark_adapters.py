@@ -249,6 +249,25 @@ def run_all_open_source_benchmarks(
         "ruler_niah": _eval_ruler_niah_probe(),
         "safety_garak_harmbench": _eval_safety_injection_probe(),
     }
+    if installed.get("lm_eval") and v11_ckpt_path.is_file():
+        try:
+            import lm_eval
+            from aix_zero.lm_eval_integration import AIXLMEvalBackend
+
+            ov = live_backbone_path if (live_backbone_path is not None and live_backbone_path.is_file()) else None
+            lm_b = AIXLMEvalBackend(v11_ckpt_path, state_dict_override_path=ov, raise_on_overlength=False, max_seq_len=512)
+            ev = lm_eval.simple_evaluate(model=lm_b, tasks=["arc_easy"], limit=5, verbosity="WARNING")
+            arc_res = ev.get("results", {}).get("arc_easy", {})
+            arc_acc = float(arc_res.get("acc,none", arc_res.get("acc", 0.0)))
+            tracks["lm_eval_arc_easy"] = {
+                "track": "lm_eval_arc_easy",
+                "harness_mode": "external_library",
+                "correct": int(round(arc_acc * 5)),
+                "total": 5,
+                "accuracy": round(arc_acc, 4),
+            }
+        except Exception:
+            pass
     if run_swe:
         tracks.update(_eval_evalplus_and_livecodebench_probes())
 
