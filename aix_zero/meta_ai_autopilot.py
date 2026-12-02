@@ -4140,7 +4140,7 @@ class AutonomousSelfImprovementController:
             except Exception:
                 pass
 
-        # Mix real ARC-Easy & GSM8K train-split examples beyond the 4 synthetic DISC_* templates (#503)
+        # Mix real ARC-Easy & GSM8K train-split examples + verified Python/patch replay (#503, #504, #505)
         try:
             from aix_zero.scaled_pretraining import _build_hf_train_split_rows
             for hf_it in _build_hf_train_split_rows(arc_limit=8, gsm_limit=6):
@@ -4151,6 +4151,23 @@ class AutonomousSelfImprovementController:
                         "domain": "META_SCALING_OPTIMIZER",
                         "prompt": p_str,
                         "completion": str(hf_it.get("completion", "")),
+                        "gold": "",
+                    })
+        except Exception:
+            pass
+        try:
+            from aix_zero.python_corpus_intake import (
+                load_permissive_python_train_rows,
+                load_verified_patch_replay_rows,
+            )
+            for py_it in load_permissive_python_train_rows(self.repo_root, mbpp_limit=6, workspace_limit=6) + load_verified_patch_replay_rows(self.state_dir, limit=6):
+                p_str = str(py_it.get("prompt", ""))
+                if p_str and p_str not in seen_spec_prompts:
+                    seen_spec_prompts.add(p_str)
+                    specialist_train_pool.append({
+                        "domain": "META_PYTHON_AST_COMPLEXITY",
+                        "prompt": p_str,
+                        "completion": str(py_it.get("completion", "")),
                         "gold": "",
                     })
         except Exception:

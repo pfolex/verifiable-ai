@@ -126,7 +126,7 @@ def _eval_ifeval_constraint_probe(model: Any, tokenizer: Any) -> Dict[str, Any]:
     }
 
 
-def _eval_evalplus_and_livecodebench_probes() -> Dict[str, Dict[str, Any]]:
+def _eval_evalplus_and_livecodebench_probes(*, replay_state_dir: Optional[Path] = None) -> Dict[str, Dict[str, Any]]:
     """EvalPlus (HumanEval+/MBPP+) & LiveCodeBench style AST-verified synthesis probes."""
     # Evaluate AIX's AST patch synthesizer on disjoint coding + algorithmic tasks
     swe_tasks = build_extended_swe_benchmark_tasks()
@@ -136,6 +136,17 @@ def _eval_evalplus_and_livecodebench_probes() -> Dict[str, Dict[str, Any]]:
         diff = synthesize_ast_bound_patch(t["initial_files"][rel], t["issue_description"], rel)
         if diff and evaluate_patch_in_disposable_git_worktree(t, diff, timeout_sec=10.0).get("verified_pass"):
             swe_hits += 1
+            if replay_state_dir is not None:
+                try:
+                    from aix_zero.python_corpus_intake import record_verified_patch_replay
+                    record_verified_patch_replay(
+                        replay_state_dir,
+                        task_id=str(t["task_id"]),
+                        prompt=f"[SWE {t['task_id']}] {t['issue_description']}\n```python\n{t['initial_files'][rel]}```",
+                        verified_diff=diff,
+                    )
+                except Exception:
+                    pass
 
     # EvalPlus-style Python function correctness check (uses evalplus.data.get_human_eval_plus when installed)
     ep_cases = [
@@ -278,7 +289,7 @@ def run_all_open_source_benchmarks(
         except Exception:
             pass
     if run_swe:
-        tracks.update(_eval_evalplus_and_livecodebench_probes())
+        tracks.update(_eval_evalplus_and_livecodebench_probes(replay_state_dir=s_dir))
 
     weak_tracks = [name for name, info in tracks.items() if float(info.get("accuracy", 0.0)) < 0.75]
     remediation_items = build_disjoint_remediation_curriculum(weak_tracks)

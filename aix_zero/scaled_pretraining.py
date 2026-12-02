@@ -202,6 +202,15 @@ def run_scaled_30m_pretraining(
         items.extend(_build_disjoint_english_math_rows(32))
         if include_hf_train_splits:
             items.extend(_build_hf_train_split_rows(arc_limit=240, gsm_limit=120))
+        try:
+            from aix_zero.python_corpus_intake import (
+                load_permissive_python_train_rows,
+                load_verified_patch_replay_rows,
+            )
+            items.extend(load_permissive_python_train_rows(repo_root, mbpp_limit=40, workspace_limit=30))
+            items.extend(load_verified_patch_replay_rows(repo_root / "aix_zero/autopilot_state", limit=20))
+        except Exception:
+            pass
     items = items[: max(1, int(batch_limit))]
     encoded: List[tuple[List[int], List[int]]] = []
     for it in items:
