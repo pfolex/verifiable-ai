@@ -214,6 +214,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_lb.add_argument("--task", default="arc_easy")
     p_lb.add_argument("--limit", type=int, default=20)
 
+    p_ls = sub.add_parser("learning-study", help="Run preregistered 3-seed learning & retention reproduction study (#508)")
+    p_ls.add_argument("--steps", type=int, default=12)
+
+    p_cs = sub.add_parser("coding-study", help="Run 3-arm base vs untrained AIX vs trained AIX coding study (#509)")
+    p_cs.add_argument("--steps", type=int, default=8)
+
     p_scratch = sub.add_parser("train-scratch", help="Run reproducible random-initialized reasoning baseline (#448 / Goal #5)")
     p_scratch.add_argument("--output-dir", type=Path, default=Path("aix_zero/autopilot_state/scratch_baseline"))
     p_scratch.add_argument("--steps", type=int, default=20)
@@ -356,6 +362,7 @@ def main(argv: Optional[List[str]] = None) -> int:
 
         print(f"AIX Status    : {state_str}{pid_str} | Cycle #{cycles}")
         print(f"Parameters    : {params:,} effective params (LoRA rank r={rank})")
+        print("Active Model  : 817,410 physical params (v11 134-tok, pinned) + LoRA cartridges | Research tiers: 7.5M & 37.5M BPE")
         print(f"Expertise     : {cert_subj}/{total_subj} Certified SME Subjects (+{dyn_subj} discovered | latest: {newest_subj})")
         if tr_pre is not None and tr_post is not None:
             print(f"Training Loss : {tr_pre:.4f} -> {tr_post:.4f} ({tr_post - tr_pre:+.4f})")
@@ -927,6 +934,29 @@ def main(argv: Optional[List[str]] = None) -> int:
             repo_root=repo_root,
             task=str(args.task),
             limit=int(args.limit),
+        )
+        print(json.dumps(rep, indent=2))
+        return 0
+
+    if args.command == "learning-study":
+        from aix_zero.learning_reproduction_study import run_preregistered_learning_study
+        repo_root = Path(__file__).resolve().parents[1]
+        rep = run_preregistered_learning_study(
+            checkpoint_path=repo_root / "aix_zero/checkpoints/aix_zero_v11_kip.safetensors",
+            output_dir=ctrl.state_dir / "learning_study",
+            steps=int(args.steps),
+        )
+        print(json.dumps(rep, indent=2))
+        return 0
+
+    if args.command == "coding-study":
+        from aix_zero.coding_three_arm_study import run_coding_three_arm_study
+        repo_root = Path(__file__).resolve().parents[1]
+        rep = run_coding_three_arm_study(
+            checkpoint_path=repo_root / "aix_zero/checkpoints/aix_zero_v11_kip.safetensors",
+            repo_root=repo_root,
+            output_dir=ctrl.state_dir / "coding_study",
+            train_steps=int(args.steps),
         )
         print(json.dumps(rep, indent=2))
         return 0

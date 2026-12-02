@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from pathlib import Path
+import resource
 import time
 from typing import Any, Dict, List, Optional
 
@@ -174,17 +176,22 @@ def run_scaled_30m_pretraining(
     dev = select_training_device(device)
     model = AIXZeroModel(cfg).to(dev)
     ckpt_path = out_dir / "aix_zero_30m_pretrained.safetensors"
+    resumed_from_sha256: Optional[str] = None
     if resume_if_exists and ckpt_path.is_file():
         from safetensors.torch import load_file
         try:
             st_prev = load_file(str(ckpt_path))
             if st_prev.get("token_emb.weight", torch.empty(0)).shape[0] == tokenizer.vocab_size:
                 model.load_state_dict(st_prev, strict=True)
+                resumed_from_sha256 = hashlib.sha256(ckpt_path.read_bytes()).hexdigest()
         except Exception:
             pass
     param_counts = model.count_parameters()
     if str(tier).lower() != "8m" and param_counts["total_parameters"] < 30_000_000:
         raise RuntimeError(f"Expected >= 30M parameters, got {param_counts['total_parameters']}")
+
+    # Fixed held-out validation slice (never trained on) for controlled pre/post loss (#510)
+    fixed_val_raw = list(build_meta_ai_self_improvement_curriculum(cycle_index=9999))[:12]
 
     items = list(build_meta_ai_self_improvement_curriculum(cycle_index=1))
     if include_subject_packs:
@@ -213,6 +220,7 @@ def run_scaled_30m_pretraining(
             pass
     items = items[: max(1, int(batch_limit))]
     encoded: List[tuple[List[int], List[int]]] = []
+    truncated_or_skipped = 0
     for it in items:
         p_ids = tokenizer.encode(it["prompt"], add_bos=True, add_eos=False)
         c_ids = tokenizer.encode(it["completion"], add_bos=False, add_eos=True)
@@ -220,6 +228,27 @@ def run_scaled_30m_pretraining(
         lbls = [0] * len(p_ids) + c_ids
         if len(full) <= cfg.max_seq_len:
             encoded.append((full, lbls))
+        else:
+            truncated_or_skipped += 1
+
+    val_encoded: List[tuple[List[int], List[int]]] = []
+    for vit in fixed_val_raw:
+        vp = tokenizer.encode(vit["prompt"], add_bos=True, add_eos=False)
+        vc = tokenizer.encode(vit["completion"], add_bos=False, add_eos=True)
+        if len(vp) + len(vc) <= cfg.max_seq_len:
+            val_encoded.append((vp + vc, [0] * len(vp) + vc))
+
+    def _eval_fixed_val_loss() -> Optional[float]:
+        if not val_encoded:
+            return None
+        model.eval()
+        vw = max(len(x) for x, _ in val_encoded)
+        vx = torch.tensor([x + [0] * (vw - len(x)) for x, _ in val_encoded], dtype=torch.long, device=dev)
+        vy = torch.tensor([y + [0] * (vw - len(y)) for _, y in val_encoded], dtype=torch.long, device=dev)
+        with torch.no_grad():
+            return round(float(model(vx, labels=vy)["loss"].item()), 6)
+
+    fixed_val_loss_before = _eval_fixed_val_loss()
 
     opt = torch.optim.AdamW(model.parameters(), lr=float(lr), weight_decay=0.01)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=max(1, int(steps)), eta_min=max(1e-5, float(lr) * 0.1))
@@ -227,10 +256,12 @@ def run_scaled_30m_pretraining(
     losses: List[float] = []
     n_ex = len(encoded)
     mb = max(1, min(int(micro_batch_size), n_ex))
+    repeated_tokens = 0
     for step_idx in range(max(1, int(steps))):
         start_i = (step_idx * mb) % n_ex
         batch_pairs = [encoded[(start_i + j) % n_ex] for j in range(mb)]
         b_width = max(len(x) for x, _ in batch_pairs)
+        repeated_tokens += sum(len(x) for x, _ in batch_pairs)
         xb = torch.tensor([x + [0] * (b_width - len(x)) for x, _ in batch_pairs], dtype=torch.long, device=dev)
         yb = torch.tensor([y + [0] * (b_width - len(y)) for _, y in batch_pairs], dtype=torch.long, device=dev)
         opt.zero_grad(set_to_none=True)
@@ -240,6 +271,8 @@ def run_scaled_30m_pretraining(
         opt.step()
         sched.step()
         losses.append(round(float(loss.detach().item()), 6))
+
+    fixed_val_loss_after = _eval_fixed_val_loss()
 
     ckpt_path = out_dir / "aix_zero_30m_pretrained.safetensors"
     state_to_save = {k: v.detach().cpu().contiguous() for k, v in model.state_dict().items()}
@@ -268,21 +301,39 @@ def run_scaled_30m_pretraining(
         check_logits = reloaded(sample_x)["logits"]
         finite_ok = bool(torch.isfinite(check_logits).all().item())
 
+    elapsed = round(time.perf_counter() - t0, 3)
+    unique_tokens = sum(len(x) for x, _ in encoded)
+    ru_max = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    peak_rss_mb = round(ru_max / (1024.0 * 1024.0) if os.uname().sysname == "Darwin" else ru_max / 1024.0, 2)
+    est_flops = int(6 * param_counts["total_parameters"] * repeated_tokens)
+
     report = {
         "schema_version": "1.0.0",
         "checkpoint_path": str(ckpt_path),
+        "tier": str(tier),
         "device": str(dev),
         "micro_batch_size": mb,
         "tokenizer_mode": tokenizer_mode,
+        "tokenizer_sha256": tokenizer.vocab_sha256,
         "vocab_size": int(tokenizer.vocab_size),
+        "resumed_from_sha256": resumed_from_sha256,
         "examples_used": len(encoded),
+        "truncated_or_skipped_count": truncated_or_skipped,
+        "unique_tokens": unique_tokens,
+        "repeated_tokens": repeated_tokens,
+        "throughput_tokens_per_sec": round(repeated_tokens / max(0.001, elapsed), 2),
+        "peak_rss_mb": peak_rss_mb,
+        "estimated_flops_6nt": est_flops,
         "physical_parameters": int(param_counts["total_parameters"]),
         "max_seq_len": int(cfg.max_seq_len),
         "steps": len(losses),
         "initial_loss": losses[0],
         "final_loss": losses[-1],
+        "fixed_val_examples": len(val_encoded),
+        "fixed_val_loss_before": fixed_val_loss_before,
+        "fixed_val_loss_after": fixed_val_loss_after,
         "reload_verified": finite_ok,
-        "elapsed_seconds": round(time.perf_counter() - t0, 3),
+        "elapsed_seconds": elapsed,
     }
     (out_dir / "scaled_30m_report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     return report
