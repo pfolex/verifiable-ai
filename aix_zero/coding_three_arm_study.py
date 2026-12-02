@@ -6,11 +6,14 @@ the frozen 6-task `heldout_eval` SWE suite with strict split isolation.
 
 from __future__ import annotations
 
+import ast
 from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
 import resource
+import subprocess
+import sys
 import time
 from typing import Any, Dict, List
 
@@ -31,6 +34,79 @@ def _peak_rss_mb() -> float:
     return round(ru / (1024.0 * 1024.0) if os.uname().sysname == "Darwin" else ru / 1024.0, 2)
 
 
+def _extract_python_code(raw: str) -> str:
+    txt = raw.strip()
+    if "```python" in txt:
+        txt = txt.split("```python", 1)[1]
+    elif "```" in txt:
+        txt = txt.split("```", 1)[1]
+    if "```" in txt:
+        txt = txt.split("```", 1)[0]
+    return txt.strip()
+
+
+def _evaluate_mbpp_neural(
+    adapter: AIXZeroBackendAdapter,
+    *,
+    limit: int = 4,
+    max_new_tokens: int = 128,
+) -> Dict[str, Any]:
+    """Evaluate raw neural Python synthesis on disjoint MBPP `test` split (no orchestration)."""
+    if int(limit) <= 0:
+        return {"available": False, "passed": 0, "ast_valid": 0, "total": 0, "records": []}
+    try:
+        from datasets import load_dataset
+        ds = load_dataset("google-research-datasets/mbpp", "full", split=f"test[:{int(limit)}]")
+    except Exception as exc:
+        return {"available": False, "error": str(exc), "passed": 0, "ast_valid": 0, "total": 0, "records": []}
+
+    records: List[Dict[str, Any]] = []
+    ast_valid = 0
+    passed = 0
+    for ex in ds:
+        prompt = f"Q:PyTrain:{str(ex.get('text', '')).strip()}\n```python\n"
+        gen = adapter.generate(prompt, max_new_tokens=int(max_new_tokens))
+        code = _extract_python_code(str(gen["completion"]))
+        syntax_ok = False
+        tests_ok = False
+        if code:
+            try:
+                ast.parse(code)
+                syntax_ok = True
+            except SyntaxError:
+                syntax_ok = False
+        if syntax_ok:
+            ast_valid += 1
+            script = code + "\n" + "\n".join(str(t) for t in ex.get("test_list", []))
+            try:
+                proc = subprocess.run(
+                    [sys.executable, "-c", script],
+                    capture_output=True,
+                    text=True,
+                    timeout=5.0,
+                )
+                tests_ok = proc.returncode == 0
+            except Exception:
+                tests_ok = False
+        if tests_ok:
+            passed += 1
+        records.append({
+            "task_id": int(ex.get("task_id", -1)),
+            "ast_valid": syntax_ok,
+            "tests_passed": tests_ok,
+            "preview": code[:120],
+        })
+    total = len(records)
+    return {
+        "available": True,
+        "passed": passed,
+        "ast_valid": ast_valid,
+        "total": total,
+        "pass_rate": round(passed / max(1, total), 4),
+        "records": records,
+    }
+
+
 def run_coding_three_arm_study(
     *,
     checkpoint_path: Path,
@@ -39,6 +115,7 @@ def run_coding_three_arm_study(
     train_steps: int = 8,
     lr: float = 1e-3,
     max_new_tokens: int = 128,
+    mbpp_test_limit: int = 4,
 ) -> Dict[str, Any]:
     """Compare Base Model vs. Untrained AIX Agent vs. Trained AIX Agent on frozen 6-task SWE suite (#509)."""
     t0 = time.perf_counter()
@@ -129,8 +206,11 @@ def run_coding_three_arm_study(
     arm2 = _run_arm("arm_2_untrained_aix_agent", base_adapter, use_aix_orchestration=True)
     arm3 = _run_arm("arm_3_trained_aix_agent", reloaded_adapter, use_aix_orchestration=True)
 
+    mbpp_base = _evaluate_mbpp_neural(base_adapter, limit=int(mbpp_test_limit), max_new_tokens=int(max_new_tokens))
+    mbpp_trained = _evaluate_mbpp_neural(reloaded_adapter, limit=int(mbpp_test_limit), max_new_tokens=int(max_new_tokens))
+
     report = {
-        "schema_version": "1.0.0",
+        "schema_version": "1.1.0",
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "checkpoint": str(ckpt),
         "disjoint_train_examples": len(train_examples),
@@ -139,6 +219,10 @@ def run_coding_three_arm_study(
             "base_model": arm1,
             "untrained_aix_agent": arm2,
             "trained_aix_agent": arm3,
+        },
+        "neural_only_mbpp_eval": {
+            "base_model": mbpp_base,
+            "trained_aix_agent": mbpp_trained,
         },
         "peak_rss_mb": _peak_rss_mb(),
         "elapsed_seconds": round(time.perf_counter() - t0, 3),

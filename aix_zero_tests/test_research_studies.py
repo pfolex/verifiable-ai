@@ -54,6 +54,9 @@ class ResearchStudiesTests(unittest.TestCase):
             self.assertEqual(rep["arms"]["base_model"]["verified"], 0)
             self.assertEqual(rep["arms"]["untrained_aix_agent"]["verified"], 6)
             self.assertEqual(rep["arms"]["trained_aix_agent"]["verified"], 6)
+            self.assertIn("neural_only_mbpp_eval", rep)
+            self.assertIn("base_model", rep["neural_only_mbpp_eval"])
+            self.assertIn("trained_aix_agent", rep["neural_only_mbpp_eval"])
             self.assertTrue((Path(tmp) / "coding_three_arm_study_report.json").is_file())
 
     def test_kv_cache_equivalence_and_long_generation(self) -> None:
