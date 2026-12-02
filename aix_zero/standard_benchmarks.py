@@ -93,7 +93,7 @@ def evaluate_ai_coding_expression_suite(
     model: AIXZeroModel,
     tokenizer: Any,
     *,
-    train_steps: int = 140,
+    train_steps: int = 160,
     lr: float = 5e-3,
     seed: int = 42,
 ) -> Dict[str, Any]:
@@ -166,6 +166,9 @@ def evaluate_ai_coding_expression_suite(
             ("sgd_var2_aux", f"SGD: p minus {k} times lr times g.", f"p-{k}*lr*g"),
             ("linear_var2_aux", f"Linear: {k} times x plus d.", f"{k}*x+d"),
             ("lora_var2_aux", f"LoRA: base plus {k}/r times u times b.", f"base+{k}/r*u*b"),
+            ("sgd_var3_aux", f"SGD: w minus {k} times eta times g.", f"w-{k}*eta*g"),
+            ("linear_var3_aux", f"Linear: {k} times z plus b.", f"{k}*z+b"),
+            ("lora_var3_aux", f"LoRA: root plus {k}/r times a times b.", f"root+{k}/r*a*b"),
         ):
             aux_train_rows.append(
                 {
@@ -231,7 +234,7 @@ def run_standard_ai_benchmark_suites(
     *,
     cycle_index: Optional[int] = None,
     include_swe_three_arm: bool = True,
-    ai_coding_steps: int = 140,
+    ai_coding_steps: int = 160,
     output_path: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """Run AIX's unified multi-suite benchmark evaluation (`#263`, `#428`, `#430`, `#432`, PR `#436`).

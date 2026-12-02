@@ -4172,7 +4172,7 @@ class AutonomousSelfImprovementController:
         ):
             if candidate_dom not in rotating_specialist_domains:
                 rotating_specialist_domains.append(candidate_dom)
-            if len(rotating_specialist_domains) >= 5:
+            if len(rotating_specialist_domains) >= (8 if weak_dev_domains else 5):
                 break
 
         from aix_zero.skill_registry import CanonicalSkillRegistry, normalize_skill_id_and_alias

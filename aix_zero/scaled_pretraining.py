@@ -185,23 +185,18 @@ def run_scaled_30m_pretraining(
         if len(full) <= cfg.max_seq_len:
             encoded.append((full, lbls))
 
-    width = max(len(x) for x, _ in encoded)
-    inputs = torch.tensor([x + [0] * (width - len(x)) for x, _ in encoded], dtype=torch.long, device=dev)
-    labels = torch.tensor([y + [0] * (width - len(y)) for _, y in encoded], dtype=torch.long, device=dev)
-
     opt = torch.optim.AdamW(model.parameters(), lr=float(lr), weight_decay=0.01)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=max(1, int(steps)), eta_min=max(1e-5, float(lr) * 0.1))
     model.train()
     losses: List[float] = []
-    mb = max(1, min(int(micro_batch_size), inputs.shape[0]))
+    n_ex = len(encoded)
+    mb = max(1, min(int(micro_batch_size), n_ex))
     for step_idx in range(max(1, int(steps))):
-        start_i = (step_idx * mb) % inputs.shape[0]
-        end_i = start_i + mb
-        if end_i <= inputs.shape[0]:
-            xb, yb = inputs[start_i:end_i], labels[start_i:end_i]
-        else:
-            xb = torch.cat([inputs[start_i:], inputs[: end_i - inputs.shape[0]]], dim=0)
-            yb = torch.cat([labels[start_i:], labels[: end_i - labels.shape[0]]], dim=0)
+        start_i = (step_idx * mb) % n_ex
+        batch_pairs = [encoded[(start_i + j) % n_ex] for j in range(mb)]
+        b_width = max(len(x) for x, _ in batch_pairs)
+        xb = torch.tensor([x + [0] * (b_width - len(x)) for x, _ in batch_pairs], dtype=torch.long, device=dev)
+        yb = torch.tensor([y + [0] * (b_width - len(y)) for _, y in batch_pairs], dtype=torch.long, device=dev)
         opt.zero_grad(set_to_none=True)
         loss = model(xb, labels=yb)["loss"]
         loss.backward()
@@ -233,7 +228,8 @@ def run_scaled_30m_pretraining(
         reloaded.load_state_dict(st, strict=True)
     reloaded.eval()
     with torch.no_grad():
-        check_logits = reloaded(inputs[:1, : min(64, inputs.shape[1])].cpu())["logits"]
+        sample_x = torch.tensor([encoded[0][0][:64]], dtype=torch.long)
+        check_logits = reloaded(sample_x)["logits"]
         finite_ok = bool(torch.isfinite(check_logits).all().item())
 
     report = {
