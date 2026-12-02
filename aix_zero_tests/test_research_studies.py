@@ -101,6 +101,30 @@ class ResearchStudiesTests(unittest.TestCase):
             self.assertEqual(ids_cached, ids_uncached)
             self.assertAlmostEqual(val_c, val_u, places=5)
 
+    def test_bpe_checkpoint_adapter_loading(self) -> None:
+        from aix_zero.backend_interface import AIXZeroBackendAdapter
+        from aix_zero.scaled_pretraining import run_scaled_30m_pretraining
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            rep = run_scaled_30m_pretraining(
+                output_dir=out,
+                steps=1,
+                batch_limit=4,
+                micro_batch_size=4,
+                device="cpu",
+                tier="8m",
+                tokenizer_mode="bpe",
+                resume_if_exists=False,
+            )
+            ad = AIXZeroBackendAdapter(Path(rep["checkpoint_path"]))
+            info = ad.inspect_model()
+            self.assertEqual(info["vocab_size"], 1024)
+            self.assertEqual(info["context_limit"], 1024)
+            self.assertEqual(info["physical_parameters"], rep["physical_parameters"])
+            gen = ad.generate("Q:PyTrain:Add two numbers", max_new_tokens=8)
+            self.assertIn("completion", gen)
+
 
 if __name__ == "__main__":
     unittest.main()

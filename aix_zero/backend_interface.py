@@ -96,6 +96,7 @@ class AIXZeroBackendAdapter(ModelBackendAdapter):
         state_dict_override_path: Optional[Path] = None,
         max_seq_len: Optional[int] = None,
         rope_scaling_type: str = "ntk",
+        tokenizer_path: Optional[Path] = None,
     ) -> None:
         self.checkpoint_path = Path(checkpoint_path)
         if self.checkpoint_path.suffix.lower() == ".gguf":
@@ -111,11 +112,40 @@ class AIXZeroBackendAdapter(ModelBackendAdapter):
                 "instead of silent format conversion."
             )
 
-        self.model, self.tokenizer = load_v11(
-            self.checkpoint_path,
-            max_seq_len=max_seq_len,
-            rope_scaling_type=rope_scaling_type,
-        )
+        bpe_tok_path = Path(tokenizer_path) if tokenizer_path is not None else (self.checkpoint_path.parent / "bpe_tokenizer.json")
+        loaded_bpe = False
+        if bpe_tok_path.is_file() and self.checkpoint_path.suffix.lower() == ".safetensors":
+            from safetensors import safe_open
+            from safetensors.torch import load_file
+            from aix_zero.bpe_tokenizer import AIXSubwordTokenizer
+            from aix_zero.checkpoint_registry import infer_config_from_state_dict
+
+            bpe_tok = AIXSubwordTokenizer.load(bpe_tok_path)
+            st = load_file(str(self.checkpoint_path))
+            emb_vocab = int(st["token_emb.weight"].shape[0])
+            if tokenizer_path is not None and emb_vocab != bpe_tok.vocab_size:
+                raise ValueError(
+                    f"Tokenizer vocab_size={bpe_tok.vocab_size} does not match checkpoint token_emb={emb_vocab}"
+                )
+            if emb_vocab == bpe_tok.vocab_size:
+                cfg = infer_config_from_state_dict(st)
+                with safe_open(str(self.checkpoint_path), framework="pt", device="cpu") as sf:
+                    meta = sf.metadata() or {}
+                if meta.get("max_seq_len"):
+                    cfg.max_seq_len = int(meta["max_seq_len"])
+                self.model = AIXZeroModel(cfg)
+                self.model.load_state_dict(st, strict=True)
+                if max_seq_len is not None and int(max_seq_len) != int(self.model.config.max_seq_len):
+                    self.model.extend_context(int(max_seq_len), rope_scaling_type=rope_scaling_type)
+                self.tokenizer = bpe_tok
+                loaded_bpe = True
+
+        if not loaded_bpe:
+            self.model, self.tokenizer = load_v11(
+                self.checkpoint_path,
+                max_seq_len=max_seq_len,
+                rope_scaling_type=rope_scaling_type,
+            )
         self.checkpoint_format = "aix_zero_safetensors"
         self.loaded_from = str(self.checkpoint_path)
         if state_dict_override_path is not None:
