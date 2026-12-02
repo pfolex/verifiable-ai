@@ -138,13 +138,28 @@ class MillionTokenWorkspace:
         tenant_id: str = "default",
         top_k: int = 3,
         max_context_tokens: Optional[int] = None,
+        episodic_hints: Optional[Sequence[str]] = None,
+        episodic_memory_path: Optional[Path] = None,
     ) -> Dict[str, Any]:
-        """Retrieve bounded supporting passages, detect conflicts, and abstain if unsupported."""
+        """Retrieve bounded supporting passages (optionally reranked by episodic hints), detect conflicts, and abstain if unsupported."""
         manifest = self.load_and_verify_index()
         if manifest.get("tenant_id") != tenant_id:
             raise PermissionError(f"Tenant boundary violation: index={manifest.get('tenant_id')!r}, query={tenant_id!r}")
 
         q_terms = {w.lower() for w in re.findall(r"\w+", question) if len(w) >= 3}
+        hint_terms = {w.lower() for h in (episodic_hints or []) for w in re.findall(r"\w+", str(h)) if len(w) >= 4}
+        if episodic_memory_path is not None and Path(episodic_memory_path).is_file():
+            try:
+                mem_rows = json.loads(Path(episodic_memory_path).read_text(encoding="utf-8"))
+                if isinstance(mem_rows, list):
+                    for row in mem_rows[-25:]:
+                        if isinstance(row, dict) and row.get("verified", True):
+                            for w in re.findall(r"\w+", str(row.get("prompt", ""))):
+                                if len(w) >= 4:
+                                    hint_terms.add(w.lower())
+            except Exception:
+                pass
+
         scored: List[tuple[int, Dict[str, Any]]] = []
         with self.chunks_path.open("r", encoding="utf-8") as fh:
             for line in fh:
@@ -154,7 +169,8 @@ class MillionTokenWorkspace:
                 text_l = rec["text"].lower()
                 hits = sum(1 for t in q_terms if t in text_l)
                 if hits > 0:
-                    scored.append((hits, rec))
+                    hint_hits = sum(1 for t in hint_terms if t in text_l)
+                    scored.append((hits * 10 + hint_hits, rec))
 
         scored.sort(key=lambda pair: (-pair[0], pair[1]["chunk_id"]))
         budget = int(max_context_tokens or self.native_model_context_tokens)

@@ -35,9 +35,24 @@ from aix_zero.swe_three_arm_benchmark import (
 
 
 def detect_installed_benchmark_packages() -> Dict[str, bool]:
-    """Detect which external open-source benchmark libraries are installed in the current env."""
+    """Detect which external open-source benchmark libraries are installed in the current or bridge env."""
     pkgs = ("lm_eval", "evalplus", "lighteval", "datasets", "inspect_ai")
-    return {p: importlib.util.find_spec(p) is not None for p in pkgs}
+    found = {p: importlib.util.find_spec(p) is not None for p in pkgs}
+    bridge_py = Path("/tmp/aix-hf-test-venv/bin/python")
+    if not found["lm_eval"] and bridge_py.is_file():
+        import subprocess
+        try:
+            proc = subprocess.run(
+                [str(bridge_py), "-c", "import lm_eval; print('OK')"],
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+            if proc.returncode == 0 and "OK" in proc.stdout:
+                found["lm_eval_bridge"] = True
+        except Exception:
+            found["lm_eval_bridge"] = False
+    return found
 
 
 def _eval_ruler_niah_probe(needle_tokens: int = 4096) -> Dict[str, Any]:

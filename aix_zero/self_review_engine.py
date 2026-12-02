@@ -178,12 +178,47 @@ def _synthesize_safe_smoke_test_patch(repo_root: Path, mod_name: str) -> Tuple[s
     return rel_test, test_code, diff
 
 
+def _synthesize_unused_import_fix(repo_root: Path, rel_path: str, line_no: int, symbol: str) -> Optional[Tuple[str, str, str]]:
+    """Safely remove a single-line unused import if `ast.parse` remains valid (#499)."""
+    src_path = repo_root / rel_path
+    orig = src_path.read_text(encoding="utf-8")
+    lines = orig.splitlines(keepends=True)
+    idx = int(line_no) - 1
+    if not (0 <= idx < len(lines)):
+        return None
+    target_line = lines[idx]
+    stripped = target_line.strip()
+    if stripped not in (f"import {symbol}", f"from {stripped.split(' import ')[0][5:] if ' import ' in stripped else ''} import {symbol}"):
+        # Handle simple single-symbol lines only; skip multi-line or multi-alias imports safely
+        if "," in stripped or "(" in stripped or "\\" in stripped:
+            return None
+        if f"import {symbol}" not in stripped:
+            return None
+    new_src = "".join(lines[:idx] + lines[idx + 1 :])
+    try:
+        ast.parse(new_src, filename=rel_path)
+    except SyntaxError:
+        return None
+    diff = "".join(
+        difflib.unified_diff(
+            orig.splitlines(keepends=True),
+            new_src.splitlines(keepends=True),
+            fromfile=f"a/{rel_path}",
+            tofile=f"b/{rel_path}",
+        )
+    )
+    if not diff:
+        return None
+    return rel_path, new_src, diff
+
+
 def run_worktree_verified_self_review(
     repo_root: Path,
     *,
     output_dir: Optional[Path] = None,
     python_bin: Optional[str] = None,
     max_candidates: int = 1,
+    include_unused_imports: bool = True,
 ) -> Dict[str, Any]:
     """Scan `aix_zero/`, test candidate improvements in a disposable git worktree, and emit reviewed patches."""
     t0 = time.perf_counter()
@@ -239,12 +274,63 @@ def run_worktree_verified_self_review(
         patch_path = out_dir / f"self_review_{mod_name}.patch"
         patch_path.write_text(diff_text, encoding="utf-8")
         verified_patches.append({
+            "kind": "untested_module",
             "target_module": f"aix_zero/{mod_name}.py",
             "candidate_file": rel_test,
             "patch_path": str(patch_path),
             "worktree_tests_passed": passed,
             "test_output_tail": test_output,
         })
+
+    if include_unused_imports:
+        unused = [f for f in scan["findings"] if f["kind"] == "unused_import"]
+        for u_item in unused:
+            built = _synthesize_unused_import_fix(root, str(u_item["file"]), int(u_item["line"]), str(u_item["symbol"]))
+            if built is None:
+                continue
+            rel_file, new_src, diff_text = built
+            mod_stem = Path(rel_file).stem
+            wt_dir = Path(tempfile.mkdtemp(prefix=f"aix-selfrev-imp-{mod_stem}-"))
+            passed = False
+            test_output = ""
+            try:
+                subprocess.run(
+                    ["git", "worktree", "add", "--detach", str(wt_dir), "HEAD"],
+                    cwd=str(root),
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                )
+                (wt_dir / rel_file).write_text(new_src, encoding="utf-8")
+                proc = subprocess.run(
+                    [py_exe, "-m", "unittest", "aix_zero_tests/test_evaluation_integrity.py", "aix_zero_tests/test_cartridge_bank.py"],
+                    cwd=str(wt_dir),
+                    capture_output=True,
+                    text=True,
+                    timeout=60,
+                )
+                passed = proc.returncode == 0
+                test_output = (proc.stdout + "\n" + proc.stderr).strip()[-1000:]
+            finally:
+                subprocess.run(
+                    ["git", "worktree", "remove", "--force", str(wt_dir)],
+                    cwd=str(root),
+                    capture_output=True,
+                    text=True,
+                )
+                shutil.rmtree(wt_dir, ignore_errors=True)
+
+            patch_path = out_dir / f"self_review_unused_{mod_stem}.patch"
+            patch_path.write_text(diff_text, encoding="utf-8")
+            verified_patches.append({
+                "kind": "unused_import",
+                "target_module": rel_file,
+                "removed_symbol": str(u_item["symbol"]),
+                "patch_path": str(patch_path),
+                "worktree_tests_passed": passed,
+                "test_output_tail": test_output,
+            })
+            break
 
     report = {
         "schema_version": "1.0.0",

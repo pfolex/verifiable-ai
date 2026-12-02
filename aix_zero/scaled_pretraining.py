@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import time
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from safetensors.torch import save_file
 import torch
@@ -56,12 +57,28 @@ def _build_disjoint_english_math_rows(count: int = 32) -> List[Dict[str, str]]:
     return rows
 
 
+def select_training_device(preferred: str = "auto") -> torch.device:
+    """Select CUDA, Apple Silicon MPS, or multi-threaded CPU (#497)."""
+    pref = str(preferred).lower()
+    if pref == "auto":
+        if torch.cuda.is_available():
+            return torch.device("cuda")
+        if hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
+            return torch.device("mps")
+        cpu_threads = max(1, min(8, os.cpu_count() or 4))
+        torch.set_num_threads(cpu_threads)
+        return torch.device("cpu")
+    return torch.device(pref)
+
+
 def run_scaled_30m_pretraining(
     output_dir: Path,
     *,
     steps: int = 3,
     lr: float = 3e-4,
     batch_limit: int = 16,
+    micro_batch_size: int = 16,
+    device: str = "auto",
     tokenizer_mode: str = "v11",
     include_subject_packs: bool = True,
     resume_if_exists: bool = True,
@@ -88,7 +105,8 @@ def run_scaled_30m_pretraining(
         raise ValueError(f"Unsupported tokenizer_mode={tokenizer_mode!r}")
 
     cfg = build_scaled_30m_config(tokenizer.vocab_size, max_seq_len=2048)
-    model = AIXZeroModel(cfg)
+    dev = select_training_device(device)
+    model = AIXZeroModel(cfg).to(dev)
     ckpt_path = out_dir / "aix_zero_30m_pretrained.safetensors"
     if resume_if_exists and ckpt_path.is_file():
         from safetensors.torch import load_file
@@ -127,16 +145,24 @@ def run_scaled_30m_pretraining(
             encoded.append((full, lbls))
 
     width = max(len(x) for x, _ in encoded)
-    inputs = torch.tensor([x + [0] * (width - len(x)) for x, _ in encoded], dtype=torch.long)
-    labels = torch.tensor([y + [0] * (width - len(y)) for _, y in encoded], dtype=torch.long)
+    inputs = torch.tensor([x + [0] * (width - len(x)) for x, _ in encoded], dtype=torch.long, device=dev)
+    labels = torch.tensor([y + [0] * (width - len(y)) for _, y in encoded], dtype=torch.long, device=dev)
 
     opt = torch.optim.AdamW(model.parameters(), lr=float(lr), weight_decay=0.01)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=max(1, int(steps)), eta_min=max(1e-5, float(lr) * 0.1))
     model.train()
     losses: List[float] = []
-    for _ in range(max(1, int(steps))):
+    mb = max(1, min(int(micro_batch_size), inputs.shape[0]))
+    for step_idx in range(max(1, int(steps))):
+        start_i = (step_idx * mb) % inputs.shape[0]
+        end_i = start_i + mb
+        if end_i <= inputs.shape[0]:
+            xb, yb = inputs[start_i:end_i], labels[start_i:end_i]
+        else:
+            xb = torch.cat([inputs[start_i:], inputs[: end_i - inputs.shape[0]]], dim=0)
+            yb = torch.cat([labels[start_i:], labels[: end_i - labels.shape[0]]], dim=0)
         opt.zero_grad(set_to_none=True)
-        loss = model(inputs, labels=labels)["loss"]
+        loss = model(xb, labels=yb)["loss"]
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         opt.step()
@@ -166,12 +192,14 @@ def run_scaled_30m_pretraining(
         reloaded.load_state_dict(st, strict=True)
     reloaded.eval()
     with torch.no_grad():
-        check_logits = reloaded(inputs[:1, : min(64, inputs.shape[1])])["logits"]
+        check_logits = reloaded(inputs[:1, : min(64, inputs.shape[1])].cpu())["logits"]
         finite_ok = bool(torch.isfinite(check_logits).all().item())
 
     report = {
         "schema_version": "1.0.0",
         "checkpoint_path": str(ckpt_path),
+        "device": str(dev),
+        "micro_batch_size": mb,
         "tokenizer_mode": tokenizer_mode,
         "vocab_size": int(tokenizer.vocab_size),
         "examples_used": len(encoded),
