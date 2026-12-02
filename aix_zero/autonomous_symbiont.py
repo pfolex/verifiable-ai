@@ -38,8 +38,19 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 for sub in ("verisci", "rlvr-forge", "branchbox", "mlx-tree", "steerlens", "everbench"):
     sys.path.insert(0, str(REPO_ROOT / sub / "src"))
+    sys.path.insert(0, str(REPO_ROOT / "external_workspace" / sub / "src"))
 
-from branchbox import BranchBoxDAG
+try:
+    from branchbox import BranchBoxDAG
+except ImportError:
+    class BranchBoxDAG:  # type: ignore[no-redef]
+        """Minimal fallback when external_workspace/branchbox is unavailable."""
+        def __init__(self) -> None:
+            self.nodes: Dict[str, Any] = {}
+        def add_node(self, *args: Any, **kwargs: Any) -> str:
+            nid = f"node_{len(self.nodes)}"
+            self.nodes[nid] = {"args": args, "kwargs": kwargs}
+            return nid
 from aix_zero.architecture import AIXZeroConfig, AIXZeroModel
 from aix_zero.tokenizer import AIXZeroTokenizer, WORD_VOCAB
 from aix_zero.train_v4_from_scratch import (

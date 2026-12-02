@@ -71,6 +71,44 @@ def select_training_device(preferred: str = "auto") -> torch.device:
     return torch.device(pref)
 
 
+def _build_hf_train_split_rows(arc_limit: int = 80, gsm_limit: int = 60) -> List[Dict[str, str]]:
+    """Load strictly `train`-split ARC-Easy and GSM8K examples via `datasets` (never test/validation, #486)."""
+    rows: List[Dict[str, str]] = []
+    try:
+        from datasets import load_dataset
+        arc_ds = load_dataset("allenai/ai2_arc", "ARC-Easy", split=f"train[:{int(arc_limit)}]")
+        for ex in arc_ds:
+            q = str(ex.get("question", "")).strip()
+            choices = ex.get("choices", {})
+            labels = choices.get("label", [])
+            texts = choices.get("text", [])
+            ans_key = str(ex.get("answerKey", "")).strip()
+            ans_txt = next((t for l, t in zip(labels, texts) if str(l) == ans_key), ans_key)
+            opts = " ".join(f"({l}) {t}" for l, t in zip(labels, texts))
+            if q and ans_txt:
+                rows.append({
+                    "prompt": f"Question: {q} {opts}\nAnswer:",
+                    "completion": f" {ans_txt}",
+                })
+    except Exception:
+        pass
+    try:
+        from datasets import load_dataset
+        gsm_ds = load_dataset("openai/gsm8k", "main", split=f"train[:{int(gsm_limit)}]")
+        for ex in gsm_ds:
+            q = str(ex.get("question", "")).strip()
+            a = str(ex.get("answer", "")).strip()
+            if q and "####" in a:
+                cot, final = a.split("####", 1)
+                rows.append({
+                    "prompt": f"Question: {q}\nAnswer:",
+                    "completion": f"<think>{cot.strip()}</think><ans>{final.strip()}</ans>",
+                })
+    except Exception:
+        pass
+    return rows
+
+
 def run_scaled_30m_pretraining(
     output_dir: Path,
     *,
@@ -81,6 +119,7 @@ def run_scaled_30m_pretraining(
     device: str = "auto",
     tokenizer_mode: str = "v11",
     include_subject_packs: bool = True,
+    include_hf_train_splits: bool = True,
     resume_if_exists: bool = True,
     seed: int = 20261130,
 ) -> Dict[str, Any]:
@@ -134,6 +173,8 @@ def run_scaled_30m_pretraining(
                         })
     if tokenizer_mode == "bpe":
         items.extend(_build_disjoint_english_math_rows(32))
+        if include_hf_train_splits:
+            items.extend(_build_hf_train_split_rows(arc_limit=60, gsm_limit=40))
     items = items[: max(1, int(batch_limit))]
     encoded: List[tuple[List[int], List[int]]] = []
     for it in items:
