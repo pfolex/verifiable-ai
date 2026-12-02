@@ -56,6 +56,48 @@ class ResearchStudiesTests(unittest.TestCase):
             self.assertEqual(rep["arms"]["trained_aix_agent"]["verified"], 6)
             self.assertTrue((Path(tmp) / "coding_three_arm_study_report.json").is_file())
 
+    def test_kv_cache_equivalence_and_long_generation(self) -> None:
+        import torch
+        from aix_zero.architecture import AIXZeroConfig, AIXZeroModel
+
+        torch.manual_seed(7)
+        for use_ptr in (False, True):
+            cfg = AIXZeroConfig(
+                vocab_size=134,
+                d_model=64,
+                n_heads=4,
+                n_kv_heads=2,
+                d_ff=128,
+                n_encoder_layers=1,
+                n_recurrent_steps=3,
+                n_decoder_layers=1,
+                max_seq_len=512,
+                use_prompt_pointer=use_ptr,
+                use_key_ngram_conv=use_ptr,
+            )
+            model = AIXZeroModel(cfg)
+            model.eval()
+            ids = torch.randint(1, 134, (1, 18), dtype=torch.long)
+            with torch.no_grad():
+                full_logits = model(ids)["logits"]
+                res, cache = model.forward_step_cached(ids[:, :12], past_key_values=None)
+                step_logits = [res["logits"]]
+                for pos in range(12, 18):
+                    res, cache = model.forward_step_cached(ids[:, pos : pos + 1], past_key_values=cache)
+                    step_logits.append(res["logits"])
+                cat_logits = torch.cat(step_logits, dim=1)
+                self.assertTrue(torch.allclose(full_logits, cat_logits, atol=1e-4, rtol=1e-4))
+
+            prompt = ids[0, :16].tolist()
+            ids_cached, val_c, _ = model.generate_verified(
+                prompt, eos_id=2, max_new_tokens=64, temperature=0.0, use_cache=True
+            )
+            ids_uncached, val_u, _ = model.generate_verified(
+                prompt, eos_id=2, max_new_tokens=64, temperature=0.0, use_cache=False
+            )
+            self.assertEqual(ids_cached, ids_uncached)
+            self.assertAlmostEqual(val_c, val_u, places=5)
+
 
 if __name__ == "__main__":
     unittest.main()

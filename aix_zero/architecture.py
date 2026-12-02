@@ -107,13 +107,14 @@ class RotaryEmbedding(nn.Module):
         self.register_buffer("cos_cached", torch.cos(freqs), persistent=False)
         self.register_buffer("sin_cached", torch.sin(freqs), persistent=False)
 
-    def apply_rotary(self, x: torch.Tensor) -> torch.Tensor:
+    def apply_rotary(self, x: torch.Tensor, offset: int = 0) -> torch.Tensor:
         seq_len = x.shape[2]
-        if seq_len > self.cos_cached.shape[0]:
-            self._build_cache(seq_len)
+        total_len = int(offset) + seq_len
+        if total_len > self.cos_cached.shape[0]:
+            self._build_cache(total_len)
         half = x.shape[-1] // 2
-        cos = self.cos_cached[:seq_len].to(device=x.device).unsqueeze(0).unsqueeze(0)
-        sin = self.sin_cached[:seq_len].to(device=x.device).unsqueeze(0).unsqueeze(0)
+        cos = self.cos_cached[offset:total_len].to(device=x.device).unsqueeze(0).unsqueeze(0)
+        sin = self.sin_cached[offset:total_len].to(device=x.device).unsqueeze(0).unsqueeze(0)
         x1 = x[..., :half]
         x2 = x[..., half:]
         rotated = torch.cat([x1 * cos - x2 * sin, x2 * cos + x1 * sin], dim=-1)
@@ -144,22 +145,44 @@ class GroupedQueryAttention(nn.Module):
             scaling_factor=config.rope_scaling_factor,
         )
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
+    def forward(
+        self,
+        x: torch.Tensor,
+        past_kv: Optional[Tuple[torch.Tensor, torch.Tensor]] = None,
+        return_kv: bool = False,
+    ):
         B, T, _ = x.shape
+        past_len = int(past_kv[0].shape[2]) if past_kv is not None else 0
         q = self.q_proj(x).view(B, T, self.n_heads, self.head_dim).transpose(1, 2)
         k = self.k_proj(x).view(B, T, self.n_kv_heads, self.head_dim).transpose(1, 2)
         v = self.v_proj(x).view(B, T, self.n_kv_heads, self.head_dim).transpose(1, 2)
 
-        q = self.rope.apply_rotary(q)
-        k = self.rope.apply_rotary(k)
+        q = self.rope.apply_rotary(q, offset=past_len)
+        k = self.rope.apply_rotary(k, offset=past_len)
 
-        if self.num_queries_per_kv > 1:
-            k = k.repeat_interleave(self.num_queries_per_kv, dim=1)
-            v = v.repeat_interleave(self.num_queries_per_kv, dim=1)
+        if past_kv is not None:
+            k = torch.cat([past_kv[0], k], dim=2)
+            v = torch.cat([past_kv[1], v], dim=2)
+        present_kv = (k, v)
 
-        attn_out = F.scaled_dot_product_attention(q, k, v, is_causal=True)
+        k_attn = k.repeat_interleave(self.num_queries_per_kv, dim=1) if self.num_queries_per_kv > 1 else k
+        v_attn = v.repeat_interleave(self.num_queries_per_kv, dim=1) if self.num_queries_per_kv > 1 else v
+
+        if past_len == 0:
+            attn_out = F.scaled_dot_product_attention(q, k_attn, v_attn, is_causal=True)
+        elif T == 1:
+            attn_out = F.scaled_dot_product_attention(q, k_attn, v_attn, is_causal=False)
+        else:
+            total_k = k_attn.shape[2]
+            mask = torch.ones((T, total_k), dtype=torch.bool, device=q.device)
+            mask[:, past_len:] = torch.tril(torch.ones((T, T), dtype=torch.bool, device=q.device))
+            attn_out = F.scaled_dot_product_attention(q, k_attn, v_attn, attn_mask=mask)
+
         attn_out = attn_out.transpose(1, 2).contiguous().view(B, T, -1)
-        return self.o_proj(attn_out)
+        out = self.o_proj(attn_out)
+        if return_kv:
+            return out, present_kv
+        return out
 
 
 class PromptPointerAttention(nn.Module):
@@ -202,25 +225,60 @@ class PromptPointerAttention(nn.Module):
             scaling_factor=config.rope_scaling_factor,
         )
 
-    def forward(self, h: torch.Tensor, h_anchor: torch.Tensor) -> torch.Tensor:
+    def forward(
+        self,
+        h: torch.Tensor,
+        h_anchor: torch.Tensor,
+        past_kv: Optional[Tuple[torch.Tensor, torch.Tensor, Optional[torch.Tensor]]] = None,
+        return_kv: bool = False,
+    ):
         B, T, D = h.shape
+        past_len = int(past_kv[0].shape[2]) if past_kv is not None else 0
         q = self.q_proj(self.norm_q(h)).view(B, T, self.n_heads, self.head_dim).transpose(1, 2)
         kv_in = self.norm_kv(h_anchor)
         if self.use_key_ngram_conv:
-            kv_t = F.pad(kv_in.transpose(1, 2), (2, 0))
-            kv_context = kv_in + 0.35 * self.key_conv(kv_t).transpose(1, 2)
+            conv_tail = past_kv[2] if (past_kv is not None and past_kv[2] is not None) else None
+            if conv_tail is not None:
+                combined = torch.cat([conv_tail, kv_in], dim=1)
+                pad_left = max(0, 2 - conv_tail.shape[1])
+                kv_t = F.pad(combined.transpose(1, 2), (pad_left, 0))
+                conv_out = self.key_conv(kv_t).transpose(1, 2)[:, -T:, :]
+                new_tail = combined[:, -2:, :].detach()
+            else:
+                kv_t = F.pad(kv_in.transpose(1, 2), (2, 0))
+                conv_out = self.key_conv(kv_t).transpose(1, 2)
+                new_tail = kv_in[:, -2:, :].detach()
+            kv_context = kv_in + 0.35 * conv_out
         else:
             kv_context = kv_in
+            new_tail = None
         k = self.k_proj(kv_context).view(B, T, self.n_heads, self.head_dim).transpose(1, 2)
         v = self.v_proj(kv_in).view(B, T, self.n_heads, self.head_dim).transpose(1, 2)
 
-        q = self.rope.apply_rotary(q) / self.temperature
-        k = self.rope.apply_rotary(k)
+        q = self.rope.apply_rotary(q, offset=past_len) / self.temperature
+        k = self.rope.apply_rotary(k, offset=past_len)
 
-        copied = F.scaled_dot_product_attention(q, k, v, is_causal=True)
+        if past_kv is not None:
+            k = torch.cat([past_kv[0], k], dim=2)
+            v = torch.cat([past_kv[1], v], dim=2)
+        present_kv = (k, v, new_tail)
+
+        if past_len == 0:
+            copied = F.scaled_dot_product_attention(q, k, v, is_causal=True)
+        elif T == 1:
+            copied = F.scaled_dot_product_attention(q, k, v, is_causal=False)
+        else:
+            total_k = k.shape[2]
+            mask = torch.ones((T, total_k), dtype=torch.bool, device=q.device)
+            mask[:, past_len:] = torch.tril(torch.ones((T, T), dtype=torch.bool, device=q.device))
+            copied = F.scaled_dot_product_attention(q, k, v, attn_mask=mask)
+
         copied = copied.transpose(1, 2).contiguous().view(B, T, D)
         gate = torch.sigmoid(self.copy_gate(h))
-        return h + gate * self.out_proj(copied)
+        out = h + gate * self.out_proj(copied)
+        if return_kv:
+            return out, present_kv
+        return out
 
 
 class SwiGLUFFN(nn.Module):
@@ -363,15 +421,27 @@ class TransformerBlock(nn.Module):
         else:
             self.ffn = SwiGLUFFN(config)
 
-    def forward(self, x: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
-        x = x + self.attn(self.attn_norm(x))
+    def forward(
+        self,
+        x: torch.Tensor,
+        past_kv: Optional[Tuple[torch.Tensor, torch.Tensor]] = None,
+        return_kv: bool = False,
+    ):
+        if return_kv:
+            attn_out, present_kv = self.attn(self.attn_norm(x), past_kv=past_kv, return_kv=True)
+        else:
+            attn_out = self.attn(self.attn_norm(x), past_kv=past_kv, return_kv=False)
+            present_kv = None
+        x = x + attn_out
         if self.use_moe:
             ff_out, aux_loss = self.moe(self.ffn_norm(x))
             x = x + ff_out
-            return x, aux_loss
         else:
             x = x + self.ffn(self.ffn_norm(x))
-            return x, torch.tensor(0.0, device=x.device, dtype=x.dtype)
+            aux_loss = torch.tensor(0.0, device=x.device, dtype=x.dtype)
+        if return_kv:
+            return x, aux_loss, present_kv
+        return x, aux_loss
 
 
 class RecurrentReasoningBlock(nn.Module):
@@ -391,7 +461,12 @@ class RecurrentReasoningBlock(nn.Module):
         self.halt_gate = nn.Linear(config.d_model, 1, bias=True)
         nn.init.constant_(self.halt_gate.bias, -0.5)
 
-    def forward(self, x: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    def forward(
+        self,
+        x: torch.Tensor,
+        past_kv: Optional[Dict[str, Any]] = None,
+        return_kv: bool = False,
+    ):
         B, T, D = x.shape
         h_anchor = x  # Clean encoder representation of prompt & tokens prior to recurrent looping
         h = x
@@ -400,13 +475,34 @@ class RecurrentReasoningBlock(nn.Module):
         ponder_steps = torch.zeros((B, T, 1), device=x.device, dtype=x.dtype)
         total_aux_loss = torch.tensor(0.0, device=x.device, dtype=x.dtype)
 
+        core_caches: List[Any] = []
+        pointer_caches: List[Any] = []
+
         for step_idx in range(self.n_steps):
             prev_h = h
             step_emb = self.step_embeddings.weight[step_idx].view(1, 1, D)
-            h, aux_loss = self.core_block(h + step_emb)
+            step_core_past = past_kv["core"][step_idx] if past_kv is not None else None
+            if return_kv:
+                h, aux_loss, step_core_present = self.core_block(
+                    h + step_emb, past_kv=step_core_past, return_kv=True
+                )
+                core_caches.append(step_core_present)
+            else:
+                h, aux_loss = self.core_block(
+                    h + step_emb, past_kv=step_core_past, return_kv=False
+                )
             total_aux_loss = total_aux_loss + aux_loss
             if self.use_prompt_pointer:
-                h = self.prompt_pointer(h, h_anchor)
+                step_ptr_past = past_kv["pointer"][step_idx] if past_kv is not None else None
+                if return_kv:
+                    h, step_ptr_present = self.prompt_pointer(
+                        h, h_anchor, past_kv=step_ptr_past, return_kv=True
+                    )
+                    pointer_caches.append(step_ptr_present)
+                else:
+                    h = self.prompt_pointer(
+                        h, h_anchor, past_kv=step_ptr_past, return_kv=False
+                    )
             if self.use_memory_bank:
                 h = self.memory_bank(h)
 
@@ -429,7 +525,10 @@ class RecurrentReasoningBlock(nn.Module):
             ponder_reg = (mean_ponder - 1.85) ** 2
             total_aux_loss = total_aux_loss + 0.05 * ponder_reg
 
-        return accumulated_state, mean_ponder, total_aux_loss / max(1, self.n_steps)
+        aux_avg = total_aux_loss / max(1, self.n_steps)
+        if return_kv:
+            return accumulated_state, mean_ponder, aux_avg, {"core": core_caches, "pointer": pointer_caches}
+        return accumulated_state, mean_ponder, aux_avg
 
 
 class ValueVerificationHead(nn.Module):
@@ -831,6 +930,40 @@ class AIXZeroModel(nn.Module):
         }
 
     @torch.no_grad()
+    def forward_step_cached(
+        self,
+        input_ids: torch.Tensor,
+        past_key_values: Optional[Dict[str, Any]] = None,
+    ) -> Tuple[Dict[str, torch.Tensor], Dict[str, Any]]:
+        """Incremental cached forward pass for O(T) autoregressive decoding."""
+        h = self.token_emb(input_ids)
+        enc_caches: List[Any] = []
+        past_enc = past_key_values["encoder"] if past_key_values is not None else None
+        for idx, layer in enumerate(self.encoder_layers):
+            h, _, layer_kv = layer(
+                h, past_kv=(past_enc[idx] if past_enc is not None else None), return_kv=True
+            )
+            enc_caches.append(layer_kv)
+
+        past_rec = past_key_values["recurrent"] if past_key_values is not None else None
+        h, ponder_depth, moe_aux_loss, rec_cache = self.latent_reasoning_core(
+            h, past_kv=past_rec, return_kv=True
+        )
+
+        dec_caches: List[Any] = []
+        past_dec = past_key_values["decoder"] if past_key_values is not None else None
+        for idx, layer in enumerate(self.decoder_layers):
+            h, _, layer_kv = layer(
+                h, past_kv=(past_dec[idx] if past_dec is not None else None), return_kv=True
+            )
+            dec_caches.append(layer_kv)
+
+        h_norm = self.final_norm(h)
+        logits = self.lm_head(h_norm)
+        present_kv = {"encoder": enc_caches, "recurrent": rec_cache, "decoder": dec_caches}
+        return {"logits": logits, "ponder_depth": ponder_depth, "moe_aux_loss": moe_aux_loss}, present_kv
+
+    @torch.no_grad()
     def generate_verified(
         self,
         prompt_ids: List[int],
@@ -840,8 +973,9 @@ class AIXZeroModel(nn.Module):
         temperature: float = 0.0,
         tokenizer=None,
         inflight_alu: bool = False,
+        use_cache: bool = True,
     ) -> Tuple[List[int], float, float]:
-        """Generates reasoning trace + answer with optional In-Flight ALU Interception."""
+        """Generates reasoning trace + answer with optional In-Flight ALU Interception & KV-cache."""
         self.eval()
         device = next(self.parameters()).device
         best_ids: List[int] = []
@@ -853,9 +987,14 @@ class AIXZeroModel(nn.Module):
             ponder_last = 0.0
             last_alu_result: Optional[str] = None
             steps_taken = 0
+            past_kv: Optional[Dict[str, Any]] = None
 
             while steps_taken < max_new_tokens and seq.shape[1] < self.config.max_seq_len:
-                res = self.forward(seq)
+                if use_cache:
+                    step_in = seq if past_kv is None else seq[:, -1:]
+                    res, past_kv = self.forward_step_cached(step_in, past_key_values=past_kv)
+                else:
+                    res = self.forward(seq)
                 next_logits = res["logits"][:, -1, :]
                 ponder_last = float(res["ponder_depth"].item())
                 if temperature <= 0.0 or c_idx == 0:
@@ -886,6 +1025,7 @@ class AIXZeroModel(nn.Module):
                                     repaired_str, add_bos=True, add_eos=is_final
                                 )
                                 seq = torch.tensor([new_ids], dtype=torch.long, device=device)
+                                past_kv = None
                                 if is_final:
                                     break
 

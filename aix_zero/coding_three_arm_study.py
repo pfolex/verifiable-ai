@@ -38,6 +38,7 @@ def run_coding_three_arm_study(
     output_dir: Path,
     train_steps: int = 8,
     lr: float = 1e-3,
+    max_new_tokens: int = 128,
 ) -> Dict[str, Any]:
     """Compare Base Model vs. Untrained AIX Agent vs. Trained AIX Agent on frozen 6-task SWE suite (#509)."""
     t0 = time.perf_counter()
@@ -83,7 +84,7 @@ def run_coding_three_arm_study(
             )
             p_ids = adapter.tokenizer.encode(prompt, add_bos=True, add_eos=False)
             if len(p_ids) < adapter.model.config.max_seq_len:
-                gen = adapter.generate(prompt, max_new_tokens=36)
+                gen = adapter.generate(prompt, max_new_tokens=int(max_new_tokens))
                 raw_out = str(gen["completion"])
                 total_tokens += len(p_ids) + len(adapter.tokenizer.encode(raw_out, add_bos=False, add_eos=False))
             else:
