@@ -384,6 +384,12 @@ def main(argv: Optional[List[str]] = None) -> int:
                 gsm_str = f"{gsm*100:.1f}%" if isinstance(gsm, (int, float)) else "n/a"
                 d4_str = f"{disc4*100:.1f}%" if isinstance(disc4, (int, float)) else "n/a"
                 print(f"Benchmarks    : Cycle #{bench_cmp.get('cycle_index')} | Disc-4T={d4_str} | AI-Coding Dev={ac_str} | GSM8K-512={gsm_str}{d_str}")
+            sr = st.get("latest_self_review")
+            if isinstance(sr, dict):
+                print(f"Self-Review   : {sr.get('files_scanned')} files | {sr.get('total_findings')} findings | {sr.get('verified_patch_count')} verified patches")
+            dp = st.get("self_diagnostic_plan")
+            if isinstance(dp, dict):
+                print(f"Planner       : neural_mastered={dp.get('neural_mastered')}/{dp.get('total_subjects')} | weak_tracks={len(dp.get('weak_tracks') or [])} | actions={len(dp.get('recommended_actions') or [])}")
         return 0
 
     if args.command in ("run", "run-once", "start", "start-daemon"):

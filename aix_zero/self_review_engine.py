@@ -344,5 +344,30 @@ def run_worktree_verified_self_review(
         "verified_patches": verified_patches,
         "elapsed_seconds": round(time.perf_counter() - t0, 3),
     }
+    rec_md = out_dir / "self_review_recommendations.md"
+    rec_lines = [
+        "# AIX Self-Review & Code Improvement Recommendations",
+        "",
+        f"- **Generated:** `{report['timestamp_utc']}`",
+        f"- **Files Scanned:** `{scan['files_scanned']}` | **Total Findings:** `{scan['total_findings']}`",
+        f"- **Breakdown:** `{json.dumps(scan['counts_by_kind'])}`",
+        "",
+        "## 1. Worktree-Verified Candidate Patches",
+        "",
+    ]
+    for vp in verified_patches:
+        status = "PASS" if vp.get("worktree_tests_passed") else "FAIL"
+        rec_lines.append(f"- **[{status}]** `{vp.get('kind')}` on `{vp.get('target_module')}` -> `{vp.get('patch_path')}`")
+    rec_lines.extend(["", "## 2. Top Silent Exception Swallows (`except ...: pass`)", ""])
+    for f in [x for x in scan["findings"] if x["kind"] == "silent_except_pass"][:10]:
+        rec_lines.append(f"- `{f['file']}:{f['line']}` — replace silent `pass` with explicit warning/typed handling.")
+    rec_lines.extend(["", "## 3. Top Oversized Functions (>150 lines) to Decompose", ""])
+    for f in [x for x in scan["findings"] if x["kind"] == "oversized_function"][:10]:
+        rec_lines.append(f"- `{f['file']}:{f['line']}` (`{f.get('symbol')}`): {f['detail']} — extract focused helpers.")
+    rec_lines.extend(["", "## 4. Top Unused Imports to Clean Up", ""])
+    for f in [x for x in scan["findings"] if x["kind"] == "unused_import"][:10]:
+        rec_lines.append(f"- `{f['file']}:{f['line']}` — {f['detail']}")
+    rec_md.write_text("\n".join(rec_lines) + "\n", encoding="utf-8")
+    report["recommendations_path"] = str(rec_md)
     (out_dir / "self_review_report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     return report

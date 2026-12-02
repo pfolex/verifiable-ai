@@ -4140,6 +4140,22 @@ class AutonomousSelfImprovementController:
             except Exception:
                 pass
 
+        # Mix real ARC-Easy & GSM8K train-split examples beyond the 4 synthetic DISC_* templates (#503)
+        try:
+            from aix_zero.scaled_pretraining import _build_hf_train_split_rows
+            for hf_it in _build_hf_train_split_rows(arc_limit=8, gsm_limit=6):
+                p_str = str(hf_it.get("prompt", ""))
+                if p_str and p_str not in seen_spec_prompts:
+                    seen_spec_prompts.add(p_str)
+                    specialist_train_pool.append({
+                        "domain": "META_SCALING_OPTIMIZER",
+                        "prompt": p_str,
+                        "completion": str(hf_it.get("completion", "")),
+                        "gold": "",
+                    })
+        except Exception:
+            pass
+
         # Prioritize unpromoted domains, then skills needing neural replay (#494), then highest-loss cartridges (#409)
         current_carts = bank.get_manifest().get("cartridges", {})
         unpromoted_domains = [
@@ -4489,9 +4505,11 @@ class AutonomousSelfImprovementController:
         )
 
         latest_bench_cmp = self.get_status().get("latest_benchmark_comparison")
+        latest_self_rev = self.get_status().get("latest_self_review")
         should_run_bench = bool(run_benchmarks) or (int(benchmark_every) > 0 and cycles % int(benchmark_every) == 0)
         if should_run_bench:
             from aix_zero.cycle_benchmarks import run_cycle_benchmark_and_comparison
+            from aix_zero.self_review_engine import run_worktree_verified_self_review
 
             disc_items = self.build_discovered_subjects_curriculum(cycle_index=cycles, items_per_subject=4)
             latest_bench_cmp = run_cycle_benchmark_and_comparison(
@@ -4508,6 +4526,23 @@ class AutonomousSelfImprovementController:
                 ai_coding_steps=int(ai_coding_steps),
                 include_swe=bool(include_swe_benchmark),
             )
+            try:
+                sr_rep = run_worktree_verified_self_review(
+                    self.repo_root,
+                    output_dir=self.state_dir / "self_review_patches",
+                    max_candidates=1,
+                )
+                latest_self_rev = {
+                    "files_scanned": sr_rep["scan_summary"]["files_scanned"],
+                    "total_findings": sr_rep["scan_summary"]["total_findings"],
+                    "verified_patch_count": sum(1 for p in sr_rep["verified_patches"] if p.get("worktree_tests_passed")),
+                    "recommendations_path": sr_rep.get("recommendations_path"),
+                }
+            except Exception:
+                pass
+
+        from aix_zero.cycle_benchmarks import build_self_diagnostic_training_plan
+        diag_plan = build_self_diagnostic_training_plan(self.state_dir)
 
         scaled_ckpt_path = self.state_dir / "scaled_30m_bpe/aix_zero_30m_pretrained.safetensors"
         scaled_report_path = self.state_dir / "scaled_30m_bpe/scaled_30m_report.json"
@@ -4588,6 +4623,8 @@ class AutonomousSelfImprovementController:
             "release_capsule_sha256": cycle_capsule["capsule_sha256"],
             "exposure_ledger_count": len(exposure_ledger.records),
             "latest_benchmark_comparison": latest_bench_cmp,
+            "latest_self_review": latest_self_rev,
+            "self_diagnostic_plan": diag_plan,
             "github_issue_url": gh_issue_url,
             "updated_at_utc": datetime.now(timezone.utc).isoformat(),
         }

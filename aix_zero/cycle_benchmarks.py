@@ -442,3 +442,58 @@ def generate_aix_vs_llms_progression_report(
     report["json_report_path"] = str(json_out)
     report["markdown_report_path"] = str(md_out)
     return report
+
+
+def build_self_diagnostic_training_plan(state_dir: Path) -> Dict[str, Any]:
+    """Diagnose weakest benchmarks & neural mastery gaps and emit actionable next training steps (#502)."""
+    s_dir = Path(state_dir)
+    open_sc_path = s_dir / "open_source_benchmarks_scorecard.json"
+    sme_path = s_dir / "subject_expertise_index.json"
+    cap_path = s_dir / "latest_release_capsule.json"
+
+    weak_tracks: List[str] = []
+    if open_sc_path.is_file():
+        try:
+            weak_tracks = list(json.loads(open_sc_path.read_text(encoding="utf-8")).get("weak_tracks", []))
+        except Exception:
+            weak_tracks = []
+
+    neural_mastered = 0
+    total_subjects = 0
+    needs_replay: List[str] = []
+    if sme_path.is_file():
+        try:
+            sme = json.loads(sme_path.read_text(encoding="utf-8"))
+            neural_mastered = int(sme.get("neural_mastered_subject_count", 0))
+            total_subjects = int(sme.get("total_subject_count", 0))
+            needs_replay = [
+                k for k, v in (sme.get("subjects") or {}).items()
+                if v.get("neural_mastery_status") == "NEEDS_NEURAL_REPLAY"
+            ][:8]
+        except Exception:
+            pass
+
+    capsule_decision = "unknown"
+    if cap_path.is_file():
+        try:
+            capsule_decision = str(json.loads(cap_path.read_text(encoding="utf-8")).get("decision", "unknown"))
+        except Exception:
+            pass
+
+    actions: List[str] = []
+    if "lm_eval_gsm8k" in weak_tracks or "lm_eval_arc_easy" in weak_tracks:
+        actions.append("Mix real ARC-Easy/GSM8K train splits into specialist_train_pool & 37.5M BPE pretraining")
+    if total_subjects > 0 and neural_mastered < total_subjects:
+        actions.append(f"Consolidate {total_subjects - neural_mastered} NEEDS_NEURAL_REPLAY subjects via specialist replay")
+    if capsule_decision == "rejected":
+        actions.append("Target weak_dev_domains on heldout_eval_subset to achieve candidate_dev > baseline_dev")
+
+    return {
+        "schema_version": "1.0.0",
+        "weak_tracks": weak_tracks,
+        "neural_mastered": neural_mastered,
+        "total_subjects": total_subjects,
+        "capsule_decision": capsule_decision,
+        "priority_replay_domains": needs_replay,
+        "recommended_actions": actions,
+    }
