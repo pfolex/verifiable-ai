@@ -34,8 +34,12 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 for sub in ("verisci", "rlvr-forge", "branchbox", "mlx-tree", "steerlens", "everbench"):
     sys.path.insert(0, str(REPO_ROOT / sub / "src"))
+    sys.path.insert(0, str(REPO_ROOT / "external_workspace" / sub / "src"))
 
-from branchbox import BranchBoxDAG
+try:
+    from branchbox import BranchBoxDAG
+except ImportError:
+    from aix_zero.autonomous_symbiont import BranchBoxDAG
 from aix_zero.architecture import AIXZeroConfig, AIXZeroModel
 from aix_zero.autonomous_symbiont import conduct_multi_llm_discovery_dialogue, query_ollama_quick
 from aix_zero.tokenizer import AIXZeroTokenizer, WORD_VOCAB

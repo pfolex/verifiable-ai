@@ -15,6 +15,7 @@ import json
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 from typing import Any, Dict, List, Optional, Tuple
@@ -225,21 +226,21 @@ def run_worktree_verified_self_review(
     root = Path(repo_root).resolve()
     out_dir = Path(output_dir) if output_dir is not None else (root / "aix_zero/autopilot_state/self_review_patches")
     out_dir.mkdir(parents=True, exist_ok=True)
-    py_exe = python_bin or shutil.which("python3") or "python3"
-    venv_py = root / ".venv-training/bin/python"
-    if python_bin is None and venv_py.is_file():
-        py_exe = str(venv_py)
+    py_exe = python_bin or sys.executable or shutil.which("python3") or "python3"
 
     scan = scan_aix_zero_codebase(root)
     untested = [f for f in scan["findings"] if f["kind"] == "untested_module"][: max(1, int(max_candidates))]
 
     verified_patches: List[Dict[str, Any]] = []
+    rejected_candidates: List[Dict[str, Any]] = []
     for item in untested:
         mod_name = str(item["symbol"])
         rel_test, test_code, diff_text = _synthesize_safe_smoke_test_patch(root, mod_name)
 
         wt_dir = Path(tempfile.mkdtemp(prefix=f"aix-selfrev-{mod_name}-"))
         passed = False
+        exit_code = -1
+        test_cmd = [py_exe, "-m", "unittest", rel_test, "aix_zero_tests/test_evaluation_integrity.py"]
         test_output = ""
         try:
             subprocess.run(
@@ -254,14 +255,17 @@ def run_worktree_verified_self_review(
             target_file.write_text(test_code, encoding="utf-8")
 
             proc = subprocess.run(
-                [py_exe, "-m", "unittest", rel_test, "aix_zero_tests/test_evaluation_integrity.py"],
+                test_cmd,
                 cwd=str(wt_dir),
                 capture_output=True,
                 text=True,
                 timeout=60,
             )
-            passed = proc.returncode == 0
+            exit_code = int(proc.returncode)
+            passed = exit_code == 0
             test_output = (proc.stdout + "\n" + proc.stderr).strip()[-1000:]
+        except Exception as exc:
+            test_output = f"{type(exc).__name__}: {exc}"
         finally:
             subprocess.run(
                 ["git", "worktree", "remove", "--force", str(wt_dir)],
@@ -273,14 +277,20 @@ def run_worktree_verified_self_review(
 
         patch_path = out_dir / f"self_review_{mod_name}.patch"
         patch_path.write_text(diff_text, encoding="utf-8")
-        verified_patches.append({
+        entry = {
             "kind": "untested_module",
             "target_module": f"aix_zero/{mod_name}.py",
             "candidate_file": rel_test,
             "patch_path": str(patch_path),
+            "test_command": test_cmd,
+            "exit_code": exit_code,
             "worktree_tests_passed": passed,
             "test_output_tail": test_output,
-        })
+        }
+        if passed:
+            verified_patches.append(entry)
+        else:
+            rejected_candidates.append(entry)
 
     if include_unused_imports:
         unused = [f for f in scan["findings"] if f["kind"] == "unused_import"]
@@ -292,6 +302,8 @@ def run_worktree_verified_self_review(
             mod_stem = Path(rel_file).stem
             wt_dir = Path(tempfile.mkdtemp(prefix=f"aix-selfrev-imp-{mod_stem}-"))
             passed = False
+            exit_code = -1
+            test_cmd = [py_exe, "-m", "unittest", "aix_zero_tests/test_evaluation_integrity.py", "aix_zero_tests/test_cartridge_bank.py"]
             test_output = ""
             try:
                 subprocess.run(
@@ -303,14 +315,17 @@ def run_worktree_verified_self_review(
                 )
                 (wt_dir / rel_file).write_text(new_src, encoding="utf-8")
                 proc = subprocess.run(
-                    [py_exe, "-m", "unittest", "aix_zero_tests/test_evaluation_integrity.py", "aix_zero_tests/test_cartridge_bank.py"],
+                    test_cmd,
                     cwd=str(wt_dir),
                     capture_output=True,
                     text=True,
                     timeout=60,
                 )
-                passed = proc.returncode == 0
+                exit_code = int(proc.returncode)
+                passed = exit_code == 0
                 test_output = (proc.stdout + "\n" + proc.stderr).strip()[-1000:]
+            except Exception as exc:
+                test_output = f"{type(exc).__name__}: {exc}"
             finally:
                 subprocess.run(
                     ["git", "worktree", "remove", "--force", str(wt_dir)],
@@ -322,26 +337,34 @@ def run_worktree_verified_self_review(
 
             patch_path = out_dir / f"self_review_unused_{mod_stem}.patch"
             patch_path.write_text(diff_text, encoding="utf-8")
-            verified_patches.append({
+            entry = {
                 "kind": "unused_import",
                 "target_module": rel_file,
                 "removed_symbol": str(u_item["symbol"]),
                 "patch_path": str(patch_path),
+                "test_command": test_cmd,
+                "exit_code": exit_code,
                 "worktree_tests_passed": passed,
                 "test_output_tail": test_output,
-            })
+            }
+            if passed:
+                verified_patches.append(entry)
+            else:
+                rejected_candidates.append(entry)
             break
 
     report = {
         "schema_version": "1.0.0",
         "timestamp_utc": datetime.now(timezone.utc).isoformat(),
         "direct_production_self_edit_performed": False,
+        "heuristic_ast_only": True,
         "scan_summary": {
             "files_scanned": scan["files_scanned"],
             "total_findings": scan["total_findings"],
             "counts_by_kind": scan["counts_by_kind"],
         },
         "verified_patches": verified_patches,
+        "rejected_candidates": rejected_candidates,
         "elapsed_seconds": round(time.perf_counter() - t0, 3),
     }
     rec_md = out_dir / "self_review_recommendations.md"

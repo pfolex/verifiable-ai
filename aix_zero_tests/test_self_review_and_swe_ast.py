@@ -21,9 +21,25 @@ class SelfReviewAndSweAstTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             rep = run_worktree_verified_self_review(REPO_ROOT, output_dir=Path(tmp), max_candidates=1)
             self.assertFalse(rep["direct_production_self_edit_performed"])
-            self.assertEqual(len(rep["verified_patches"]), 2)
-            self.assertTrue(all(p["worktree_tests_passed"] for p in rep["verified_patches"]))
+            self.assertTrue(rep.get("heuristic_ast_only"))
+            self.assertGreaterEqual(len(rep["verified_patches"]), 1)
+            self.assertTrue(all(p["worktree_tests_passed"] and p["exit_code"] == 0 for p in rep["verified_patches"]))
             self.assertTrue(all(Path(p["patch_path"]).is_file() for p in rep["verified_patches"]))
+            self.assertTrue(all(not p["worktree_tests_passed"] for p in rep.get("rejected_candidates", [])))
+
+    def test_failing_candidate_is_rejected_not_verified(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            rep = run_worktree_verified_self_review(
+                REPO_ROOT,
+                output_dir=Path(tmp),
+                python_bin="/usr/bin/false",
+                max_candidates=1,
+                include_unused_imports=False,
+            )
+            self.assertEqual(len(rep["verified_patches"]), 0)
+            self.assertEqual(len(rep["rejected_candidates"]), 1)
+            self.assertFalse(rep["rejected_candidates"][0]["worktree_tests_passed"])
+            self.assertNotEqual(rep["rejected_candidates"][0]["exit_code"], 0)
 
     def test_ast_synthesizer_solves_all_6_extended_swe_tasks(self) -> None:
         tasks = build_extended_swe_benchmark_tasks()
