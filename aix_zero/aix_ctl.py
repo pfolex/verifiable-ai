@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import os
 from pathlib import Path
 import signal
@@ -277,16 +278,16 @@ def main(argv: Optional[List[str]] = None) -> int:
                             _time.sleep(0.1)
                         except ProcessLookupError:
                             break
-            except (ValueError, ProcessLookupError, PermissionError):
-                pass
+            except (ValueError, ProcessLookupError, PermissionError) as exc:
+                logging.getLogger(__name__).debug("PID stop cleanup ignored: %s", exc)
         st = ctrl.request_stop(reason=args.reason)
         sched_reg = ctrl.state_dir / "candidate_bundle" / "registry"
         if sched_reg.exists():
             try:
                 from aix_zero.autonomous_scheduler import AutonomousExperimentScheduler
                 AutonomousExperimentScheduler(sched_reg).request_stop(reason=args.reason)
-            except Exception:
-                pass
+            except Exception as exc:
+                logging.getLogger(__name__).debug("Scheduler stop ignored: %s", exc)
         if not getattr(args, "no_push", False) and Path(args.state_dir).resolve() == DEFAULT_STATE_DIR.resolve():
             try:
                 cyc = st.get("cycles_completed", 0)
@@ -307,8 +308,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                 st["total_subject_count"] = sme_data.get("total_subject_count")
                 st["certified_sme_subject_count"] = sme_data.get("certified_sme_subject_count")
                 st["dynamically_discovered_subject_count"] = sme_data.get("dynamically_discovered_subject_count")
-            except Exception:
-                pass
+            except Exception as exc:
+                logging.getLogger(__name__).debug("Failed reading SME index: %s", exc)
         sched_reg = ctrl.state_dir / "candidate_bundle" / "registry"
         if sched_reg.exists():
             try:
@@ -320,8 +321,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                     "attempt_count": sched_st["attempt_count"],
                     "cumulative_budget": sched_st["cumulative_budget"],
                 }
-            except Exception:
-                pass
+            except Exception as exc:
+                logging.getLogger(__name__).debug("Failed reading candidate scheduler: %s", exc)
         if getattr(args, "full_json", False):
             print(json.dumps(st, indent=2))
             return 0

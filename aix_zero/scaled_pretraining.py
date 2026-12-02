@@ -174,7 +174,7 @@ def run_scaled_30m_pretraining(
     if tokenizer_mode == "bpe":
         items.extend(_build_disjoint_english_math_rows(32))
         if include_hf_train_splits:
-            items.extend(_build_hf_train_split_rows(arc_limit=60, gsm_limit=40))
+            items.extend(_build_hf_train_split_rows(arc_limit=240, gsm_limit=120))
     items = items[: max(1, int(batch_limit))]
     encoded: List[tuple[List[int], List[int]]] = []
     for it in items:

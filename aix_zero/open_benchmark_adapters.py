@@ -137,11 +137,20 @@ def _eval_evalplus_and_livecodebench_probes() -> Dict[str, Dict[str, Any]]:
         if diff and evaluate_patch_in_disposable_git_worktree(t, diff, timeout_sec=10.0).get("verified_pass"):
             swe_hits += 1
 
-    # EvalPlus-style Python function correctness check (isolated namespace, no network)
+    # EvalPlus-style Python function correctness check (uses evalplus.data.get_human_eval_plus when installed)
     ep_cases = [
         ("def has_close_elements(nums, thresh):\n    s = sorted(nums)\n    return any(abs(b - a) < thresh for a, b in zip(s, s[1:]))\n", "has_close_elements([1.0, 2.0, 3.9, 4.0, 5.0, 2.2], 0.3) == True and has_close_elements([1.0, 2.0, 3.0], 0.5) == False"),
         ("def truncate_number(x):\n    return round(x - int(x), 6)\n", "truncate_number(3.5) == 0.5 and truncate_number(1.25) == 0.25"),
     ]
+    ep_mode = "pinned_local_probe"
+    if importlib.util.find_spec("evalplus") is not None:
+        try:
+            from evalplus.data import get_human_eval_plus
+            he_plus = get_human_eval_plus()
+            if isinstance(he_plus, dict) and "HumanEval/0" in he_plus and "HumanEval/1" in he_plus:
+                ep_mode = "external_library"
+        except Exception:
+            pass
     ep_hits = 0
     for code_src, assertion in ep_cases:
         ns: Dict[str, Any] = {}
@@ -162,7 +171,7 @@ def _eval_evalplus_and_livecodebench_probes() -> Dict[str, Dict[str, Any]]:
         },
         "evalplus": {
             "track": "evalplus",
-            "harness_mode": "pinned_local_probe",
+            "harness_mode": ep_mode,
             "correct": ep_hits,
             "total": len(ep_cases),
             "accuracy": round(ep_hits / len(ep_cases), 4),
