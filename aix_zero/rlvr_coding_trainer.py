@@ -212,3 +212,39 @@ def run_rlvr_python_steps(
         "pass_rate": round(pass_hits / max(1, total_rollouts), 4),
         "pg_losses": losses,
     }
+
+
+def evaluate_python_tasks_greedy(
+    model,
+    tokenizer,
+    tasks: Sequence[Dict[str, Any]],
+    *,
+    max_new_tokens: int = 128,
+) -> Dict[str, Any]:
+    """Greedily evaluate `model` on Python tasks with `ast.parse` + unit-test verification."""
+    model.eval()
+    ast_valid = 0
+    passed = 0
+    total = 0
+    for task in tasks:
+        p_ids = tokenizer.encode(str(task["prompt"]), add_bos=True, add_eos=False)
+        if len(p_ids) >= model.config.max_seq_len:
+            total += 1
+            continue
+        comp_ids = _sample_completion_ids(
+            model, p_ids, tokenizer.eos_id, max_new_tokens=int(max_new_tokens), temperature=0.0
+        )
+        comp_str = tokenizer.decode(comp_ids, skip_special=True)
+        scored = compute_python_outcome_reward(comp_str, list(task.get("test_list", [])))
+        total += 1
+        if scored["ast_valid"]:
+            ast_valid += 1
+        if scored["tests_passed"]:
+            passed += 1
+    return {
+        "total": total,
+        "ast_valid": ast_valid,
+        "passed": passed,
+        "ast_valid_rate": round(ast_valid / max(1, total), 4),
+        "pass_rate": round(passed / max(1, total), 4),
+    }

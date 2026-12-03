@@ -238,11 +238,13 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_dp.add_argument("--limit", type=int, default=12)
     p_dp.add_argument("--output", type=Path, default=None)
 
-    p_rl = sub.add_parser("rlvr-code", help="Run outcome-verified RLVR/GRPO Python coding updates (#512)")
+    p_rl = sub.add_parser("rlvr-code", help="Run outcome-verified RLVR/GRPO Python coding updates (#512, #515)")
     p_rl.add_argument("--steps", type=int, default=4)
     p_rl.add_argument("--limit", type=int, default=4)
     p_rl.add_argument("--sft-warmup-steps", type=int, default=0)
     p_rl.add_argument("--max-new-tokens", type=int, default=128)
+    p_rl.add_argument("--eval-test-limit", type=int, default=0)
+    p_rl.add_argument("--save-checkpoint", type=Path, default=None)
     p_rl.add_argument("--checkpoint", type=Path, default=None)
 
     p_scratch = sub.add_parser("train-scratch", help="Run reproducible random-initialized reasoning baseline (#448 / Goal #5)")
@@ -1036,9 +1038,11 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
 
     if args.command == "rlvr-code":
+        import shutil
         from datasets import load_dataset
+        from safetensors.torch import save_file
         from aix_zero.backend_interface import AIXZeroBackendAdapter
-        from aix_zero.rlvr_coding_trainer import run_rlvr_python_steps, sft_warmup_python
+        from aix_zero.rlvr_coding_trainer import evaluate_python_tasks_greedy, run_rlvr_python_steps, sft_warmup_python
         repo_root = Path(__file__).resolve().parents[1]
         ckpt = args.checkpoint if args.checkpoint is not None else _default_study_checkpoint(repo_root)
         ad = AIXZeroBackendAdapter(ckpt)
@@ -1051,6 +1055,17 @@ def main(argv: Optional[List[str]] = None) -> int:
             {"prompt": f"Q:PyTrain:{ex['text']}\n```python\n", "completion": f"{ex['code']}\n```"}
             for ex in ds
         ]
+        eval_tasks = []
+        eval_before = None
+        if int(args.eval_test_limit) > 0:
+            ds_test = load_dataset("google-research-datasets/mbpp", "full", split=f"test[:{int(args.eval_test_limit)}]")
+            eval_tasks = [
+                {"prompt": f"Q:PyTrain:{ex['text']}\n```python\n", "test_list": list(ex.get("test_list", []))}
+                for ex in ds_test
+            ]
+            eval_before = evaluate_python_tasks_greedy(
+                ad.model, ad.tokenizer, eval_tasks, max_new_tokens=int(args.max_new_tokens)
+            )
         sft_rep = sft_warmup_python(ad.model, ad.tokenizer, sft_examples, steps=int(args.sft_warmup_steps))
         rep = run_rlvr_python_steps(
             ad.model,
@@ -1059,7 +1074,43 @@ def main(argv: Optional[List[str]] = None) -> int:
             steps=int(args.steps),
             max_new_tokens=int(args.max_new_tokens),
         )
-        print(json.dumps({"checkpoint": str(ckpt), "sft_warmup": sft_rep, **rep}, indent=2))
+        eval_after = (
+            evaluate_python_tasks_greedy(
+                ad.model, ad.tokenizer, eval_tasks, max_new_tokens=int(args.max_new_tokens)
+            )
+            if eval_tasks
+            else None
+        )
+        saved_to = None
+        if args.save_checkpoint is not None:
+            out_ckpt = Path(args.save_checkpoint)
+            out_ckpt.parent.mkdir(parents=True, exist_ok=True)
+            state = {k: v.detach().cpu().contiguous() for k, v in ad.model.state_dict().items()}
+            save_file(
+                state,
+                str(out_ckpt),
+                metadata={
+                    "tokenizer_vocab_size": str(ad.tokenizer.vocab_size),
+                    "max_seq_len": str(ad.model.config.max_seq_len),
+                },
+            )
+            src_tok = Path(ckpt).parent / "bpe_tokenizer.json"
+            if src_tok.is_file():
+                shutil.copy2(src_tok, out_ckpt.parent / "bpe_tokenizer.json")
+            saved_to = str(out_ckpt)
+        print(
+            json.dumps(
+                {
+                    "checkpoint": str(ckpt),
+                    "saved_checkpoint": saved_to,
+                    "eval_before": eval_before,
+                    "sft_warmup": sft_rep,
+                    **rep,
+                    "eval_after": eval_after,
+                },
+                indent=2,
+            )
+        )
         return 0
 
     return 1

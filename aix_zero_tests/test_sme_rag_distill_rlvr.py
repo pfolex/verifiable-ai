@@ -11,7 +11,7 @@ import torch
 from aix_zero.architecture import AIXZeroConfig, AIXZeroModel
 from aix_zero.backend_interface import AIXZeroBackendAdapter
 from aix_zero.bpe_tokenizer import AIXSubwordTokenizer
-from aix_zero.rlvr_coding_trainer import compute_python_outcome_reward, run_rlvr_python_steps, sft_warmup_python
+from aix_zero.rlvr_coding_trainer import compute_python_outcome_reward, evaluate_python_tasks_greedy, run_rlvr_python_steps, sft_warmup_python
 from aix_zero.scaled_pretraining import iter_streaming_jsonl_corpus, run_scaled_30m_pretraining
 from aix_zero.sme_shard_retriever import SMEShardRetriever, format_retrieved_context
 from aix_zero.verified_distillation import distill_verified_python_traces
@@ -83,6 +83,8 @@ class SMERagDistillRLVRTests(unittest.TestCase):
         res = run_rlvr_python_steps(model, tok, tasks, steps=2, group_size=2, max_new_tokens=16)
         self.assertEqual(res["steps_completed"], 2)
         self.assertEqual(res["total_rollouts"], 4)
+        ev = evaluate_python_tasks_greedy(model, tok, tasks, max_new_tokens=16)
+        self.assertEqual(ev["total"], 1)
 
 
 if __name__ == "__main__":
