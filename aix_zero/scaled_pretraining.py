@@ -335,6 +335,7 @@ def run_scaled_30m_pretraining(
             return round(float(model(vx, labels=vy)["loss"].item()), 6)
 
     fixed_val_loss_before = _eval_fixed_val_loss()
+    pre_state_cpu = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()} if resumed_from_sha256 is not None else None
 
     unique_tokens = sum(len(x) for x, _ in encoded)
     train_seqs = pack_encoded_sequences(encoded, cfg.max_seq_len) if pack_sequences else encoded
@@ -343,16 +344,33 @@ def run_scaled_30m_pretraining(
 
     use_bf16 = str(dtype).lower() == "bf16"
     amp_dev = "cuda" if str(dev).startswith("cuda") else ("mps" if str(dev) == "mps" else "cpu")
+    total_steps = max(1, int(steps))
+    warmup_steps = max(1, int(0.1 * total_steps)) if total_steps >= 10 else 0
     opt = torch.optim.AdamW(model.parameters(), lr=float(lr), weight_decay=0.01)
-    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=max(1, int(steps)), eta_min=max(1e-5, float(lr) * 0.1))
+
+    def _lr_lambda(step_i: int) -> float:
+        if warmup_steps > 0 and step_i < warmup_steps:
+            return float(step_i + 1) / float(warmup_steps)
+        import math
+        prog = float(step_i - warmup_steps) / float(max(1, total_steps - warmup_steps))
+        return 0.1 + 0.9 * 0.5 * (1.0 + math.cos(math.pi * min(1.0, prog)))
+
+    sched = torch.optim.lr_scheduler.LambdaLR(opt, lr_lambda=_lr_lambda)
     model.train()
     losses: List[float] = []
     n_ex = len(train_seqs)
     mb = max(1, min(int(micro_batch_size), n_ex))
     repeated_tokens = 0
-    for step_idx in range(max(1, int(steps))):
-        start_i = (step_idx * mb) % n_ex
-        batch_pairs = [train_seqs[(start_i + j) % n_ex] for j in range(mb)]
+    perm = torch.randperm(n_ex).tolist()
+    cursor = 0
+    for _step_idx in range(total_steps):
+        batch_pairs = []
+        for _ in range(mb):
+            if cursor >= n_ex:
+                perm = torch.randperm(n_ex).tolist()
+                cursor = 0
+            batch_pairs.append(train_seqs[perm[cursor]])
+            cursor += 1
         b_width = max(len(x) for x, _ in batch_pairs)
         repeated_tokens += sum(len(x) for x, _ in batch_pairs)
         xb = torch.tensor([x + [0] * (b_width - len(x)) for x, _ in batch_pairs], dtype=torch.long, device=dev)
@@ -368,6 +386,15 @@ def run_scaled_30m_pretraining(
         losses.append(round(float(loss.detach().item()), 6))
 
     fixed_val_loss_after = _eval_fixed_val_loss()
+    checkpoint_promoted = True
+    if (
+        pre_state_cpu is not None
+        and fixed_val_loss_before is not None
+        and fixed_val_loss_after is not None
+        and fixed_val_loss_after > fixed_val_loss_before
+    ):
+        model.load_state_dict(pre_state_cpu, strict=True)
+        checkpoint_promoted = False
 
     ckpt_path = out_dir / "aix_zero_30m_pretrained.safetensors"
     state_to_save = {k: v.detach().cpu().contiguous() for k, v in model.state_dict().items()}
@@ -428,6 +455,7 @@ def run_scaled_30m_pretraining(
         "fixed_val_examples": len(val_encoded),
         "fixed_val_loss_before": fixed_val_loss_before,
         "fixed_val_loss_after": fixed_val_loss_after,
+        "checkpoint_promoted": checkpoint_promoted,
         "reload_verified": finite_ok,
         "elapsed_seconds": elapsed,
     }
