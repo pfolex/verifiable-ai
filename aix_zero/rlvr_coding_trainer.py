@@ -75,10 +75,13 @@ def sft_warmup_python(
     *,
     steps: int = 20,
     lr: float = 1e-3,
+    batch_size: int = 8,
+    seed: int = 42,
 ) -> Dict[str, Any]:
-    """Run supervised warm-start on valid Python `(prompt, completion)` pairs before RLVR."""
+    """Run mini-batch supervised warm-start on valid Python `(prompt, completion)` pairs before RLVR."""
     if not examples or int(steps) <= 0:
-        return {"sft_steps": 0, "pre_loss": None, "post_loss": None}
+        return {"sft_steps": 0, "examples_used": 0, "pre_loss": None, "post_loss": None}
+    torch.manual_seed(int(seed))
     device = next(model.parameters()).device
     encoded = []
     for ex in examples:
@@ -88,26 +91,36 @@ def sft_warmup_python(
         if len(full) <= model.config.max_seq_len:
             encoded.append((full, [0] * len(p_ids) + c_ids))
     if not encoded:
-        return {"sft_steps": 0, "pre_loss": None, "post_loss": None}
+        return {"sft_steps": 0, "examples_used": 0, "pre_loss": None, "post_loss": None}
 
-    width = max(len(x) for x, _ in encoded)
-    xb = torch.tensor([x + [0] * (width - len(x)) for x, _ in encoded], dtype=torch.long, device=device)
-    yb = torch.tensor([y + [0] * (width - len(y)) for _, y in encoded], dtype=torch.long, device=device)
+    eval_slice = encoded[: min(16, len(encoded))]
+    ew = max(len(x) for x, _ in eval_slice)
+    ex_x = torch.tensor([x + [0] * (ew - len(x)) for x, _ in eval_slice], dtype=torch.long, device=device)
+    ex_y = torch.tensor([y + [0] * (ew - len(y)) for _, y in eval_slice], dtype=torch.long, device=device)
     model.eval()
     with torch.no_grad():
-        pre_loss = round(float(model(xb, labels=yb)["loss"].item()), 6)
+        pre_loss = round(float(model(ex_x, labels=ex_y)["loss"].item()), 6)
+
     opt = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=float(lr))
+    n_ex = len(encoded)
+    mb = max(1, min(int(batch_size), n_ex))
     model.train()
-    for _ in range(int(steps)):
+    for step_idx in range(int(steps)):
+        start_i = (step_idx * mb) % n_ex
+        batch = [encoded[(start_i + j) % n_ex] for j in range(mb)]
+        bw = max(len(x) for x, _ in batch)
+        xb = torch.tensor([x + [0] * (bw - len(x)) for x, _ in batch], dtype=torch.long, device=device)
+        yb = torch.tensor([y + [0] * (bw - len(y)) for _, y in batch], dtype=torch.long, device=device)
         opt.zero_grad(set_to_none=True)
         loss = model(xb, labels=yb)["loss"]
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         opt.step()
+
     model.eval()
     with torch.no_grad():
-        post_loss = round(float(model(xb, labels=yb)["loss"].item()), 6)
-    return {"sft_steps": int(steps), "pre_loss": pre_loss, "post_loss": post_loss}
+        post_loss = round(float(model(ex_x, labels=ex_y)["loss"].item()), 6)
+    return {"sft_steps": int(steps), "examples_used": n_ex, "pre_loss": pre_loss, "post_loss": post_loss}
 
 
 def run_rlvr_python_steps(
