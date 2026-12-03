@@ -62,17 +62,20 @@ def verify_python_snippet(
         return {"ast_valid": True, "tests_passed": False, "reason": str(exc), "code": cleaned}
 
 
-def make_ollama_teacher_fn(model_name: str = "deepseek-r1:1.5b", *, timeout_sec: float = 30.0) -> Callable[[str], str]:
+def make_ollama_teacher_fn(model_name: str = "deepseek-r1:1.5b", *, timeout_sec: float = 120.0) -> Callable[[str], str]:
     """Return a teacher callable backed by local Ollama CLI."""
 
     def _gen(prompt: str) -> str:
-        proc = subprocess.run(
-            ["ollama", "run", str(model_name), str(prompt)],
-            capture_output=True,
-            text=True,
-            timeout=float(timeout_sec),
-        )
-        return proc.stdout if proc.returncode == 0 else ""
+        try:
+            proc = subprocess.run(
+                ["ollama", "run", str(model_name), str(prompt)],
+                capture_output=True,
+                text=True,
+                timeout=float(timeout_sec),
+            )
+            return proc.stdout if proc.returncode == 0 else ""
+        except (subprocess.TimeoutExpired, OSError):
+            return ""
 
     return _gen
 

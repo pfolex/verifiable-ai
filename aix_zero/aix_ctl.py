@@ -1020,7 +1020,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         tasks = [
             {
                 "task_id": int(ex.get("task_id", idx)),
-                "prompt": f"Write a Python function only (no markdown explanation) for: {ex['text']}",
+                "prompt": (
+                    f"Write a Python function only (no explanation) for: {ex['text']}\n"
+                    f"Must satisfy: {ex['test_list'][0] if ex.get('test_list') else ''}"
+                ),
                 "test_list": list(ex.get("test_list", [])),
             }
             for idx, ex in enumerate(ds)
