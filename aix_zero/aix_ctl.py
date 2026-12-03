@@ -224,6 +224,24 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_cs = sub.add_parser("coding-study", help="Run 3-arm base vs untrained AIX vs trained AIX coding study (#509)")
     p_cs.add_argument("--steps", type=int, default=8)
     p_cs.add_argument("--checkpoint", type=Path, default=None)
+    p_cs.add_argument("--use-sme-rag", action="store_true")
+
+    sub.add_parser("rag-index", help="Build/refresh on-disk SQLite FTS5 SME shard index (#511)")
+
+    p_rq = sub.add_parser("rag-query", help="Query on-disk SME shards (#511)")
+    p_rq.add_argument("query", type=str)
+    p_rq.add_argument("--top-k", type=int, default=3)
+    p_rq.add_argument("--shard", type=str, default=None)
+
+    p_dp = sub.add_parser("distill-python", help="Distill unit-test-verified Python solutions from Ollama (#512)")
+    p_dp.add_argument("--model", type=str, default="deepseek-r1:1.5b")
+    p_dp.add_argument("--limit", type=int, default=12)
+    p_dp.add_argument("--output", type=Path, default=None)
+
+    p_rl = sub.add_parser("rlvr-code", help="Run outcome-verified RLVR/GRPO Python coding updates (#512)")
+    p_rl.add_argument("--steps", type=int, default=4)
+    p_rl.add_argument("--limit", type=int, default=4)
+    p_rl.add_argument("--checkpoint", type=Path, default=None)
 
     p_scratch = sub.add_parser("train-scratch", help="Run reproducible random-initialized reasoning baseline (#448 / Goal #5)")
     p_scratch.add_argument("--output-dir", type=Path, default=Path("aix_zero/autopilot_state/scratch_baseline"))
@@ -975,8 +993,57 @@ def main(argv: Optional[List[str]] = None) -> int:
             repo_root=repo_root,
             output_dir=ctrl.state_dir / "coding_study",
             train_steps=int(args.steps),
+            use_sme_rag=bool(args.use_sme_rag),
         )
         print(json.dumps(rep, indent=2))
+        return 0
+
+    if args.command == "rag-index":
+        from aix_zero.sme_shard_retriever import SMEShardRetriever
+        repo_root = Path(__file__).resolve().parents[1]
+        ret = SMEShardRetriever(ctrl.state_dir / "sme_shards.sqlite3")
+        counts = ret.index_workspace(repo_root)
+        print(json.dumps({"db_path": str(ret.db_path), "indexed": counts, "total_records": ret.count_records()}, indent=2))
+        return 0
+
+    if args.command == "rag-query":
+        from aix_zero.sme_shard_retriever import SMEShardRetriever
+        ret = SMEShardRetriever(ctrl.state_dir / "sme_shards.sqlite3")
+        hits = ret.query(args.query, top_k=int(args.top_k), shard_filter=args.shard)
+        print(json.dumps({"query": args.query, "hits": hits}, indent=2))
+        return 0
+
+    if args.command == "distill-python":
+        from datasets import load_dataset
+        from aix_zero.verified_distillation import distill_verified_python_traces, make_ollama_teacher_fn
+        ds = load_dataset("google-research-datasets/mbpp", "full", split=f"train[:{int(args.limit)}]")
+        tasks = [
+            {
+                "task_id": int(ex.get("task_id", idx)),
+                "prompt": f"Write a Python function only (no markdown explanation) for: {ex['text']}",
+                "test_list": list(ex.get("test_list", [])),
+            }
+            for idx, ex in enumerate(ds)
+        ]
+        out_p = args.output if args.output is not None else (ctrl.state_dir / "distilled_mbpp_verified.jsonl")
+        rep = distill_verified_python_traces(tasks, make_ollama_teacher_fn(str(args.model)), out_p, source_label=f"ollama:{args.model}")
+        print(json.dumps(rep, indent=2))
+        return 0
+
+    if args.command == "rlvr-code":
+        from datasets import load_dataset
+        from aix_zero.backend_interface import AIXZeroBackendAdapter
+        from aix_zero.rlvr_coding_trainer import run_rlvr_python_steps
+        repo_root = Path(__file__).resolve().parents[1]
+        ckpt = args.checkpoint if args.checkpoint is not None else _default_study_checkpoint(repo_root)
+        ad = AIXZeroBackendAdapter(ckpt)
+        ds = load_dataset("google-research-datasets/mbpp", "full", split=f"train[:{int(args.limit)}]")
+        tasks = [
+            {"prompt": f"Q:PyTrain:{ex['text']}\n```python\n", "test_list": list(ex.get("test_list", []))}
+            for ex in ds
+        ]
+        rep = run_rlvr_python_steps(ad.model, ad.tokenizer, tasks, steps=int(args.steps))
+        print(json.dumps({"checkpoint": str(ckpt), **rep}, indent=2))
         return 0
 
     return 1

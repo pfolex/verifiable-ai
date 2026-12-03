@@ -50,6 +50,7 @@ def _evaluate_mbpp_neural(
     *,
     limit: int = 4,
     max_new_tokens: int = 128,
+    retriever=None,
 ) -> Dict[str, Any]:
     """Evaluate raw neural Python synthesis on disjoint MBPP `test` split (no orchestration)."""
     if int(limit) <= 0:
@@ -65,7 +66,13 @@ def _evaluate_mbpp_neural(
     passed = 0
     for ex in ds:
         prompt = f"Q:PyTrain:{str(ex.get('text', '')).strip()}\n```python\n"
-        gen = adapter.generate(prompt, max_new_tokens=int(max_new_tokens))
+        if retriever is not None:
+            try:
+                gen = adapter.generate_with_sme_shards(prompt, retriever, top_k=2, max_chars=240, max_new_tokens=int(max_new_tokens))
+            except ValueError:
+                gen = adapter.generate(prompt, max_new_tokens=int(max_new_tokens))
+        else:
+            gen = adapter.generate(prompt, max_new_tokens=int(max_new_tokens))
         code = _extract_python_code(str(gen["completion"]))
         syntax_ok = False
         tests_ok = False
@@ -116,6 +123,7 @@ def run_coding_three_arm_study(
     lr: float = 1e-3,
     max_new_tokens: int = 128,
     mbpp_test_limit: int = 4,
+    use_sme_rag: bool = False,
 ) -> Dict[str, Any]:
     """Compare Base Model vs. Untrained AIX Agent vs. Trained AIX Agent on frozen 6-task SWE suite (#509)."""
     t0 = time.perf_counter()
@@ -202,17 +210,24 @@ def run_coding_three_arm_study(
             "records": records,
         }
 
+    retriever = None
+    if use_sme_rag:
+        from aix_zero.sme_shard_retriever import SMEShardRetriever
+        retriever = SMEShardRetriever(out_dir / "sme_shards.sqlite3")
+        retriever.index_workspace(r_root)
+
     arm1 = _run_arm("arm_1_base_model", base_adapter, use_aix_orchestration=False)
     arm2 = _run_arm("arm_2_untrained_aix_agent", base_adapter, use_aix_orchestration=True)
     arm3 = _run_arm("arm_3_trained_aix_agent", reloaded_adapter, use_aix_orchestration=True)
 
-    mbpp_base = _evaluate_mbpp_neural(base_adapter, limit=int(mbpp_test_limit), max_new_tokens=int(max_new_tokens))
-    mbpp_trained = _evaluate_mbpp_neural(reloaded_adapter, limit=int(mbpp_test_limit), max_new_tokens=int(max_new_tokens))
+    mbpp_base = _evaluate_mbpp_neural(base_adapter, limit=int(mbpp_test_limit), max_new_tokens=int(max_new_tokens), retriever=retriever)
+    mbpp_trained = _evaluate_mbpp_neural(reloaded_adapter, limit=int(mbpp_test_limit), max_new_tokens=int(max_new_tokens), retriever=retriever)
 
     report = {
-        "schema_version": "1.1.0",
+        "schema_version": "1.2.0",
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "checkpoint": str(ckpt),
+        "use_sme_rag": bool(use_sme_rag),
         "disjoint_train_examples": len(train_examples),
         "adapter_training": tr_res,
         "arms": {
