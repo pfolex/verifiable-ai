@@ -95,3 +95,88 @@ def evaluate_staged_native_context(
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return report
+
+
+def evaluate_bpe_checkpoint_context_ruler(
+    checkpoint_path: Path,
+    *,
+    lengths: Sequence[int] = (128, 512, 1024, 2048),
+    needle_key: str = "K79",
+    needle_val: str = "42",
+    output_path: Optional[Path] = None,
+) -> Dict[str, Any]:
+    """Run RULER-style key-value needle retrieval and KV-cache latency checks on a BPE checkpoint (#513)."""
+    from aix_zero.backend_interface import AIXZeroBackendAdapter
+
+    ad = AIXZeroBackendAdapter(Path(checkpoint_path))
+    model = ad.model
+    tok = ad.tokenizer
+    audit = audit_aix_zero_native_context(model.config)
+    model.eval()
+
+    needle_text = f" KEY {needle_key} = {needle_val}. "
+    query_text = f" Query: {needle_key} ="
+    filler_unit = " The quick brown fox jumps over the lazy dog."
+
+    stages: List[Dict[str, Any]] = []
+    for target_len in lengths:
+        if int(target_len) > int(model.config.max_seq_len):
+            stages.append(
+                {
+                    "target_tokens": int(target_len),
+                    "executed": False,
+                    "status": "EXCEEDS_CHECKPOINT_MAX_SEQ_LEN",
+                    "needle_recalled": False,
+                }
+            )
+            continue
+
+        q_ids = tok.encode(query_text, add_bos=False, add_eos=False)
+        n_ids = tok.encode(needle_text, add_bos=False, add_eos=False)
+        f_ids = tok.encode(filler_unit, add_bos=False, add_eos=False)
+        budget = max(1, int(target_len) - len(q_ids) - len(n_ids) - 10)
+        left_budget = budget // 4
+        right_budget = budget - left_budget
+        left_fill = (f_ids * ((left_budget // max(1, len(f_ids))) + 1))[:left_budget]
+        right_fill = (f_ids * ((right_budget // max(1, len(f_ids))) + 1))[:right_budget]
+        prompt_ids = [tok.bos_id] + left_fill + n_ids + right_fill + q_ids
+
+        t0 = time.perf_counter()
+        with torch.no_grad():
+            gen_ids, val_score, ponder = model.generate_verified(
+                prompt_ids,
+                eos_id=tok.eos_id,
+                max_new_tokens=8,
+                temperature=0.0,
+                use_cache=True,
+            )
+        elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+        comp = tok.decode(gen_ids[len(prompt_ids) :], skip_special=True)
+        stages.append(
+            {
+                "target_tokens": int(target_len),
+                "prompt_tokens": len(prompt_ids),
+                "executed": True,
+                "status": "EXECUTED",
+                "latency_ms": elapsed_ms,
+                "kv_bytes_estimated": len(prompt_ids) * audit["kv_bytes_per_token_fp32"],
+                "needle_recalled": str(needle_val) in comp,
+                "completion_preview": comp[:64],
+                "verifier_confidence": round(float(val_score), 4),
+                "ponder_depth": round(float(ponder), 4),
+            }
+        )
+
+    rep = {
+        "schema_version": "1.0.0",
+        "checkpoint": str(checkpoint_path),
+        "native_max_seq_len": int(model.config.max_seq_len),
+        "vocab_size": int(tok.vocab_size),
+        "audit": audit,
+        "stages": stages,
+    }
+    if output_path is not None:
+        p = Path(output_path)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(rep, indent=2) + "\n", encoding="utf-8")
+    return rep
