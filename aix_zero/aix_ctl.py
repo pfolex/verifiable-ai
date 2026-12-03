@@ -241,6 +241,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_rl = sub.add_parser("rlvr-code", help="Run outcome-verified RLVR/GRPO Python coding updates (#512)")
     p_rl.add_argument("--steps", type=int, default=4)
     p_rl.add_argument("--limit", type=int, default=4)
+    p_rl.add_argument("--sft-warmup-steps", type=int, default=0)
     p_rl.add_argument("--checkpoint", type=Path, default=None)
 
     p_scratch = sub.add_parser("train-scratch", help="Run reproducible random-initialized reasoning baseline (#448 / Goal #5)")
@@ -1036,7 +1037,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.command == "rlvr-code":
         from datasets import load_dataset
         from aix_zero.backend_interface import AIXZeroBackendAdapter
-        from aix_zero.rlvr_coding_trainer import run_rlvr_python_steps
+        from aix_zero.rlvr_coding_trainer import run_rlvr_python_steps, sft_warmup_python
         repo_root = Path(__file__).resolve().parents[1]
         ckpt = args.checkpoint if args.checkpoint is not None else _default_study_checkpoint(repo_root)
         ad = AIXZeroBackendAdapter(ckpt)
@@ -1045,8 +1046,13 @@ def main(argv: Optional[List[str]] = None) -> int:
             {"prompt": f"Q:PyTrain:{ex['text']}\n```python\n", "test_list": list(ex.get("test_list", []))}
             for ex in ds
         ]
+        sft_examples = [
+            {"prompt": f"Q:PyTrain:{ex['text']}\n```python\n", "completion": f"{ex['code']}\n```"}
+            for ex in ds
+        ]
+        sft_rep = sft_warmup_python(ad.model, ad.tokenizer, sft_examples, steps=int(args.sft_warmup_steps))
         rep = run_rlvr_python_steps(ad.model, ad.tokenizer, tasks, steps=int(args.steps))
-        print(json.dumps({"checkpoint": str(ckpt), **rep}, indent=2))
+        print(json.dumps({"checkpoint": str(ckpt), "sft_warmup": sft_rep, **rep}, indent=2))
         return 0
 
     return 1

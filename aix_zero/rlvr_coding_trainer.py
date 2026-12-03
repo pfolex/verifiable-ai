@@ -68,6 +68,48 @@ def _sample_completion_ids(
     return gen_ids
 
 
+def sft_warmup_python(
+    model,
+    tokenizer,
+    examples: Sequence[Dict[str, str]],
+    *,
+    steps: int = 20,
+    lr: float = 1e-3,
+) -> Dict[str, Any]:
+    """Run supervised warm-start on valid Python `(prompt, completion)` pairs before RLVR."""
+    if not examples or int(steps) <= 0:
+        return {"sft_steps": 0, "pre_loss": None, "post_loss": None}
+    device = next(model.parameters()).device
+    encoded = []
+    for ex in examples:
+        p_ids = tokenizer.encode(str(ex["prompt"]), add_bos=True, add_eos=False)
+        c_ids = tokenizer.encode(str(ex["completion"]), add_bos=False, add_eos=True)
+        full = p_ids + c_ids
+        if len(full) <= model.config.max_seq_len:
+            encoded.append((full, [0] * len(p_ids) + c_ids))
+    if not encoded:
+        return {"sft_steps": 0, "pre_loss": None, "post_loss": None}
+
+    width = max(len(x) for x, _ in encoded)
+    xb = torch.tensor([x + [0] * (width - len(x)) for x, _ in encoded], dtype=torch.long, device=device)
+    yb = torch.tensor([y + [0] * (width - len(y)) for _, y in encoded], dtype=torch.long, device=device)
+    model.eval()
+    with torch.no_grad():
+        pre_loss = round(float(model(xb, labels=yb)["loss"].item()), 6)
+    opt = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=float(lr))
+    model.train()
+    for _ in range(int(steps)):
+        opt.zero_grad(set_to_none=True)
+        loss = model(xb, labels=yb)["loss"]
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        opt.step()
+    model.eval()
+    with torch.no_grad():
+        post_loss = round(float(model(xb, labels=yb)["loss"].item()), 6)
+    return {"sft_steps": int(steps), "pre_loss": pre_loss, "post_loss": post_loss}
+
+
 def run_rlvr_python_steps(
     model,
     tokenizer,
