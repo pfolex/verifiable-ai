@@ -1,0 +1,86 @@
+"""Unit tests for SME Shard Retriever, Verified Teacher Distillation, and RLVR Coding Trainer."""
+
+from __future__ import annotations
+
+from pathlib import Path
+import tempfile
+import unittest
+
+import torch
+
+from aix_zero.architecture import AIXZeroConfig, AIXZeroModel
+from aix_zero.backend_interface import AIXZeroBackendAdapter
+from aix_zero.bpe_tokenizer import AIXSubwordTokenizer
+from aix_zero.rlvr_coding_trainer import compute_python_outcome_reward, run_rlvr_python_steps
+from aix_zero.scaled_pretraining import iter_streaming_jsonl_corpus, run_scaled_30m_pretraining
+from aix_zero.sme_shard_retriever import SMEShardRetriever, format_retrieved_context
+from aix_zero.verified_distillation import distill_verified_python_traces
+
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+class SMERagDistillRLVRTests(unittest.TestCase):
+    def test_sme_shard_retriever_and_adapter_rag(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp) / "sme_shards.sqlite3"
+            ret = SMEShardRetriever(db)
+            counts = ret.index_workspace(REPO_ROOT)
+            self.assertGreater(counts["subject_packs"], 0)
+            self.assertGreater(counts["python_ast"], 0)
+
+            hits = ret.query("run_scaled_30m_pretraining safetensors", top_k=2, shard_filter="PYTHON_AST_REPO")
+            self.assertTrue(hits)
+            ctx = format_retrieved_context(hits, max_chars=400)
+            self.assertIn("[SME_SHARD_CONTEXT]", ctx)
+
+            ckpt_dir = Path(tmp) / "ckpt"
+            rep = run_scaled_30m_pretraining(
+                ckpt_dir, steps=1, batch_limit=4, micro_batch_size=4, device="cpu", tier="8m", tokenizer_mode="bpe", resume_if_exists=False
+            )
+            ad = AIXZeroBackendAdapter(Path(rep["checkpoint_path"]))
+            out = ad.generate_with_sme_shards("Explain run_scaled_30m_pretraining", ret, top_k=2, max_new_tokens=16)
+            self.assertEqual(out["assistance_mode"], "sme_shard_rag")
+            self.assertTrue(out["retrieved_shards"])
+
+    def test_verified_distillation_filters_and_streams(self) -> None:
+        tasks = [
+            {"task_id": 1, "prompt": "Write add(a, b)", "test_list": ["assert add(2, 3) == 5"]},
+            {"task_id": 2, "prompt": "Write mul(a, b)", "test_list": ["assert mul(2, 3) == 6"]},
+            {"task_id": 3, "prompt": "Write broken()", "test_list": ["assert broken() == 1"]},
+        ]
+
+        def fake_teacher(prompt: str) -> str:
+            if "add" in prompt:
+                return "```python\ndef add(a, b):\n    return a + b\n```"
+            if "mul" in prompt:
+                return "def mul(a, b):\n    return a + b"  # wrong logic -> fails test
+            return "def broken(:\n    pass"  # syntax error
+
+        with tempfile.TemporaryDirectory() as tmp:
+            shard = Path(tmp) / "distilled.jsonl"
+            rep = distill_verified_python_traces(tasks, fake_teacher, shard)
+            self.assertEqual(rep["total_tasks"], 3)
+            self.assertEqual(rep["ast_valid_count"], 2)
+            self.assertEqual(rep["verified_kept_count"], 1)
+
+            streamed = list(iter_streaming_jsonl_corpus([shard]))
+            self.assertEqual(len(streamed), 1)
+            self.assertIn("def add", streamed[0]["completion"])
+
+    def test_rlvr_coding_reward_and_step(self) -> None:
+        self.assertEqual(compute_python_outcome_reward("def f(x): return x+1", ["assert f(1) == 2"])["reward"], 1.0)
+        self.assertEqual(compute_python_outcome_reward("def f(x): return x", ["assert f(1) == 2"])["reward"], 0.25)
+        self.assertEqual(compute_python_outcome_reward("def f(:", ["assert f(1) == 2"])["reward"], 0.0)
+
+        tok = AIXSubwordTokenizer.train_from_texts(["def add(a, b): return a + b"], target_vocab_size=256)
+        cfg = AIXZeroConfig(vocab_size=tok.vocab_size, d_model=64, n_heads=4, n_kv_heads=2, d_ff=128, max_seq_len=128)
+        model = AIXZeroModel(cfg)
+        tasks = [{"prompt": "def add(a, b):", "test_list": ["assert add(1, 2) == 3"]}]
+        res = run_rlvr_python_steps(model, tok, tasks, steps=2, group_size=2, max_new_tokens=16)
+        self.assertEqual(res["steps_completed"], 2)
+        self.assertEqual(res["total_rollouts"], 4)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -215,6 +215,27 @@ class AIXZeroBackendAdapter(ModelBackendAdapter):
             "ponder_depth": round(float(ponder), 4),
         }
 
+    def generate_with_sme_shards(
+        self,
+        prompt: str,
+        retriever,
+        *,
+        top_k: int = 2,
+        shard_filter: Optional[str] = None,
+        max_chars: int = 600,
+        max_new_tokens: int = 128,
+    ) -> Dict[str, Any]:
+        """Look up relevant records from disk-backed SME shards and prepend context before generation."""
+        from aix_zero.sme_shard_retriever import format_retrieved_context
+
+        hits = retriever.query(prompt, top_k=int(top_k), shard_filter=shard_filter)
+        ctx = format_retrieved_context(hits, max_chars=int(max_chars))
+        augmented = f"{ctx}\n{prompt}" if ctx else prompt
+        res = self.generate(augmented, max_new_tokens=int(max_new_tokens))
+        res["assistance_mode"] = "sme_shard_rag"
+        res["retrieved_shards"] = [{"shard_id": h["shard_id"], "record_id": h["record_id"], "score": h["score"]} for h in hits]
+        return res
+
     def train_step(self, examples: Sequence[Dict[str, str]], *, lr: float = 1e-3, steps: int = 1) -> Dict[str, Any]:
         if not examples or steps < 1 or not math.isfinite(lr) or lr <= 0:
             raise ValueError("examples must be non-empty, steps >= 1, and lr finite positive")
