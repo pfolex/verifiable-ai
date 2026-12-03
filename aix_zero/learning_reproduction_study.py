@@ -33,12 +33,13 @@ def _eval_slice(
     adapter: AIXZeroBackendAdapter,
     rows: Sequence[Dict[str, Any]],
     *,
-    max_new_tokens: int = 36,
+    max_new_tokens: int = 64,
+    inflight_alu: bool = False,
 ) -> Dict[str, Any]:
     correct = 0
     cases: List[Dict[str, Any]] = []
     for row in rows:
-        out = adapter.generate(row["prompt"], max_new_tokens=max_new_tokens)
+        out = adapter.generate(row["prompt"], max_new_tokens=max_new_tokens, inflight_alu=inflight_alu)
         comp = str(out["completion"])
         ok = score_rational_or_probability(comp, str(row["gold"]), is_probability=False)["score"] == 1.0
         if ok:
@@ -68,7 +69,7 @@ def run_preregistered_learning_study(
     seeds: Sequence[int] = (42, 101, 2026),
     steps: int = 12,
     lr: float = 2e-3,
-    max_new_tokens: int = 36,
+    max_new_tokens: int = 64,
 ) -> Dict[str, Any]:
     """Run a preregistered 3-seed matched-family, transfer, and retention study (#508)."""
     t0 = time.perf_counter()
@@ -99,6 +100,8 @@ def run_preregistered_learning_study(
     base_ret = _eval_slice(baseline_adapter, retention_rows, max_new_tokens=max_new_tokens)
 
     train_examples = [{"prompt": r["prompt"], "completion": r["completion"]} for r in train_rows]
+    base_dev_alu = _eval_slice(baseline_adapter, dev_rows, max_new_tokens=max_new_tokens, inflight_alu=True)
+    last_reloaded = None
     seed_runs: List[Dict[str, Any]] = []
     for sd in seeds:
         st_t0 = time.perf_counter()
@@ -110,6 +113,7 @@ def run_preregistered_learning_study(
 
         # Reload independently to verify persistence
         reloaded = AIXZeroBackendAdapter(ckpt, state_dict_override_path=w_path)
+        last_reloaded = reloaded
         c_dev = _eval_slice(reloaded, dev_rows, max_new_tokens=max_new_tokens)
         c_trans = _eval_slice(reloaded, transfer_rows, max_new_tokens=max_new_tokens)
         c_ret = _eval_slice(reloaded, retention_rows, max_new_tokens=max_new_tokens)
@@ -136,8 +140,14 @@ def run_preregistered_learning_study(
     mean_ret_delta = round(sum(r["retention_delta"] for r in seed_runs) / max(1, len(seed_runs)), 4)
     decision = "IMPROVED_REPRODUCIBLE" if (mean_dev_delta > 0 and mean_ret_delta >= 0 and all(r["dev_delta"] >= 0 for r in seed_runs)) else "NO_SIGNIFICANT_GAIN"
 
+    cand_dev_alu = (
+        _eval_slice(last_reloaded, dev_rows, max_new_tokens=max_new_tokens, inflight_alu=True)
+        if last_reloaded is not None
+        else base_dev_alu
+    )
+
     report = {
-        "schema_version": "1.0.0",
+        "schema_version": "1.1.0",
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "preregistration": {
             "checkpoint": str(ckpt),
@@ -153,6 +163,10 @@ def run_preregistered_learning_study(
             "dev": {k: v for k, v in base_dev.items() if k != "cases"},
             "transfer": {k: v for k, v in base_transfer.items() if k != "cases"},
             "retention": {k: v for k, v in base_ret.items() if k != "cases"},
+        },
+        "alu_assisted_companion": {
+            "baseline_dev": {k: v for k, v in base_dev_alu.items() if k != "cases"},
+            "final_seed_dev": {k: v for k, v in cand_dev_alu.items() if k != "cases"},
         },
         "seed_runs": seed_runs,
         "summary": {

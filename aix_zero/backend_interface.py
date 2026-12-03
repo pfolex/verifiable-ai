@@ -187,7 +187,7 @@ class AIXZeroBackendAdapter(ModelBackendAdapter):
         c_ids = self.tokenizer.encode(target_text, add_bos=False, add_eos=True)
         return len(p_ids) + len(c_ids)
 
-    def generate(self, prompt: str, *, max_new_tokens: int = 36) -> Dict[str, Any]:
+    def generate(self, prompt: str, *, max_new_tokens: int = 36, inflight_alu: bool = False) -> Dict[str, Any]:
         rendered = self.render_prompt(prompt)
         p_ids = self.tokenizer.encode(rendered, add_bos=True, add_eos=False)
         if len(p_ids) >= self.model.config.max_seq_len:
@@ -203,13 +203,13 @@ class AIXZeroBackendAdapter(ModelBackendAdapter):
                     num_candidates=1,
                     temperature=0.0,
                     tokenizer=self.tokenizer,
-                    inflight_alu=False,
+                    inflight_alu=bool(inflight_alu),
                 )
         finally:
             self.model.train(was_training)
         return {
             "backend": self.backend_name,
-            "assistance_mode": "neural_only",
+            "assistance_mode": "alu_assisted" if inflight_alu else "neural_only",
             "completion": self.tokenizer.decode(gen_ids[len(p_ids) :], skip_special=False),
             "verifier_confidence": round(float(conf), 4),
             "ponder_depth": round(float(ponder), 4),
