@@ -119,7 +119,7 @@ def run_rlvr_python_steps(
     lr: float = 5e-4,
     group_size: int = 2,
     temperature: float = 0.7,
-    max_new_tokens: int = 48,
+    max_new_tokens: int = 128,
     seed: int = 42,
 ) -> Dict[str, Any]:
     """Run GRPO-style outcome-verified RLVR updates over Python coding tasks."""

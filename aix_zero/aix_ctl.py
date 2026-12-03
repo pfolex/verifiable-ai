@@ -242,6 +242,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_rl.add_argument("--steps", type=int, default=4)
     p_rl.add_argument("--limit", type=int, default=4)
     p_rl.add_argument("--sft-warmup-steps", type=int, default=0)
+    p_rl.add_argument("--max-new-tokens", type=int, default=128)
     p_rl.add_argument("--checkpoint", type=Path, default=None)
 
     p_scratch = sub.add_parser("train-scratch", help="Run reproducible random-initialized reasoning baseline (#448 / Goal #5)")
@@ -1051,7 +1052,13 @@ def main(argv: Optional[List[str]] = None) -> int:
             for ex in ds
         ]
         sft_rep = sft_warmup_python(ad.model, ad.tokenizer, sft_examples, steps=int(args.sft_warmup_steps))
-        rep = run_rlvr_python_steps(ad.model, ad.tokenizer, tasks, steps=int(args.steps))
+        rep = run_rlvr_python_steps(
+            ad.model,
+            ad.tokenizer,
+            tasks,
+            steps=int(args.steps),
+            max_new_tokens=int(args.max_new_tokens),
+        )
         print(json.dumps({"checkpoint": str(ckpt), "sft_warmup": sft_rep, **rep}, indent=2))
         return 0
 
