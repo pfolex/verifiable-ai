@@ -200,10 +200,13 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_bm.add_argument("--ollama-model", action="append", default=[], help="Ollama peer model (default: deepseek-r1:1.5b)")
     p_bm.add_argument("--skip-swe", action="store_true")
 
-    p_scale = sub.add_parser("scale-up", help="Train/refresh scaled BPE physical AIXZero checkpoint (#493)")
-    p_scale.add_argument("--tier", choices=["8m", "37m"], default="37m", help="Physical model tier (8m CPU-fast or 37m)")
+    p_scale = sub.add_parser("scale-up", help="Train/refresh scaled BPE physical AIXZero checkpoint (#493, #510)")
+    p_scale.add_argument("--tier", choices=["8m", "37m", "100m_moe"], default="37m", help="Physical model tier (8m, 37m, or 100m_moe)")
     p_scale.add_argument("--steps", type=int, default=5)
     p_scale.add_argument("--batch-limit", type=int, default=32)
+    p_scale.add_argument("--vocab-size", type=int, default=1024)
+    p_scale.add_argument("--dtype", choices=["fp32", "bf16"], default="fp32")
+    p_scale.add_argument("--no-pack", action="store_true")
 
     sub.add_parser("benchmark-report", help="Generate AIX progression vs. external LLMs comparison report (JSON + Markdown)")
 
@@ -888,13 +891,17 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     if args.command == "scale-up":
         from aix_zero.scaled_pretraining import run_scaled_30m_pretraining
-        sub_dir = "scaled_8m_bpe" if args.tier == "8m" else "scaled_30m_bpe"
+        sub_map = {"8m": "scaled_8m_bpe", "37m": "scaled_30m_bpe", "100m_moe": "scaled_100m_moe_bpe"}
+        sub_dir = sub_map.get(str(args.tier), "scaled_30m_bpe")
         rep = run_scaled_30m_pretraining(
             ctrl.state_dir / sub_dir,
             steps=int(args.steps),
             batch_limit=int(args.batch_limit),
             tier=str(args.tier),
             tokenizer_mode="bpe",
+            target_vocab_size=int(args.vocab_size),
+            dtype=str(args.dtype),
+            pack_sequences=not bool(args.no_pack),
             include_subject_packs=True,
         )
         print(json.dumps(rep, indent=2))
@@ -940,10 +947,17 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(json.dumps(rep, indent=2))
         return 0
 
+    def _default_study_checkpoint(repo_root: Path) -> Path:
+        for sub in ("scaled_100m_moe_bpe", "scaled_30m_bpe", "scaled_8m_bpe"):
+            cand = ctrl.state_dir / sub / "aix_zero_30m_pretrained.safetensors"
+            if cand.is_file():
+                return cand
+        return repo_root / "aix_zero/checkpoints/aix_zero_v11_kip.safetensors"
+
     if args.command == "learning-study":
         from aix_zero.learning_reproduction_study import run_preregistered_learning_study
         repo_root = Path(__file__).resolve().parents[1]
-        ckpt = args.checkpoint if args.checkpoint is not None else (repo_root / "aix_zero/checkpoints/aix_zero_v11_kip.safetensors")
+        ckpt = args.checkpoint if args.checkpoint is not None else _default_study_checkpoint(repo_root)
         rep = run_preregistered_learning_study(
             checkpoint_path=ckpt,
             output_dir=ctrl.state_dir / "learning_study",
@@ -955,7 +969,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.command == "coding-study":
         from aix_zero.coding_three_arm_study import run_coding_three_arm_study
         repo_root = Path(__file__).resolve().parents[1]
-        ckpt = args.checkpoint if args.checkpoint is not None else (repo_root / "aix_zero/checkpoints/aix_zero_v11_kip.safetensors")
+        ckpt = args.checkpoint if args.checkpoint is not None else _default_study_checkpoint(repo_root)
         rep = run_coding_three_arm_study(
             checkpoint_path=ckpt,
             repo_root=repo_root,

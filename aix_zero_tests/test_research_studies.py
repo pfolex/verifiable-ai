@@ -134,6 +134,31 @@ class ResearchStudiesTests(unittest.TestCase):
         self.assertEqual(packed[0], ([1, 2, 3, 4, 5, 6, 7], [0, 2, 3, 0, 0, 6, 7]))
         self.assertEqual(packed[1], ([8, 9], [0, 9]))
 
+    def test_100m_moe_config_and_streaming_shards(self) -> None:
+        import json
+        from aix_zero.architecture import AIXZeroModel
+        from aix_zero.scaled_pretraining import build_scaled_100m_moe_config, iter_streaming_jsonl_corpus
+
+        cfg = build_scaled_100m_moe_config(vocab_size=32768, max_seq_len=2048)
+        m = AIXZeroModel(cfg)
+        counts = m.count_parameters()
+        self.assertGreaterEqual(counts["total_parameters"], 100_000_000)
+        self.assertTrue(cfg.use_moe)
+        self.assertEqual(cfg.n_experts, 16)
+        self.assertEqual(cfg.moe_top_k, 2)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            shard = Path(tmp) / "shard.jsonl"
+            shard.write_text(
+                json.dumps({"prompt": "Q:1", "completion": "A:1"}) + "\n" +
+                json.dumps({"text": "def f(x): return x + 1"}) + "\n",
+                encoding="utf-8",
+            )
+            streamed = list(iter_streaming_jsonl_corpus([shard], max_items=5))
+            self.assertEqual(len(streamed), 2)
+            self.assertEqual(streamed[0]["completion"], "A:1")
+            self.assertEqual(streamed[1]["prompt"], "")
+
 
 if __name__ == "__main__":
     unittest.main()

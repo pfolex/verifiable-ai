@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 import hashlib
 import json
 import os
 from pathlib import Path
 import resource
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterator, List, Optional, Sequence
 
 from safetensors.torch import save_file
 import torch
@@ -66,6 +67,59 @@ def build_scaled_30m_config(vocab_size: int, *, max_seq_len: int = 2048) -> AIXZ
         pointer_temperature=0.35,
         use_key_ngram_conv=True,
     )
+
+
+def build_scaled_100m_moe_config(vocab_size: int, *, max_seq_len: int = 2048) -> AIXZeroConfig:
+    """Return a >100M physical-parameter sparse-MoE `AIXZeroConfig` (16 experts, top-2 active)."""
+    return AIXZeroConfig(
+        vocab_size=int(vocab_size),
+        d_model=768,
+        n_heads=12,
+        n_kv_heads=4,
+        d_ff=2048,
+        n_encoder_layers=2,
+        n_recurrent_steps=3,
+        n_decoder_layers=4,
+        max_seq_len=int(max_seq_len),
+        use_moe=True,
+        use_shared_expert=True,
+        n_experts=16,
+        moe_top_k=2,
+        use_memory_bank=True,
+        n_memory_slots=16,
+        use_prompt_pointer=True,
+        pointer_temperature=0.35,
+        use_key_ngram_conv=True,
+    )
+
+
+def iter_streaming_jsonl_corpus(
+    paths: Sequence[Path],
+    *,
+    max_items: Optional[int] = None,
+) -> Iterator[Dict[str, str]]:
+    """Stream `prompt`/`completion` or raw `text` records from `.jsonl` shards without loading all files into RAM."""
+    yielded = 0
+    for p in paths:
+        fpath = Path(p)
+        if not fpath.is_file():
+            continue
+        with fpath.open("r", encoding="utf-8") as fh:
+            for line in fh:
+                if not line.strip():
+                    continue
+                row = json.loads(line)
+                if "prompt" in row and "completion" in row:
+                    yield {"prompt": str(row["prompt"]), "completion": str(row["completion"])}
+                elif "prompt" in row and "target" in row:
+                    yield {"prompt": str(row["prompt"]), "completion": f"<ans>{row['target']}</ans>"}
+                elif "text" in row:
+                    yield {"prompt": "", "completion": str(row["text"])}
+                else:
+                    continue
+                yielded += 1
+                if max_items is not None and yielded >= int(max_items):
+                    return
 
 
 def _build_disjoint_english_math_rows(count: int = 32) -> List[Dict[str, str]]:
@@ -167,13 +221,16 @@ def run_scaled_30m_pretraining(
     device: str = "auto",
     tier: str = "37m",
     tokenizer_mode: str = "v11",
+    target_vocab_size: int = 1024,
+    dtype: str = "fp32",
+    streaming_jsonl_paths: Optional[Sequence[Path]] = None,
     include_subject_packs: bool = True,
     include_hf_train_splits: bool = True,
     resume_if_exists: bool = True,
     pack_sequences: bool = True,
     seed: int = 20261130,
 ) -> Dict[str, Any]:
-    """Instantiate or resume a >30M-parameter AIXZeroModel, run verified curriculum steps, export .safetensors, and verify reload."""
+    """Instantiate or resume a scaled AIXZeroModel (7.5M / 37.5M / 100M+ MoE), run verified steps, export .safetensors, and verify reload."""
     t0 = time.perf_counter()
     out_dir = Path(output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -186,15 +243,18 @@ def run_scaled_30m_pretraining(
             from aix_zero.bpe_tokenizer import AIXSubwordTokenizer
             tokenizer = AIXSubwordTokenizer.load(tok_path)
         else:
-            tokenizer = build_default_bpe_tokenizer(repo_root=repo_root, target_vocab_size=1024)
+            tokenizer = build_default_bpe_tokenizer(repo_root=repo_root, target_vocab_size=int(target_vocab_size))
             tokenizer.save(tok_path)
     elif tokenizer_mode == "v11":
         tokenizer = build_v11_tokenizer()
     else:
         raise ValueError(f"Unsupported tokenizer_mode={tokenizer_mode!r}")
 
-    if str(tier).lower() == "8m":
+    tier_l = str(tier).lower()
+    if tier_l == "8m":
         cfg = build_scaled_8m_cpu_config(tokenizer.vocab_size, max_seq_len=1024)
+    elif tier_l == "100m_moe":
+        cfg = build_scaled_100m_moe_config(tokenizer.vocab_size, max_seq_len=2048)
     else:
         cfg = build_scaled_30m_config(tokenizer.vocab_size, max_seq_len=2048)
     dev = select_training_device(device)
@@ -242,6 +302,8 @@ def run_scaled_30m_pretraining(
             items.extend(load_verified_patch_replay_rows(repo_root / "aix_zero/autopilot_state", limit=50))
         except Exception:
             pass
+    if streaming_jsonl_paths:
+        items.extend(iter_streaming_jsonl_corpus(streaming_jsonl_paths, max_items=int(batch_limit)))
     items = items[: max(1, int(batch_limit))]
     encoded: List[tuple[List[int], List[int]]] = []
     truncated_or_skipped = 0
@@ -279,6 +341,8 @@ def run_scaled_30m_pretraining(
     if not train_seqs:
         train_seqs = encoded
 
+    use_bf16 = str(dtype).lower() == "bf16"
+    amp_dev = "cuda" if str(dev).startswith("cuda") else ("mps" if str(dev) == "mps" else "cpu")
     opt = torch.optim.AdamW(model.parameters(), lr=float(lr), weight_decay=0.01)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=max(1, int(steps)), eta_min=max(1e-5, float(lr) * 0.1))
     model.train()
@@ -294,7 +358,9 @@ def run_scaled_30m_pretraining(
         xb = torch.tensor([x + [0] * (b_width - len(x)) for x, _ in batch_pairs], dtype=torch.long, device=dev)
         yb = torch.tensor([y + [0] * (b_width - len(y)) for _, y in batch_pairs], dtype=torch.long, device=dev)
         opt.zero_grad(set_to_none=True)
-        loss = model(xb, labels=yb)["loss"]
+        amp_ctx = torch.autocast(device_type=amp_dev, dtype=torch.bfloat16) if use_bf16 else nullcontext()
+        with amp_ctx:
+            loss = model(xb, labels=yb)["loss"]
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         opt.step()
