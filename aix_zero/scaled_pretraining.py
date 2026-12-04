@@ -228,6 +228,7 @@ def run_scaled_30m_pretraining(
     include_hf_train_splits: bool = True,
     resume_if_exists: bool = True,
     pack_sequences: bool = True,
+    eval_every_steps: int = 0,
     seed: int = 20261130,
 ) -> Dict[str, Any]:
     """Instantiate or resume a scaled AIXZeroModel (7.5M / 37.5M / 100M+ MoE), run verified steps, export .safetensors, and verify reload."""
@@ -336,6 +337,8 @@ def run_scaled_30m_pretraining(
 
     fixed_val_loss_before = _eval_fixed_val_loss()
     pre_state_cpu = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()} if resumed_from_sha256 is not None else None
+    best_val_loss = fixed_val_loss_before
+    best_state_cpu = pre_state_cpu
 
     unique_tokens = sum(len(x) for x, _ in encoded)
     train_seqs = pack_encoded_sequences(encoded, cfg.max_seq_len) if pack_sequences else encoded
@@ -363,7 +366,7 @@ def run_scaled_30m_pretraining(
     repeated_tokens = 0
     perm = torch.randperm(n_ex).tolist()
     cursor = 0
-    for _step_idx in range(total_steps):
+    for step_idx in range(total_steps):
         batch_pairs = []
         for _ in range(mb):
             if cursor >= n_ex:
@@ -384,10 +387,21 @@ def run_scaled_30m_pretraining(
         opt.step()
         sched.step()
         losses.append(round(float(loss.detach().item()), 6))
+        if int(eval_every_steps) > 0 and (step_idx + 1) % int(eval_every_steps) == 0 and (step_idx + 1) < total_steps:
+            cur_val = _eval_fixed_val_loss()
+            model.train()
+            if cur_val is not None and (best_val_loss is None or cur_val < best_val_loss):
+                best_val_loss = cur_val
+                best_state_cpu = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+                print(f"EVAL_STEP_{step_idx+1}: new_best_val={cur_val}", flush=True)
 
     fixed_val_loss_after = _eval_fixed_val_loss()
     checkpoint_promoted = True
-    if (
+    if best_val_loss is not None and fixed_val_loss_after is not None and best_val_loss < fixed_val_loss_after and best_state_cpu is not None:
+        model.load_state_dict(best_state_cpu, strict=True)
+        fixed_val_loss_after = best_val_loss
+        checkpoint_promoted = (fixed_val_loss_before is None) or (best_val_loss < fixed_val_loss_before)
+    elif (
         pre_state_cpu is not None
         and fixed_val_loss_before is not None
         and fixed_val_loss_after is not None
