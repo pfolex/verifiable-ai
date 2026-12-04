@@ -304,8 +304,11 @@ def run_scaled_30m_pretraining(
         except Exception:
             pass
     if streaming_jsonl_paths:
-        items.extend(iter_streaming_jsonl_corpus(streaming_jsonl_paths, max_items=int(batch_limit)))
-    items = items[: max(1, int(batch_limit))]
+        streamed = list(iter_streaming_jsonl_corpus(streaming_jsonl_paths, max_items=max(1, int(batch_limit) // 2)))
+        base_cap = max(1, int(batch_limit) - len(streamed))
+        items = items[:base_cap] + streamed
+    else:
+        items = items[: max(1, int(batch_limit))]
     encoded: List[tuple[List[int], List[int]]] = []
     truncated_or_skipped = 0
     for it in items:
