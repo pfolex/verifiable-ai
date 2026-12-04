@@ -13,7 +13,12 @@ from aix_zero.backend_interface import AIXZeroBackendAdapter
 from aix_zero.bpe_tokenizer import AIXSubwordTokenizer
 from aix_zero.rlvr_coding_trainer import compute_python_outcome_reward, evaluate_python_tasks_greedy, run_rlvr_python_steps, sft_warmup_python
 from aix_zero.scaled_pretraining import iter_streaming_jsonl_corpus, run_scaled_30m_pretraining
-from aix_zero.sme_shard_retriever import SMEShardRetriever, format_retrieved_context
+from aix_zero.sme_shard_retriever import (
+    RemoteGitHubSMERetriever,
+    SMEShardRetriever,
+    export_sme_shards_bundle,
+    format_retrieved_context,
+)
 from aix_zero.verified_distillation import distill_verified_python_traces
 
 
@@ -85,6 +90,38 @@ class SMERagDistillRLVRTests(unittest.TestCase):
         self.assertEqual(res["total_rollouts"], 4)
         ev = evaluate_python_tasks_greedy(model, tok, tasks, max_new_tokens=16)
         self.assertEqual(ev["total"], 1)
+
+    def test_remote_github_sme_retriever_and_bundle_export_519(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            bundle_dir = Path(tmp) / "bundle"
+            exp = export_sme_shards_bundle(REPO_ROOT, bundle_dir)
+            self.assertGreater(exp["shard_count"], 1)
+            self.assertTrue((bundle_dir / "manifest.json").is_file())
+
+            fetched_urls = []
+
+            def fake_fetch(url: str) -> bytes:
+                fetched_urls.append(url)
+                rel = url.split("/main/", 1)[1]
+                return (bundle_dir / rel).read_bytes()
+
+            cache_dir = Path(tmp) / "cache"
+            remote = RemoteGitHubSMERetriever(
+                repo="pfolex/aix-sme-shards",
+                branch="main",
+                cache_dir=cache_dir,
+                max_cache_mb=0.05,
+                fetcher=fake_fetch,
+            )
+            hits = remote.query("run_scaled_30m_pretraining", top_k=2, max_shards=1)
+            self.assertTrue(hits)
+            self.assertTrue(hits[0]["source"].startswith("github:pfolex/aix-sme-shards/"))
+            self.assertEqual(len(fetched_urls), 2)  # manifest.json + 1 routed shard only
+
+            # Second query hits cache without re-downloading shard
+            hits2 = remote.query("build_scaled_100m_moe_config", top_k=2, max_shards=1)
+            self.assertTrue(hits2)
+            self.assertEqual(len(fetched_urls), 2)
 
 
 if __name__ == "__main__":

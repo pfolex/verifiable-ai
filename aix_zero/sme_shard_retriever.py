@@ -8,12 +8,15 @@ decision backbone (`7.5M` / `37.5M` BPE) to look up SME data on demand.
 from __future__ import annotations
 
 import ast
+import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import re
 import sqlite3
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Callable, Dict, List, Optional, Sequence
+import urllib.request
 
 
 _TOKEN_RE = re.compile(r"[A-Za-z0-9]+")
@@ -284,3 +287,188 @@ def format_retrieved_context(hits: Sequence[Dict[str, Any]], *, max_chars: int =
         used += len(entry) + 1
     parts.append("[/SME_SHARD_CONTEXT]")
     return "\n".join(parts)
+
+
+def _default_http_fetch(url: str, *, timeout_sec: float = 15.0) -> bytes:
+    headers = {"User-Agent": "AIXZero-RemoteSMERetriever/1.0"}
+    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    req = urllib.request.Request(url, headers=headers)
+    with urllib.request.urlopen(req, timeout=float(timeout_sec)) as resp:
+        return resp.read()
+
+
+class RemoteGitHubSMERetriever:
+    """On-demand online SME shard retriever backed by a GitHub repo + bounded LRU cache (#519)."""
+
+    def __init__(
+        self,
+        repo: str = "pfolex/aix-sme-shards",
+        *,
+        branch: str = "main",
+        cache_dir: Optional[Path] = None,
+        max_cache_mb: float = 100.0,
+        fetcher: Optional[Callable[[str], bytes]] = None,
+    ) -> None:
+        self.repo = str(repo)
+        self.branch = str(branch)
+        self.cache_dir = Path(cache_dir) if cache_dir is not None else (Path.home() / ".cache/aix_sme_shards")
+        self.cache_dir.mkdir(parents=True, exist_ok=True)
+        self.max_cache_bytes = max(1024, int(float(max_cache_mb) * 1024 * 1024))
+        self._fetcher = fetcher if fetcher is not None else _default_http_fetch
+        self._manifest: Optional[Dict[str, Any]] = None
+
+    def manifest_url(self) -> str:
+        return f"https://raw.githubusercontent.com/{self.repo}/{self.branch}/manifest.json"
+
+    def fetch_manifest(self, *, refresh: bool = False) -> Dict[str, Any]:
+        if self._manifest is None or refresh:
+            raw = self._fetcher(self.manifest_url())
+            self._manifest = json.loads(raw.decode("utf-8"))
+        return self._manifest
+
+    def route_shards(
+        self,
+        query_text: str,
+        *,
+        max_shards: int = 2,
+        shard_filter: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
+        manifest = self.fetch_manifest()
+        shards = list(manifest.get("shards", []))
+        if shard_filter:
+            shards = [s for s in shards if str(s.get("shard_id")) == str(shard_filter)]
+        q_toks = set(_tokenize(query_text))
+        scored: List[tuple[int, Dict[str, Any]]] = []
+        for s in shards:
+            meta_txt = " ".join(
+                [str(s.get("shard_id", "")), str(s.get("description", ""))]
+                + [str(k) for k in s.get("keywords", [])]
+            )
+            overlap = sum(1 for t in set(_tokenize(meta_txt)) if t in q_toks)
+            scored.append((overlap, s))
+        scored.sort(key=lambda pair: pair[0], reverse=True)
+        chosen = [s for ov, s in scored if ov > 0][: int(max_shards)]
+        return chosen if chosen else [s for _, s in scored[: int(max_shards)]]
+
+    def _evict_lru_if_needed(self, *, keep_path: Optional[Path] = None) -> None:
+        files = [p for p in self.cache_dir.iterdir() if p.is_file()]
+        total = sum(p.stat().st_size for p in files)
+        if total <= self.max_cache_bytes:
+            return
+        files.sort(key=lambda p: p.stat().st_atime)
+        for p in files:
+            if total <= self.max_cache_bytes:
+                break
+            if keep_path is not None and p.resolve() == keep_path.resolve():
+                continue
+            sz = p.stat().st_size
+            p.unlink(missing_ok=True)
+            total -= sz
+
+    def _fetch_and_cache_shard(self, shard_meta: Dict[str, Any]) -> Path:
+        shard_id = str(shard_meta["shard_id"])
+        cached = self.cache_dir / f"{shard_id}.jsonl"
+        expected_sha = shard_meta.get("sha256")
+        if cached.is_file():
+            if not expected_sha or hashlib.sha256(cached.read_bytes()).hexdigest() == expected_sha:
+                os.utime(cached, None)
+                return cached
+        url = shard_meta.get("url") or f"https://raw.githubusercontent.com/{self.repo}/{self.branch}/{shard_meta['path']}"
+        data = self._fetcher(str(url))
+        if expected_sha:
+            got_sha = hashlib.sha256(data).hexdigest()
+            if got_sha != expected_sha:
+                raise ValueError(f"SHA256 mismatch for shard {shard_id}: expected {expected_sha}, got {got_sha}")
+        cached.write_bytes(data)
+        self._evict_lru_if_needed(keep_path=cached)
+        return cached
+
+    def query(
+        self,
+        query_text: str,
+        *,
+        top_k: int = 3,
+        max_shards: int = 2,
+        shard_filter: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
+        tokens = _tokenize(query_text)
+        if not tokens or int(top_k) <= 0:
+            return []
+        q_set = set(tokens)
+        routed = self.route_shards(query_text, max_shards=int(max_shards), shard_filter=shard_filter)
+        scored: List[Dict[str, Any]] = []
+        for shard_meta in routed:
+            shard_id = str(shard_meta["shard_id"])
+            local_file = self._fetch_and_cache_shard(shard_meta)
+            for idx, line in enumerate(local_file.read_text(encoding="utf-8", errors="ignore").splitlines()):
+                if not line.strip():
+                    continue
+                row = json.loads(line)
+                title = str(row.get("title") or row.get("prompt") or shard_id)[:120]
+                if "body" in row:
+                    body = str(row["body"])
+                elif "prompt" in row and ("completion" in row or "target" in row):
+                    body = f"{row['prompt']}\nAnswer: {row.get('completion', row.get('target', ''))}"
+                else:
+                    body = str(row.get("text", ""))
+                doc_toks = _tokenize(f"{title} {body}")
+                overlap = sum(1 for t in doc_toks if t in q_set)
+                if overlap == 0:
+                    continue
+                score = overlap / math.sqrt(max(1, len(doc_toks)))
+                scored.append(
+                    {
+                        "shard_id": shard_id,
+                        "record_id": str(row.get("record_id", f"{shard_id}:{idx}")),
+                        "title": title,
+                        "body": body,
+                        "source": f"github:{self.repo}/{shard_meta.get('path', shard_id)}",
+                        "score": round(score, 4),
+                    }
+                )
+        scored.sort(key=lambda x: x["score"], reverse=True)
+        return scored[: int(top_k)]
+
+
+def export_sme_shards_bundle(repo_root: Path, output_dir: Path) -> Dict[str, Any]:
+    """Export local SME shards into a GitHub-ready `manifest.json` + `shards/*.jsonl` bundle (#519)."""
+    out = Path(output_dir)
+    shards_dir = out / "shards"
+    shards_dir.mkdir(parents=True, exist_ok=True)
+    tmp_db = out / ".tmp_export.sqlite3"
+    ret = SMEShardRetriever(tmp_db)
+    ret.index_workspace(Path(repo_root))
+
+    with ret._connect() as conn:
+        rows = conn.execute("SELECT shard_id, record_id, title, body, source FROM sme_records").fetchall()
+    tmp_db.unlink(missing_ok=True)
+
+    grouped: Dict[str, List[Dict[str, str]]] = {}
+    for shard_id, record_id, title, body, source in rows:
+        grouped.setdefault(str(shard_id), []).append(
+            {"record_id": str(record_id), "title": str(title), "body": str(body), "source": str(source)}
+        )
+
+    manifest_shards: List[Dict[str, Any]] = []
+    for shard_id, items in sorted(grouped.items()):
+        rel_path = f"shards/{shard_id}.jsonl"
+        f_path = out / rel_path
+        payload = ("\n".join(json.dumps(it) for it in items) + "\n").encode("utf-8")
+        f_path.write_bytes(payload)
+        kw = sorted({t for it in items[:10] for t in _tokenize(f"{shard_id} {it['title']}") if len(t) > 2})[:12]
+        manifest_shards.append(
+            {
+                "shard_id": shard_id,
+                "path": rel_path,
+                "sha256": hashlib.sha256(payload).hexdigest(),
+                "size_bytes": len(payload),
+                "record_count": len(items),
+                "keywords": kw,
+            }
+        )
+
+    manifest = {"schema_version": "1.0.0", "shards": manifest_shards}
+    (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    return {"output_dir": str(out), "shard_count": len(manifest_shards), "total_records": len(rows)}

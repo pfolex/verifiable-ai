@@ -233,6 +233,15 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_rq.add_argument("--top-k", type=int, default=3)
     p_rq.add_argument("--shard", type=str, default=None)
 
+    p_re = sub.add_parser("rag-export", help="Export SME shards into a GitHub-ready manifest.json + shards/*.jsonl bundle (#519)")
+    p_re.add_argument("--output-dir", type=Path, default=Path("aix_zero/autopilot_state/sme_shards_bundle"))
+
+    p_rr = sub.add_parser("rag-remote", help="Query an online GitHub SME shards repo on demand (#519)")
+    p_rr.add_argument("query", type=str)
+    p_rr.add_argument("--repo", type=str, default="pfolex/aix-sme-shards")
+    p_rr.add_argument("--branch", type=str, default="main")
+    p_rr.add_argument("--top-k", type=int, default=3)
+
     p_dp = sub.add_parser("distill-python", help="Distill unit-test-verified Python solutions from Ollama (#512)")
     p_dp.add_argument("--model", type=str, default="deepseek-r1:1.5b")
     p_dp.add_argument("--limit", type=int, default=12)
@@ -1015,6 +1024,20 @@ def main(argv: Optional[List[str]] = None) -> int:
         ret = SMEShardRetriever(ctrl.state_dir / "sme_shards.sqlite3")
         hits = ret.query(args.query, top_k=int(args.top_k), shard_filter=args.shard)
         print(json.dumps({"query": args.query, "hits": hits}, indent=2))
+        return 0
+
+    if args.command == "rag-export":
+        from aix_zero.sme_shard_retriever import export_sme_shards_bundle
+        repo_root = Path(__file__).resolve().parents[1]
+        rep = export_sme_shards_bundle(repo_root, Path(args.output_dir))
+        print(json.dumps(rep, indent=2))
+        return 0
+
+    if args.command == "rag-remote":
+        from aix_zero.sme_shard_retriever import RemoteGitHubSMERetriever
+        ret = RemoteGitHubSMERetriever(repo=str(args.repo), branch=str(args.branch))
+        hits = ret.query(args.query, top_k=int(args.top_k))
+        print(json.dumps({"repo": args.repo, "query": args.query, "hits": hits}, indent=2))
         return 0
 
     if args.command == "distill-python":
