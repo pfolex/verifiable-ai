@@ -97,6 +97,8 @@ class AIXZeroBackendAdapter(ModelBackendAdapter):
         max_seq_len: Optional[int] = None,
         rope_scaling_type: str = "ntk",
         tokenizer_path: Optional[Path] = None,
+        int4: bool = False,
+        int4_group_size: int = 32,
     ) -> None:
         self.checkpoint_path = Path(checkpoint_path)
         if self.checkpoint_path.suffix.lower() == ".gguf":
@@ -155,6 +157,10 @@ class AIXZeroBackendAdapter(ModelBackendAdapter):
             self.model.load_state_dict(torch.load(ov, map_location="cpu", weights_only=True))
             self.checkpoint_format = "aix_zero_torch_state_dict"
             self.loaded_from = str(ov)
+        self.quantization_summary: Optional[Dict[str, Any]] = None
+        if int4:
+            from aix_zero.int4_quantization import quantize_aix_model_int4
+            self.quantization_summary = quantize_aix_model_int4(self.model, group_size=int(int4_group_size))
         self.model.eval()
 
     def inspect_model(self) -> Dict[str, Any]:

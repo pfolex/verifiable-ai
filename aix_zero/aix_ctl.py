@@ -257,6 +257,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_rl.add_argument("--save-checkpoint", type=Path, default=None)
     p_rl.add_argument("--checkpoint", type=Path, default=None)
 
+    p_qb = sub.add_parser("quantize-bench", help="Benchmark native int4 weight-only quantization on AIXZeroModel (#531)")
+    p_qb.add_argument("--checkpoint", type=Path, default=None)
+    p_qb.add_argument("--group-size", type=int, default=32)
+
     p_scratch = sub.add_parser("train-scratch", help="Run reproducible random-initialized reasoning baseline (#448 / Goal #5)")
     p_scratch.add_argument("--output-dir", type=Path, default=Path("aix_zero/autopilot_state/scratch_baseline"))
     p_scratch.add_argument("--steps", type=int, default=20)
@@ -1144,6 +1148,43 @@ def main(argv: Optional[List[str]] = None) -> int:
                     "sft_warmup": sft_rep,
                     **rep,
                     "eval_after": eval_after,
+                },
+                indent=2,
+            )
+        )
+        return 0
+
+    if args.command == "quantize-bench":
+        import time
+        import torch
+        import torch.nn.functional as F
+        from aix_zero.backend_interface import AIXZeroBackendAdapter
+        repo_root = Path(__file__).resolve().parents[1]
+        ckpt = args.checkpoint if args.checkpoint is not None else _default_study_checkpoint(repo_root)
+        ad_fp = AIXZeroBackendAdapter(ckpt, int4=False)
+        ad_q4 = AIXZeroBackendAdapter(ckpt, int4=True, int4_group_size=int(args.group_size))
+        prompt = "Q:MetaScale:C=14256;N=66->D_opt?"
+        p_ids = torch.tensor([ad_fp.tokenizer.encode(prompt, add_bos=True, add_eos=False)], dtype=torch.long)
+        with torch.no_grad():
+            l_fp = ad_fp.model(p_ids)["logits"].flatten()
+            l_q4 = ad_q4.model(p_ids)["logits"].flatten()
+        cos = round(float(F.cosine_similarity(l_fp, l_q4, dim=0).item()), 6)
+        t0 = time.perf_counter()
+        out_fp = ad_fp.generate(prompt, max_new_tokens=32)["completion"]
+        t_fp = round((time.perf_counter() - t0) * 1000.0, 2)
+        t0 = time.perf_counter()
+        out_q4 = ad_q4.generate(prompt, max_new_tokens=32)["completion"]
+        t_q4 = round((time.perf_counter() - t0) * 1000.0, 2)
+        print(
+            json.dumps(
+                {
+                    "checkpoint": str(ckpt),
+                    "quantization": ad_q4.quantization_summary,
+                    "logit_cosine_similarity": cos,
+                    "fp32_latency_ms": t_fp,
+                    "int4_latency_ms": t_q4,
+                    "fp32_preview": out_fp[:80],
+                    "int4_preview": out_q4[:80],
                 },
                 indent=2,
             )
