@@ -18,6 +18,7 @@ import json
 import math
 from pathlib import Path
 import re
+import threading
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import torch
@@ -471,6 +472,13 @@ class HuggingFaceBackendAdapter(ModelBackendAdapter):
         self.model_dir = Path(model_dir).resolve()
         self.requested_device = str(requested_device)
         self.active_adapter_path: Optional[Path] = None
+        self._lifecycle_lock = threading.RLock()
+        self._cached_key: Optional[Tuple[Any, ...]] = None
+        self._cached_model: Any = None
+        self._cached_tokenizer: Any = None
+        self._cache_hits = 0
+        self._cache_misses = 0
+        self._invalidations = 0
 
     def inspect_model(self) -> Dict[str, Any]:
         info = dict(self.validation)
@@ -495,9 +503,7 @@ class HuggingFaceBackendAdapter(ModelBackendAdapter):
         return libraries()
 
     def render_messages(self, messages: Sequence[Dict[str, str]]) -> str:
-        self._require_hf_dependencies()
-        from aix_training_runtime import tokenizer_for
-        tok = tokenizer_for({"base_model": str(self.model_dir)})
+        _, tok = self._load_active_model()
         return tok.apply_chat_template(list(messages), tokenize=False, add_generation_prompt=True)
 
     def render_prompt(self, prompt: str) -> str:
@@ -511,16 +517,70 @@ class HuggingFaceBackendAdapter(ModelBackendAdapter):
         c_ids = tok.encode(target_text, add_special_tokens=False) + [tok.eos_token_id]
         return len(p_ids) + len(c_ids)
 
+    def _runtime_identity_key(self) -> Tuple[Any, ...]:
+        ad_p = str(self.active_adapter_path) if self.active_adapter_path is not None else None
+        ad_mtime = None
+        if self.active_adapter_path is not None and self.active_adapter_path.exists():
+            sf = self.active_adapter_path / "adapter_model.safetensors"
+            bn = self.active_adapter_path / "adapter_model.bin"
+            target = sf if sf.is_file() else (bn if bn.is_file() else self.active_adapter_path)
+            ad_mtime = target.stat().st_mtime_ns
+        return (
+            str(self.model_dir),
+            ad_p,
+            ad_mtime,
+            str(self.requested_device),
+            str(self.validation.get("dtype", "auto")),
+            str(self.validation.get("quantization_mode", "none")),
+        )
+
+    def unload_cached_model(self) -> bool:
+        """Explicitly release cached HF model/tokenizer instances (#524)."""
+        with self._lifecycle_lock:
+            had = self._cached_model is not None or self._cached_tokenizer is not None
+            self._cached_key = None
+            self._cached_model = None
+            self._cached_tokenizer = None
+            if had:
+                self._invalidations += 1
+            return had
+
+    def lifecycle_stats(self) -> Dict[str, Any]:
+        with self._lifecycle_lock:
+            return {
+                "loaded": self._cached_model is not None,
+                "cache_hits": self._cache_hits,
+                "cache_misses": self._cache_misses,
+                "invalidations": self._invalidations,
+                "cached_key": self._cached_key,
+            }
+
     def _load_active_model(self):
-        _, _, peft = self._require_hf_dependencies()
-        from aix_training_runtime import model_for, tokenizer_for
-        cfg = {"base_model": str(self.model_dir), "training": {"device": self.requested_device}}
-        tok = tokenizer_for(cfg)
-        model = model_for(cfg)
-        if self.active_adapter_path is not None:
-            model = peft.PeftModel.from_pretrained(model, str(self.active_adapter_path), is_trainable=False)
-        model.eval()
-        return model, tok
+        with self._lifecycle_lock:
+            key = self._runtime_identity_key()
+            if self._cached_model is not None and self._cached_tokenizer is not None and self._cached_key == key:
+                self._cache_hits += 1
+                return self._cached_model, self._cached_tokenizer
+
+            if self._cached_model is not None and self._cached_key != key:
+                self._invalidations += 1
+                self._cached_model = None
+                self._cached_tokenizer = None
+                self._cached_key = None
+
+            self._cache_misses += 1
+            _, _, peft = self._require_hf_dependencies()
+            from aix_training_runtime import model_for, tokenizer_for
+            cfg = {"base_model": str(self.model_dir), "training": {"device": self.requested_device}}
+            tok = tokenizer_for(cfg)
+            model = model_for(cfg)
+            if self.active_adapter_path is not None:
+                model = peft.PeftModel.from_pretrained(model, str(self.active_adapter_path), is_trainable=False)
+            model.eval()
+            self._cached_key = key
+            self._cached_model = model
+            self._cached_tokenizer = tok
+            return model, tok
 
     def generate(self, prompt: str, *, max_new_tokens: int = 36) -> Dict[str, Any]:
         model, tok = self._load_active_model()
@@ -599,6 +659,7 @@ class HuggingFaceBackendAdapter(ModelBackendAdapter):
             out_p = Path(output_adapter_dir)
             out_p.mkdir(parents=True, exist_ok=True)
             peft_model.save_pretrained(str(out_p))
+        self.unload_cached_model()
         return {
             "backend": self.backend_name,
             "steps_completed": int(steps),
@@ -628,6 +689,7 @@ class HuggingFaceBackendAdapter(ModelBackendAdapter):
             if not tensors or any(not torch.isfinite(t).all() for t in tensors.values()):
                 raise ValueError(f"Adapter contains empty or non-finite weights in {weights_sf}")
         self.active_adapter_path = ap
+        self.unload_cached_model()
         return {
             "reloaded": True,
             "artifact": str(ap),

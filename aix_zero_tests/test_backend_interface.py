@@ -145,6 +145,101 @@ class BackendInterfaceTests(unittest.TestCase):
             self.assertTrue(reloaded["adapter_bound_to_generation"])
             self.assertEqual(adapter.inspect_model()["active_adapter_path"], str(ad_dir.resolve()))
 
+    def test_hf_persistent_lifecycle_and_adapter_invalidation_524(self) -> None:
+        import sys
+        import types
+        from unittest.mock import patch
+        from safetensors.torch import save_file
+        import torch
+
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp) / "hf_model"
+            d.mkdir()
+            (d / "config.json").write_text(
+                json.dumps(
+                    {
+                        "model_type": "qwen2",
+                        "architectures": ["Qwen2ForCausalLM"],
+                        "vocab_size": 1000,
+                        "max_position_embeddings": 2048,
+                        "num_hidden_layers": 2,
+                        "hidden_size": 128,
+                        "rope_parameters": {"rope_type": "default", "rope_theta": 1000000.0},
+                    }
+                ),
+                encoding="utf-8",
+            )
+            (d / "model.safetensors").write_bytes(b"stub_safetensors_bytes")
+            (d / "tokenizer_config.json").write_text(
+                json.dumps({"eos_token": "<|endoftext|>", "chat_template": "{{ messages }}"}),
+                encoding="utf-8",
+            )
+            ad_dir = Path(tmp) / "adapter_1"
+            ad_dir.mkdir()
+            (ad_dir / "adapter_config.json").write_text(
+                json.dumps({"base_model_name_or_path": str(d)}), encoding="utf-8"
+            )
+            save_file({"w": torch.tensor([1.0])}, str(ad_dir / "adapter_model.safetensors"))
+
+            adapter = HuggingFaceBackendAdapter(d, requested_device="cpu")
+            counts = {"model_loads": 0, "peft_loads": 0}
+
+            class _FakeInputs(dict):
+                def to(self, _dev):
+                    return self
+
+            class _FakeTok:
+                eos_token_id = 2
+
+                def apply_chat_template(self, msgs, tokenize=False, add_generation_prompt=True):
+                    return msgs[0]["content"]
+
+                def __call__(self, text, return_tensors="pt", return_token_type_ids=False):
+                    return _FakeInputs({"input_ids": torch.tensor([[1, 5]], dtype=torch.long)})
+
+                def decode(self, ids, skip_special_tokens=True):
+                    return "ok"
+
+            class _FakeModel:
+                device = torch.device("cpu")
+
+                def eval(self):
+                    return self
+
+                def generate(self, **kwargs):
+                    return torch.tensor([[1, 5, 9]], dtype=torch.long)
+
+            fake_runtime = types.SimpleNamespace(
+                model_for=lambda _cfg: (counts.__setitem__("model_loads", counts["model_loads"] + 1) or _FakeModel()),
+                tokenizer_for=lambda _cfg: _FakeTok(),
+            )
+            fake_peft = types.SimpleNamespace(
+                PeftModel=types.SimpleNamespace(
+                    from_pretrained=lambda m, _p, is_trainable=False: (
+                        counts.__setitem__("peft_loads", counts["peft_loads"] + 1) or m
+                    )
+                )
+            )
+
+            with patch.dict(sys.modules, {"aix_training_runtime": fake_runtime}), patch.object(
+                adapter, "_require_hf_dependencies", return_value=(None, None, fake_peft)
+            ):
+                r1 = adapter.generate("hello")
+                r2 = adapter.generate("world")
+                self.assertEqual(r1["completion"], "ok")
+                self.assertEqual(r2["completion"], "ok")
+                self.assertEqual(counts["model_loads"], 1)
+                self.assertGreaterEqual(adapter.lifecycle_stats()["cache_hits"], 1)
+
+                adapter.reload_artifact(ad_dir)
+                self.assertFalse(adapter.lifecycle_stats()["loaded"])
+                r3 = adapter.generate("with adapter")
+                self.assertTrue(r3["adapter_loaded"])
+                self.assertEqual(counts["model_loads"], 2)
+                self.assertEqual(counts["peft_loads"], 1)
+                self.assertTrue(adapter.unload_cached_model())
+                self.assertFalse(adapter.lifecycle_stats()["loaded"])
+
 
 if __name__ == "__main__":
     unittest.main()
