@@ -43,7 +43,17 @@ Command:
 - **`fp32` activation checkpointing (`8m`, `B=2, T=48`):** **`97.38%`** saved activation memory reduction (`66,512,592 B` → `1,739,676 B`), **`0.0`** max gradient difference vs. baseline, `4.88x` CPU recompute wall overhead.
 - **CPU `bfloat16` autocast:** `40.4%` activation memory reduction (`0.000326` loss diff vs. `fp32`), ~`2x` slower on non-AVX512-BF16 x86_64 CPU.
 
-## 5. Fast Core CI Suite
+## 5. `int8` KV-Cache Long-Context Scaling (`#538`, `#548`)
+
+Measured on `8m` (`max_seq_len=512`, `peak_rss_mb=242.79 MB`):
+
+| `seq_len` | `fp32` KV Bytes | `int8` KV Bytes | Compression | Next-Token Logit Cosine | Top-1 Match |
+|---:|---:|---:|---:|---:|---:|
+| `128` | `1,371,648` | `364,260` | `3.77x` | `0.999999` | `true` |
+| `256` | `2,747,904` | `729,828` | `3.77x` | `1.000000` | `true` |
+| `511` | `5,489,664` | `1,458,108` | `3.76x` | `1.000000` | `true` |
+
+## 6. Fast Core CI Suite (31+ tests)
 
 ```sh
 .venv-training/bin/python -m unittest \

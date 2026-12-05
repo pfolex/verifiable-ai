@@ -9,6 +9,7 @@ import torch
 from aix_zero.architecture import AIXZeroConfig, AIXZeroModel
 from aix_zero.decoding_stages import (
     BoundedPrefixCache,
+    benchmark_int8_kv_long_context,
     generate_with_prefix_cache,
     speculative_greedy_decode,
     try_compile_model,
@@ -97,6 +98,10 @@ class DecodingStagesTests(unittest.TestCase):
         self.assertGreater(rep["kv_compression_ratio"], 2.0)
         self.assertGreater(rep["next_token_logit_cosine"], 0.99)
         self.assertTrue(rep["top1_token_match"])
+
+        lc = benchmark_int8_kv_long_context(m, seq_lengths=(16, 32))
+        self.assertEqual(len(lc["results"]), 2)
+        self.assertTrue(all(r["top1_token_match"] for r in lc["results"]))
 
 
 if __name__ == "__main__":

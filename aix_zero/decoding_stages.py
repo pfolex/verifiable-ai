@@ -340,3 +340,31 @@ def validate_int8_kv_cache_equivalence(
         "next_token_logit_cosine": round(cos, 6),
         "top1_token_match": int(torch.argmax(l_fp).item()) == int(torch.argmax(l_q8).item()),
     }
+
+
+def benchmark_int8_kv_long_context(
+    model: AIXZeroModel,
+    *,
+    seq_lengths: Sequence[int] = (128, 256, 512),
+) -> Dict[str, Any]:
+    """Benchmark int8 KV-cache memory reduction and logit parity across context lengths (#548)."""
+    import platform
+    import resource
+
+    rows: List[Dict[str, Any]] = []
+    v = int(model.config.vocab_size)
+    max_len = int(model.config.max_seq_len)
+    for sl in seq_lengths:
+        eff_len = min(int(sl), max(2, max_len - 1))
+        pref = torch.randint(1, v, (eff_len - 1,), dtype=torch.long).tolist()
+        rep = validate_int8_kv_cache_equivalence(model, pref, next_id=1)
+        rep["seq_len"] = eff_len
+        rows.append(rep)
+
+    raw_rss = float(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
+    rss_mb = round(raw_rss / (1024.0 * 1024.0) if platform.system() == "Darwin" else raw_rss / 1024.0, 2)
+    return {
+        "max_seq_len": max_len,
+        "peak_rss_mb": rss_mb,
+        "results": rows,
+    }
