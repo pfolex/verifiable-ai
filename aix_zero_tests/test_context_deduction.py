@@ -93,6 +93,20 @@ class ContextDeductionTests(unittest.TestCase):
             )
             self.assertEqual(rep["rlvr"]["rlvr_steps"], 2)
             self.assertIn("mean_reward", rep["rlvr"])
+            self.assertIn("run_manifest", rep)
+            self.assertTrue(Path(rep["best_eval_checkpoint_path"]).exists())
+
+            resumed = run_context_deduction_study(
+                output_dir=Path(tmp),
+                tier="8m",
+                steps=2,
+                batch_size=4,
+                train_count=12,
+                eval_count=4,
+                seed=7,
+                resume=True,
+            )
+            self.assertEqual(resumed["resumed_from"], rep["checkpoint_path"])
 
 
 if __name__ == "__main__":

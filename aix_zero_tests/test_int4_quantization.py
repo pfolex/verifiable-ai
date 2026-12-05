@@ -17,6 +17,7 @@ from aix_zero.int4_quantization import (
     apply_int4_lora,
     benchmark_int4_vs_fp32,
     check_quantization_capabilities,
+    load_safetensors_as_int4,
     quantize_aix_model_int4,
 )
 from aix_zero.scaled_pretraining import build_scaled_100m_moe_config, run_scaled_30m_pretraining
@@ -100,6 +101,38 @@ class Int4QuantizationTests(unittest.TestCase):
         non_none = [g for g in grads if g is not None]
         self.assertGreater(len(non_none), 0)
         self.assertTrue(all(torch.isfinite(g).all() for g in non_none))
+
+    def test_streaming_mmap_safetensors_int4_load_542(self) -> None:
+        from safetensors.torch import save_file
+
+        torch.manual_seed(5)
+        cfg = AIXZeroConfig(
+            vocab_size=128,
+            d_model=64,
+            n_heads=4,
+            n_kv_heads=2,
+            d_ff=128,
+            n_encoder_layers=1,
+            n_recurrent_steps=1,
+            n_decoder_layers=1,
+            max_seq_len=32,
+        )
+        src = AIXZeroModel(cfg)
+        ids = torch.tensor([[1, 2, 3, 4]], dtype=torch.long)
+        with torch.no_grad():
+            ref_logits = src(ids)["logits"].flatten()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ckpt = Path(tmp) / "model.safetensors"
+            save_file({k: v.detach().cpu().contiguous() for k, v in src.state_dict().items()}, str(ckpt))
+            dst = AIXZeroModel(cfg)
+            rep = load_safetensors_as_int4(dst, ckpt, group_size=32)
+            self.assertGreater(rep["compression_ratio"], 2.0)
+            self.assertGreater(rep["tensors_streamed"], 5)
+            with torch.no_grad():
+                q_logits = dst(ids)["logits"].flatten()
+            cos = float(F.cosine_similarity(ref_logits, q_logits, dim=0).item())
+            self.assertGreater(cos, 0.95)
 
 
 if __name__ == "__main__":

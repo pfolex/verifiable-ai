@@ -366,6 +366,37 @@ def run_context_deduction_rlvr(
     }
 
 
+def _build_run_manifest(seed: int, hyperparams: Dict[str, Any]) -> Dict[str, Any]:
+    import os
+    import platform
+    import subprocess
+    import sys
+
+    git_sha = None
+    try:
+        proc = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"],
+            capture_output=True,
+            text=True,
+            timeout=2.0,
+        )
+        if proc.returncode == 0:
+            git_sha = proc.stdout.strip()
+    except Exception:
+        pass
+
+    return {
+        "git_sha": git_sha,
+        "python_version": sys.version.split()[0],
+        "torch_version": torch.__version__,
+        "platform": platform.system(),
+        "machine": platform.machine(),
+        "cpu_count": os.cpu_count(),
+        "seed": int(seed),
+        "hyperparameters": hyperparams,
+    }
+
+
 def run_context_deduction_study(
     *,
     output_dir: Path,
@@ -377,8 +408,9 @@ def run_context_deduction_study(
     train_count: int = 120,
     eval_count: int = 24,
     seed: int = 42,
+    resume: bool = False,
 ) -> Dict[str, Any]:
-    """Train a single-digit BPE model on Context-Grounded Deduction and measure held-out accuracy (#532)."""
+    """Train a single-digit BPE model on Context-Grounded Deduction and measure held-out accuracy (#532, #547, #550)."""
     t0 = time.perf_counter()
     out_dir = Path(output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -387,12 +419,20 @@ def run_context_deduction_study(
     train_rows = build_context_deduction_rows("train", count=int(train_count), seed=int(seed))
     eval_rows = build_context_deduction_rows("heldout_eval", count=int(eval_count), seed=9999)
 
-    tok = AIXSubwordTokenizer.train_from_texts(
-        [r["prompt"] + " " + r["completion"] for r in train_rows],
-        target_vocab_size=300,
-        split_digits=True,
-    )
-    tok.save(out_dir / "bpe_tokenizer.json")
+    tok_path = out_dir / "bpe_tokenizer.json"
+    ckpt_path = out_dir / "aix_zero_30m_pretrained.safetensors"
+    best_ckpt_path = out_dir / "aix_zero_best_eval.safetensors"
+    opt_path = out_dir / "optimizer_state.pt"
+
+    if resume and tok_path.exists():
+        tok = AIXSubwordTokenizer.load(tok_path)
+    else:
+        tok = AIXSubwordTokenizer.train_from_texts(
+            [r["prompt"] + " " + r["completion"] for r in train_rows],
+            target_vocab_size=300,
+            split_digits=True,
+        )
+        tok.save(tok_path)
 
     tier_l = str(tier).lower()
     if tier_l == "100m_moe":
@@ -403,6 +443,12 @@ def run_context_deduction_study(
         cfg = build_scaled_8m_cpu_config(tok.vocab_size, max_seq_len=512)
 
     model = AIXZeroModel(cfg)
+    resumed_from = None
+    if resume and ckpt_path.exists():
+        from safetensors.torch import load_file
+        model.load_state_dict(load_file(str(ckpt_path)))
+        resumed_from = str(ckpt_path)
+
     eval_before = evaluate_context_deduction(model, tok, eval_rows)
 
     encoded = []
@@ -414,6 +460,11 @@ def run_context_deduction_study(
             encoded.append((full, [0] * len(p_ids) + c_ids))
 
     opt = torch.optim.AdamW(model.parameters(), lr=float(lr), weight_decay=0.01)
+    if resume and opt_path.exists():
+        try:
+            opt.load_state_dict(torch.load(str(opt_path), map_location="cpu", weights_only=True))
+        except Exception:
+            pass
     n_ex = len(encoded)
     mb = max(1, min(int(batch_size), n_ex))
     model.train()
@@ -455,20 +506,37 @@ def run_context_deduction_study(
     eval_after_alu = evaluate_context_deduction(model, tok, eval_rows, inflight_alu=True)
 
     from safetensors.torch import save_file
-    ckpt_path = out_dir / "aix_zero_30m_pretrained.safetensors"
     state = {k: v.detach().cpu().contiguous() for k, v in model.state_dict().items()}
-    save_file(
-        state,
-        str(ckpt_path),
-        metadata={
-            "tokenizer_vocab_size": str(tok.vocab_size),
-            "max_seq_len": str(cfg.max_seq_len),
-        },
-    )
+    meta = {
+        "tokenizer_vocab_size": str(tok.vocab_size),
+        "max_seq_len": str(cfg.max_seq_len),
+    }
+    save_file(state, str(ckpt_path), metadata=meta)
+    torch.save(opt.state_dict(), str(opt_path))
+
+    best_promoted = eval_after_alu["accuracy"] >= eval_before["accuracy"]
+    if best_promoted or not best_ckpt_path.exists():
+        save_file(state, str(best_ckpt_path), metadata=meta)
 
     return {
-        "schema_version": "1.1.0",
+        "schema_version": "1.2.0",
+        "run_manifest": _build_run_manifest(
+            int(seed),
+            {
+                "tier": tier_l,
+                "steps": int(steps),
+                "rlvr_steps": int(rlvr_steps),
+                "lr": float(lr),
+                "batch_size": int(batch_size),
+                "train_count": int(train_count),
+                "eval_count": int(eval_count),
+                "resume": bool(resume),
+            },
+        ),
         "checkpoint_path": str(ckpt_path),
+        "best_eval_checkpoint_path": str(best_ckpt_path),
+        "best_eval_promoted": best_promoted,
+        "resumed_from": resumed_from,
         "tier": tier_l,
         "physical_parameters": model.count_parameters()["total_parameters"],
         "vocab_size": tok.vocab_size,

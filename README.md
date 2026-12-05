@@ -70,6 +70,19 @@ python -m aix_zero.aix_ctl chat --prompt "Q:MetaScale:C=144;N=4->D_opt?" --int4 
 
 Additional subsystem guides: [Reproducible Benchmarks](docs/BENCHMARKS.md), [Subject Packs](docs/SUBJECT-PACKS.md), [LM Evaluation Harness](docs/LM-EVAL-HARNESS.md), [BYOM Workflow](docs/BYOM-WORKFLOW.md), and [Open-Model Weakness Register](docs/OPEN-MODEL-WEAKNESS-REGISTER.md).
 
+### Architecture Map (`aix_zero/`)
+
+```mermaid
+flowchart LR
+  CLI["aix_ctl.py (CLI & chat)"] --> RAG["sme_shard_retriever.py (SQLite FTS5 + Reranker)"]
+  CLI --> AD["backend_interface.py (AIXZero / HF Lifecycle)"]
+  CLI --> DS["context_deduction_curriculum.py (SFT + RLVR)"]
+  AD --> ARCH["architecture.py (MoE + Recurrent + In-Flight ALU)"]
+  AD --> INT4["int4_quantization.py (int4 + mmap + int4-LoRA)"]
+  ARCH --> DEC["decoding_stages.py (Prefix Cache + int8 KV + Speculative)"]
+  DS --> PROF["resource_profiler.py & training_efficiency.py"]
+```
+
 ---
 
 ## Extended six-repository research loop

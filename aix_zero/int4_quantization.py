@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import copy
 import importlib.util
+from pathlib import Path
 import platform
 import time
 from typing import Any, Dict, Optional, Sequence
@@ -300,4 +301,98 @@ def benchmark_int4_vs_fp32(
         "int4_latency_ms": round(q_ms, 3),
         "fp32_tok_per_sec": round(n_tok / max(1e-6, fp_ms / 1000.0), 2),
         "int4_tok_per_sec": round(n_tok / max(1e-6, q_ms / 1000.0), 2),
+    }
+
+
+def load_safetensors_as_int4(
+    model: nn.Module,
+    ckpt_path: Path,
+    *,
+    group_size: int = 32,
+    skip_names: Sequence[str] = ("lm_head",),
+) -> Dict[str, Any]:
+    """Stream tensors from `.safetensors` via mmap and quantize Linear layers on the fly (#542)."""
+    from safetensors import safe_open
+
+    path = Path(ckpt_path)
+    fp32_bytes = 0
+    int4_bytes = 0
+    layers_quantized = 0
+    layers_skipped = 0
+    tensors_loaded = 0
+
+    with safe_open(str(path), framework="pt", device="cpu") as f:
+        keys = set(f.keys())
+
+        # Load non-linear parameters/buffers first (embeddings, norms, etc.)
+        linear_prefixes = set()
+        for name, mod in model.named_modules():
+            if isinstance(mod, nn.Linear):
+                linear_prefixes.add(name)
+
+        for k in sorted(keys):
+            if k.endswith(".weight") or k.endswith(".bias"):
+                mod_name = k.rsplit(".", 1)[0]
+                if mod_name in linear_prefixes:
+                    continue
+            target_param = model
+            parts = k.split(".")
+            for p in parts[:-1]:
+                target_param = getattr(target_param, p)
+            attr = getattr(target_param, parts[-1])
+            with torch.no_grad():
+                attr.copy_(f.get_tensor(k))
+            tensors_loaded += 1
+
+        # Stream each Linear weight+bias one at a time and quantize immediately
+        def _recurse(parent: nn.Module, prefix: str = "") -> None:
+            nonlocal fp32_bytes, int4_bytes, layers_quantized, layers_skipped, tensors_loaded
+            for name, child in list(parent.named_children()):
+                full_name = f"{prefix}.{name}" if prefix else name
+                if isinstance(child, nn.Linear):
+                    w_key = f"{full_name}.weight"
+                    b_key = f"{full_name}.bias"
+                    w = f.get_tensor(w_key) if w_key in keys else child.weight.detach()
+                    b = f.get_tensor(b_key) if b_key in keys else child.bias
+                    tensors_loaded += (1 if w_key in keys else 0) + (1 if b_key in keys else 0)
+                    w_bytes = w.numel() * 4
+                    b_bytes = (b.numel() * 4) if b is not None else 0
+                    if any(s in full_name for s in skip_names):
+                        with torch.no_grad():
+                            child.weight.copy_(w)
+                            if b is not None and child.bias is not None:
+                                child.bias.copy_(b)
+                        fp32_bytes += w_bytes + b_bytes
+                        int4_bytes += w_bytes + b_bytes
+                        layers_skipped += 1
+                    else:
+                        tmp_lin = nn.Linear(child.in_features, child.out_features, bias=(b is not None))
+                        with torch.no_grad():
+                            tmp_lin.weight.copy_(w)
+                            if b is not None and tmp_lin.bias is not None:
+                                tmp_lin.bias.copy_(b)
+                        q_child = QuantizedInt4Linear.from_linear(tmp_lin, group_size=group_size)
+                        setattr(parent, name, q_child)
+                        fp32_bytes += w_bytes + b_bytes
+                        int4_bytes += (
+                            q_child.packed_weight.numel()
+                            + q_child.scales.numel() * 2
+                            + b_bytes
+                        )
+                        layers_quantized += 1
+                    del w, b
+                else:
+                    _recurse(child, full_name)
+
+        _recurse(model)
+
+    model.eval()
+    return {
+        "checkpoint_path": str(path),
+        "tensors_streamed": tensors_loaded,
+        "layers_quantized": layers_quantized,
+        "layers_skipped": layers_skipped,
+        "fp32_linear_bytes": fp32_bytes,
+        "int4_linear_bytes": int4_bytes,
+        "compression_ratio": round(fp32_bytes / max(1, int4_bytes), 2),
     }
