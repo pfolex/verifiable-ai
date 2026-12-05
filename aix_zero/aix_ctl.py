@@ -261,9 +261,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_qb.add_argument("--checkpoint", type=Path, default=None)
     p_qb.add_argument("--group-size", type=int, default=32)
 
-    p_ds = sub.add_parser("deduction-study", help="Train & evaluate context-grounded SME deduction (#532)")
+    p_ds = sub.add_parser("deduction-study", help="Train & evaluate context-grounded SME deduction (#532, #533)")
     p_ds.add_argument("--tier", choices=["8m", "37m", "100m_moe"], default="8m")
     p_ds.add_argument("--steps", type=int, default=80)
+    p_ds.add_argument("--train-count", type=int, default=120)
+    p_ds.add_argument("--eval-count", type=int, default=24)
     p_ds.add_argument("--lr", type=float, default=1e-3)
 
     p_scratch = sub.add_parser("train-scratch", help="Run reproducible random-initialized reasoning baseline (#448 / Goal #5)")
@@ -1202,6 +1204,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             output_dir=ctrl.state_dir / "deduction_study",
             tier=str(args.tier),
             steps=int(args.steps),
+            train_count=int(args.train_count),
+            eval_count=int(args.eval_count),
             lr=float(args.lr),
         )
         print(json.dumps(rep, indent=2))

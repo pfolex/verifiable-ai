@@ -227,15 +227,32 @@ def run_context_deduction_study(
         losses.append(round(float(loss.detach().item()), 6))
 
     eval_after = evaluate_context_deduction(model, tok, eval_rows)
+    eval_after_alu = evaluate_context_deduction(model, tok, eval_rows, inflight_alu=True)
+
+    from safetensors.torch import save_file
+    ckpt_path = out_dir / "aix_zero_30m_pretrained.safetensors"
+    state = {k: v.detach().cpu().contiguous() for k, v in model.state_dict().items()}
+    save_file(
+        state,
+        str(ckpt_path),
+        metadata={
+            "tokenizer_vocab_size": str(tok.vocab_size),
+            "max_seq_len": str(cfg.max_seq_len),
+        },
+    )
+
     return {
-        "schema_version": "1.0.0",
+        "schema_version": "1.1.0",
+        "checkpoint_path": str(ckpt_path),
         "tier": tier_l,
         "physical_parameters": model.count_parameters()["total_parameters"],
         "vocab_size": tok.vocab_size,
         "steps": int(steps),
+        "train_count": len(encoded),
         "initial_loss": losses[0] if losses else None,
         "final_loss": losses[-1] if losses else None,
         "eval_before": eval_before,
         "eval_after": eval_after,
+        "eval_after_alu": eval_after_alu,
         "elapsed_seconds": round(time.perf_counter() - t0, 2),
     }

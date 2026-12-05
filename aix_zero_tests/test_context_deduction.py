@@ -33,6 +33,23 @@ class ContextDeductionTests(unittest.TestCase):
             self.assertEqual(rep["steps"], 4)
             self.assertLess(rep["final_loss"], rep["initial_loss"])
             self.assertEqual(rep["eval_after"]["total"], 4)
+            self.assertIn("eval_after_alu", rep)
+            self.assertTrue(Path(rep["checkpoint_path"]).is_file())
+
+    def test_verified_memory_writeback_534(self) -> None:
+        from aix_zero.sme_shard_retriever import SMEShardRetriever
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ret = SMEShardRetriever(Path(tmp) / "mem.sqlite3")
+            rec_id = ret.record_verified_memory(
+                "What is the optimal token ratio for Chinchilla?",
+                "C=6*N*D",
+                "20 tokens per parameter",
+            )
+            self.assertTrue(rec_id.startswith("mem:"))
+            hits = ret.query("Chinchilla token ratio", top_k=1, shard_filter="VERIFIED_MEMORY")
+            self.assertEqual(len(hits), 1)
+            self.assertIn("20 tokens per parameter", hits[0]["body"])
 
 
 if __name__ == "__main__":

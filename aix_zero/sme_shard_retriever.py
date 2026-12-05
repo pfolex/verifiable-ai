@@ -191,6 +191,29 @@ class SMEShardRetriever:
             row = conn.execute("SELECT COUNT(*) FROM sme_records").fetchone()
             return int(row[0]) if row else 0
 
+    def record_verified_memory(
+        self,
+        query_text: str,
+        evidence: str,
+        answer: str,
+        *,
+        shard_id: str = "VERIFIED_MEMORY",
+    ) -> str:
+        """Persist a verified `(query, evidence, answer)` deduction into disk-backed memory (#534)."""
+        rec_id = f"mem:{hashlib.sha256(f'{query_text}|{answer}'.encode('utf-8')).hexdigest()[:12]}"
+        self.add_records(
+            [
+                {
+                    "shard_id": str(shard_id),
+                    "record_id": rec_id,
+                    "title": str(query_text)[:120],
+                    "body": f"Query: {query_text}\nEvidence: {evidence}\nVerified Answer: {answer}",
+                    "source": "verified_memory_writeback",
+                }
+            ]
+        )
+        return rec_id
+
     def query(
         self,
         query_text: str,
