@@ -185,6 +185,36 @@ class SMERagDistillRLVRTests(unittest.TestCase):
             self.assertEqual(comp["records_after"], 2)
             self.assertEqual(comp["removed"], 2)
 
+    def test_remote_incremental_sync_manifest_549(self) -> None:
+        import hashlib
+        import json
+        from aix_zero.sme_shard_retriever import RemoteGitHubSMERetriever
+
+        with tempfile.TemporaryDirectory() as tmp:
+            bundle_dir = Path(tmp) / "bundle"
+            (bundle_dir / "shards").mkdir(parents=True)
+            cache_dir = Path(tmp) / "cache"
+            shard_bytes = (json.dumps({"shard_id": "S1", "record_id": "a", "title": "T", "body": "Chinchilla law", "source": "x"}) + "\n").encode("utf-8")
+            (bundle_dir / "shards" / "S1.jsonl").write_bytes(shard_bytes)
+            sha = hashlib.sha256(shard_bytes).hexdigest()
+            (bundle_dir / "manifest.json").write_text(
+                json.dumps({"schema_version": "1.0.0", "shards": [{"shard_id": "S1", "path": "shards/S1.jsonl", "sha256": sha, "keywords": ["chinchilla"]}]}),
+                encoding="utf-8",
+            )
+
+            def _fetch(url: str) -> bytes:
+                rel = url.split("/main/", 1)[1]
+                return (bundle_dir / rel).read_bytes()
+
+            rem = RemoteGitHubSMERetriever("pfolex/test", cache_dir=cache_dir, fetcher=_fetch)
+            first = rem.sync_manifest()
+            self.assertFalse(first["not_modified"])
+            self.assertEqual(first["changed_shards"], ["S1"])
+            rem.query("Chinchilla", top_k=1)  # caches S1.jsonl
+            second = rem.sync_manifest()
+            self.assertTrue(second["not_modified"])
+            self.assertEqual(second["unchanged_shards"], ["S1"])
+
 
 if __name__ == "__main__":
     unittest.main()

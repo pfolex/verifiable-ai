@@ -105,8 +105,10 @@ class ContextDeductionTests(unittest.TestCase):
                 eval_count=4,
                 seed=7,
                 resume=True,
+                curriculum_schedule=True,
             )
             self.assertEqual(resumed["resumed_from"], rep["checkpoint_path"])
+            self.assertTrue(resumed["curriculum_schedule"]["enabled"])
 
 
 if __name__ == "__main__":

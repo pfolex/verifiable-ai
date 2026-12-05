@@ -442,6 +442,42 @@ class RemoteGitHubSMERetriever:
     def manifest_url(self) -> str:
         return f"https://raw.githubusercontent.com/{self.repo}/{self.branch}/manifest.json"
 
+    def sync_manifest(self) -> Dict[str, Any]:
+        """Fetch manifest and diff shard SHA-256s against local cache to skip unchanged shards (#549)."""
+        manifest_cache = self.cache_dir / "manifest.json"
+        old_shas: Dict[str, str] = {}
+        if manifest_cache.is_file():
+            try:
+                old_m = json.loads(manifest_cache.read_text(encoding="utf-8"))
+                old_shas = {
+                    str(s["shard_id"]): str(s.get("sha256", ""))
+                    for s in old_m.get("shards", [])
+                    if "shard_id" in s
+                }
+            except Exception:
+                pass
+
+        raw = self._fetcher(self.manifest_url())
+        new_m = json.loads(raw.decode("utf-8"))
+        self._manifest = new_m
+        manifest_cache.write_bytes(raw)
+
+        changed: List[str] = []
+        unchanged: List[str] = []
+        for s in new_m.get("shards", []):
+            sid = str(s.get("shard_id", ""))
+            new_sha = str(s.get("sha256", ""))
+            cached = self.cache_dir / f"{sid}.jsonl"
+            if sid and new_sha and old_shas.get(sid) == new_sha and cached.is_file():
+                unchanged.append(sid)
+            elif sid:
+                changed.append(sid)
+        return {
+            "not_modified": len(changed) == 0 and len(unchanged) > 0,
+            "changed_shards": changed,
+            "unchanged_shards": unchanged,
+        }
+
     def fetch_manifest(self, *, refresh: bool = False) -> Dict[str, Any]:
         if self._manifest is None or refresh:
             raw = self._fetcher(self.manifest_url())
@@ -473,7 +509,7 @@ class RemoteGitHubSMERetriever:
         return chosen if chosen else [s for _, s in scored[: int(max_shards)]]
 
     def _evict_lru_if_needed(self, *, keep_path: Optional[Path] = None) -> None:
-        files = [p for p in self.cache_dir.iterdir() if p.is_file()]
+        files = [p for p in self.cache_dir.iterdir() if p.is_file() and p.suffix == ".jsonl"]
         total = sum(p.stat().st_size for p in files)
         if total <= self.max_cache_bytes:
             return

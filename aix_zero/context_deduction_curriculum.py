@@ -409,6 +409,7 @@ def run_context_deduction_study(
     eval_count: int = 24,
     seed: int = 42,
     resume: bool = False,
+    curriculum_schedule: bool = False,
 ) -> Dict[str, Any]:
     """Train a single-digit BPE model on Context-Grounded Deduction and measure held-out accuracy (#532, #547, #550)."""
     t0 = time.perf_counter()
@@ -452,12 +453,18 @@ def run_context_deduction_study(
     eval_before = evaluate_context_deduction(model, tok, eval_rows)
 
     encoded = []
+    easy_encoded = []
     for r in train_rows:
         p_ids = tok.encode(r["prompt"], add_bos=True, add_eos=False)
         c_ids = tok.encode(r["completion"], add_bos=False, add_eos=True)
         full = p_ids + c_ids
         if len(full) <= cfg.max_seq_len:
-            encoded.append((full, [0] * len(p_ids) + c_ids))
+            item = (full, [0] * len(p_ids) + c_ids)
+            encoded.append(item)
+            if r["kind"] in ("kind_0", "kind_1", "kind_2", "kind_3"):
+                easy_encoded.append(item)
+    if not easy_encoded:
+        easy_encoded = list(encoded)
 
     opt = torch.optim.AdamW(model.parameters(), lr=float(lr), weight_decay=0.01)
     if resume and opt_path.exists():
@@ -474,6 +481,11 @@ def run_context_deduction_study(
     total_steps = max(1, int(steps))
     warmup_steps = max(1, int(0.10 * total_steps))
     min_lr = float(lr) * 0.05
+    stage2_unlock_step = int(0.40 * total_steps) if curriculum_schedule else 0
+    unlocked = not bool(curriculum_schedule)
+    easy_perm = torch.randperm(len(easy_encoded)).tolist()
+    easy_cursor = 0
+
     for step_idx in range(total_steps):
         if step_idx < warmup_steps:
             cur_lr = float(lr) * float(step_idx + 1) / float(warmup_steps)
@@ -483,13 +495,26 @@ def run_context_deduction_study(
         for pg in opt.param_groups:
             pg["lr"] = cur_lr
 
+        if not unlocked and (step_idx >= stage2_unlock_step or (losses and losses[-1] < 1.0 and step_idx >= warmup_steps)):
+            unlocked = True
+            stage2_unlock_step = step_idx
+
+        active_pool = encoded if unlocked else easy_encoded
         batch = []
-        for _ in range(mb):
-            if cursor >= n_ex:
-                perm = torch.randperm(n_ex).tolist()
-                cursor = 0
-            batch.append(encoded[perm[cursor]])
-            cursor += 1
+        if unlocked:
+            for _ in range(mb):
+                if cursor >= n_ex:
+                    perm = torch.randperm(n_ex).tolist()
+                    cursor = 0
+                batch.append(active_pool[perm[cursor]])
+                cursor += 1
+        else:
+            for _ in range(min(mb, len(easy_encoded))):
+                if easy_cursor >= len(easy_encoded):
+                    easy_perm = torch.randperm(len(easy_encoded)).tolist()
+                    easy_cursor = 0
+                batch.append(easy_encoded[easy_perm[easy_cursor]])
+                easy_cursor += 1
         w = max(len(x) for x, _ in batch)
         xb = torch.tensor([x + [0] * (w - len(x)) for x, _ in batch], dtype=torch.long)
         yb = torch.tensor([y + [0] * (w - len(y)) for _, y in batch], dtype=torch.long)
@@ -537,6 +562,7 @@ def run_context_deduction_study(
         "best_eval_checkpoint_path": str(best_ckpt_path),
         "best_eval_promoted": best_promoted,
         "resumed_from": resumed_from,
+        "curriculum_schedule": {"enabled": bool(curriculum_schedule), "stage2_unlock_step": stage2_unlock_step},
         "tier": tier_l,
         "physical_parameters": model.count_parameters()["total_parameters"],
         "vocab_size": tok.vocab_size,
