@@ -261,6 +261,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_qb.add_argument("--checkpoint", type=Path, default=None)
     p_qb.add_argument("--group-size", type=int, default=32)
 
+    p_ds = sub.add_parser("deduction-study", help="Train & evaluate context-grounded SME deduction (#532)")
+    p_ds.add_argument("--tier", choices=["8m", "37m", "100m_moe"], default="8m")
+    p_ds.add_argument("--steps", type=int, default=80)
+    p_ds.add_argument("--lr", type=float, default=1e-3)
+
     p_scratch = sub.add_parser("train-scratch", help="Run reproducible random-initialized reasoning baseline (#448 / Goal #5)")
     p_scratch.add_argument("--output-dir", type=Path, default=Path("aix_zero/autopilot_state/scratch_baseline"))
     p_scratch.add_argument("--steps", type=int, default=20)
@@ -1189,6 +1194,17 @@ def main(argv: Optional[List[str]] = None) -> int:
                 indent=2,
             )
         )
+        return 0
+
+    if args.command == "deduction-study":
+        from aix_zero.context_deduction_curriculum import run_context_deduction_study
+        rep = run_context_deduction_study(
+            output_dir=ctrl.state_dir / "deduction_study",
+            tier=str(args.tier),
+            steps=int(args.steps),
+            lr=float(args.lr),
+        )
+        print(json.dumps(rep, indent=2))
         return 0
 
     return 1
