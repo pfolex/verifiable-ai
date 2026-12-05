@@ -54,6 +54,7 @@ class AIXSubwordTokenizer:
         texts: Sequence[str],
         *,
         target_vocab_size: int = 1024,
+        split_digits: bool = True,
     ) -> "AIXSubwordTokenizer":
         vocab: List[str] = list(SPECIAL_TOKENS)
         seen = set(vocab)
@@ -89,6 +90,8 @@ class AIXSubwordTokenizer:
             pair_counts: Counter[Tuple[str, str]] = Counter()
             for seq, freq in word_seqs:
                 for i in range(len(seq) - 1):
+                    if split_digits and (any(c.isdigit() for c in seq[i]) or any(c.isdigit() for c in seq[i + 1])):
+                        continue
                     pair_counts[(seq[i], seq[i + 1])] += freq
             if not pair_counts:
                 break

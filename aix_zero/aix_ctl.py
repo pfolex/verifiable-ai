@@ -247,11 +247,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_dp.add_argument("--limit", type=int, default=12)
     p_dp.add_argument("--output", type=Path, default=None)
 
-    p_rl = sub.add_parser("rlvr-code", help="Run outcome-verified RLVR/GRPO Python coding updates (#512, #515)")
+    p_rl = sub.add_parser("rlvr-code", help="Run outcome-verified RLVR/GRPO Python coding updates (#512, #515, #521)")
     p_rl.add_argument("--steps", type=int, default=4)
     p_rl.add_argument("--limit", type=int, default=4)
     p_rl.add_argument("--sft-warmup-steps", type=int, default=0)
     p_rl.add_argument("--max-new-tokens", type=int, default=128)
+    p_rl.add_argument("--distilled-jsonl", type=Path, default=None)
     p_rl.add_argument("--eval-test-limit", type=int, default=0)
     p_rl.add_argument("--save-checkpoint", type=Path, default=None)
     p_rl.add_argument("--checkpoint", type=Path, default=None)
@@ -1078,6 +1079,9 @@ def main(argv: Optional[List[str]] = None) -> int:
             {"prompt": f"Q:PyTrain:{ex['text']}\n```python\n", "completion": f"{ex['code']}\n```"}
             for ex in ds
         ]
+        if args.distilled_jsonl is not None:
+            from aix_zero.scaled_pretraining import iter_streaming_jsonl_corpus
+            sft_examples.extend(list(iter_streaming_jsonl_corpus([Path(args.distilled_jsonl)])))
         eval_tasks = []
         eval_before = None
         if int(args.eval_test_limit) > 0:
@@ -1104,8 +1108,17 @@ def main(argv: Optional[List[str]] = None) -> int:
             if eval_tasks
             else None
         )
+        checkpoint_promoted = True
+        if eval_before is not None and eval_after is not None:
+            checkpoint_promoted = (
+                (eval_after["passed"] > eval_before["passed"])
+                or (
+                    eval_after["passed"] == eval_before["passed"]
+                    and eval_after["ast_valid"] >= eval_before["ast_valid"]
+                )
+            )
         saved_to = None
-        if args.save_checkpoint is not None:
+        if args.save_checkpoint is not None and checkpoint_promoted:
             out_ckpt = Path(args.save_checkpoint)
             out_ckpt.parent.mkdir(parents=True, exist_ok=True)
             state = {k: v.detach().cpu().contiguous() for k, v in ad.model.state_dict().items()}
@@ -1126,6 +1139,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 {
                     "checkpoint": str(ckpt),
                     "saved_checkpoint": saved_to,
+                    "checkpoint_promoted": checkpoint_promoted,
                     "eval_before": eval_before,
                     "sft_warmup": sft_rep,
                     **rep,

@@ -123,6 +123,14 @@ class SMERagDistillRLVRTests(unittest.TestCase):
             self.assertTrue(hits2)
             self.assertEqual(len(fetched_urls), 2)
 
+    def test_single_digit_bpe_pretokenization_520(self) -> None:
+        texts = ["C=42456;N=116->D_opt? 42456 116 42456 116 def python return"] * 5
+        tok = AIXSubwordTokenizer.train_from_texts(texts, target_vocab_size=200, split_digits=True)
+        for num in ("42456", "116"):
+            ids = tok.encode(num, add_bos=False, add_eos=False)
+            self.assertEqual(len(ids), len(num))
+            self.assertEqual([tok.decode([i]) for i in ids], list(num))
+
 
 if __name__ == "__main__":
     unittest.main()
