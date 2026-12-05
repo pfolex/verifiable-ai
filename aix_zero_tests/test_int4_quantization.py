@@ -12,7 +12,13 @@ import torch.nn.functional as F
 
 from aix_zero.architecture import AIXZeroConfig, AIXZeroModel
 from aix_zero.backend_interface import AIXZeroBackendAdapter
-from aix_zero.int4_quantization import QuantizedInt4Linear, quantize_aix_model_int4
+from aix_zero.int4_quantization import (
+    QuantizedInt4Linear,
+    apply_int4_lora,
+    benchmark_int4_vs_fp32,
+    check_quantization_capabilities,
+    quantize_aix_model_int4,
+)
 from aix_zero.scaled_pretraining import build_scaled_100m_moe_config, run_scaled_30m_pretraining
 
 
@@ -53,6 +59,47 @@ class Int4QuantizationTests(unittest.TestCase):
             self.assertGreater(cos, 0.97)
             gen = ad_q4.generate("Q:PyTrain:Add two numbers", max_new_tokens=16)
             self.assertIn("completion", gen)
+
+    def test_capabilities_int4_lora_and_quality_gate_525(self) -> None:
+        caps = check_quantization_capabilities("cuda")
+        self.assertIn(caps["resolved_device"], ("cpu", "cuda"))
+        self.assertTrue(caps["native_int4_inference"])
+        self.assertTrue(caps["native_int4_lora_training"])
+
+        cfg = AIXZeroConfig(
+            vocab_size=128,
+            d_model=64,
+            n_heads=4,
+            n_kv_heads=2,
+            d_ff=128,
+            n_encoder_layers=1,
+            n_recurrent_steps=1,
+            n_decoder_layers=1,
+            max_seq_len=32,
+        )
+        m = AIXZeroModel(cfg)
+        ids = torch.tensor([[1, 2, 3, 4, 5]], dtype=torch.long)
+
+        pass_rep = benchmark_int4_vs_fp32(m, ids, group_size=32, min_cosine_similarity=0.95)
+        self.assertTrue(pass_rep["accepted"])
+        self.assertIsNone(pass_rep["rejection_reason"])
+        self.assertGreater(pass_rep["quantization"]["compression_ratio"], 2.0)
+
+        fail_rep = benchmark_int4_vs_fp32(m, ids, group_size=32, min_cosine_similarity=0.999999)
+        self.assertFalse(fail_rep["accepted"])
+        self.assertIsNotNone(fail_rep["rejection_reason"])
+
+        lora_rep = apply_int4_lora(m, group_size=32, rank=4, alpha=8.0)
+        self.assertEqual(lora_rep["qlora_backend"], "native_int4_lora")
+        self.assertGreater(lora_rep["trainable_parameters"], 0)
+        self.assertGreater(lora_rep["compression_ratio"], 2.0)
+
+        loss = m(ids, labels=ids)["loss"]
+        loss.backward()
+        grads = [p.grad for p in m.parameters() if p.requires_grad]
+        non_none = [g for g in grads if g is not None]
+        self.assertGreater(len(non_none), 0)
+        self.assertTrue(all(torch.isfinite(g).all() for g in non_none))
 
 
 if __name__ == "__main__":

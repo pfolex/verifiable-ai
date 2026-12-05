@@ -268,6 +268,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_ds.add_argument("--eval-count", type=int, default=24)
     p_ds.add_argument("--lr", type=float, default=1e-3)
 
+    p_qb = sub.add_parser("quant-bench", help="Benchmark fp32 vs int4 + native int4-LoRA across tiers (#525)")
+    p_qb.add_argument("--tier", choices=["8m", "37m", "100m_moe"], default="8m")
+    p_qb.add_argument("--group-size", type=int, default=32)
+    p_qb.add_argument("--min-cosine", type=float, default=0.97)
+
     p_scratch = sub.add_parser("train-scratch", help="Run reproducible random-initialized reasoning baseline (#448 / Goal #5)")
     p_scratch.add_argument("--output-dir", type=Path, default=Path("aix_zero/autopilot_state/scratch_baseline"))
     p_scratch.add_argument("--steps", type=int, default=20)
@@ -1210,6 +1215,42 @@ def main(argv: Optional[List[str]] = None) -> int:
         )
         print(json.dumps(rep, indent=2))
         return 0
+
+    if args.command == "quant-bench":
+        import resource
+        import torch
+        from aix_zero.architecture import AIXZeroModel
+        from aix_zero.int4_quantization import apply_int4_lora, benchmark_int4_vs_fp32
+        from aix_zero.scaled_pretraining import (
+            build_scaled_8m_cpu_config,
+            build_scaled_30m_config,
+            build_scaled_100m_moe_config,
+        )
+
+        tier_l = str(args.tier).lower()
+        if tier_l == "100m_moe":
+            cfg = build_scaled_100m_moe_config(vocab_size=1024, max_seq_len=256)
+        elif tier_l == "37m":
+            cfg = build_scaled_30m_config(vocab_size=1024, max_seq_len=256)
+        else:
+            cfg = build_scaled_8m_cpu_config(vocab_size=1024, max_seq_len=256)
+
+        torch.manual_seed(42)
+        m = AIXZeroModel(cfg)
+        ids = torch.randint(1, 500, (1, 32), dtype=torch.long)
+        bench = benchmark_int4_vs_fp32(
+            m, ids, group_size=int(args.group_size), min_cosine_similarity=float(args.min_cosine)
+        )
+        lora = apply_int4_lora(m, group_size=int(args.group_size), rank=8, alpha=16.0)
+        rss_mb = round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (1024.0 * 1024.0), 2)
+        print(json.dumps({
+            "tier": tier_l,
+            "physical_parameters": m.count_parameters()["total_parameters"],
+            "peak_rss_mb": rss_mb,
+            "benchmark": bench,
+            "int4_lora": lora,
+        }, indent=2))
+        return 0 if bench["accepted"] else 2
 
     return 1
 

@@ -6,6 +6,10 @@ with per-group `float16` scales, cutting `nn.Linear` weight memory by ~5-7x.
 
 from __future__ import annotations
 
+import copy
+import importlib.util
+import platform
+import time
 from typing import Any, Dict, Optional, Sequence
 import torch
 import torch.nn as nn
@@ -129,4 +133,171 @@ def quantize_aix_model_int4(
         "fp32_linear_bytes": fp32_bytes,
         "int4_linear_bytes": int4_bytes,
         "compression_ratio": ratio,
+    }
+
+
+def check_quantization_capabilities(device: str = "cpu") -> Dict[str, Any]:
+    """Inspect host/backend quantization capabilities without implicit downloads (#525)."""
+    mps_ok = bool(getattr(torch.backends, "mps", None) and torch.backends.mps.is_available())
+    cuda_ok = bool(torch.cuda.is_available())
+    bnb_ok = importlib.util.find_spec("bitsandbytes") is not None
+    dev = str(device).lower()
+    if dev == "cuda" and not cuda_ok:
+        resolved_device = "cpu"
+        fallback_reason = "cuda_unavailable"
+    elif dev == "mps" and not mps_ok:
+        resolved_device = "cpu"
+        fallback_reason = "mps_unavailable"
+    else:
+        resolved_device = dev
+        fallback_reason = None
+
+    return {
+        "platform": platform.system(),
+        "machine": platform.machine(),
+        "torch_version": torch.__version__,
+        "requested_device": dev,
+        "resolved_device": resolved_device,
+        "fallback_reason": fallback_reason,
+        "cuda_available": cuda_ok,
+        "mps_available": mps_ok,
+        "bitsandbytes_available": bnb_ok,
+        "native_int4_inference": True,
+        "native_int4_lora_training": True,
+        "qlora_backend": "bitsandbytes_nf4" if (cuda_ok and bnb_ok and resolved_device == "cuda") else "native_int4_lora",
+    }
+
+
+class QuantizedInt4LoRALinear(nn.Module):
+    """Frozen int4 base linear layer paired with trainable fp32 LoRA adapters (#525)."""
+
+    def __init__(
+        self,
+        base: QuantizedInt4Linear,
+        *,
+        rank: int = 8,
+        alpha: float = 16.0,
+    ) -> None:
+        super().__init__()
+        self.base = base
+        self.rank = max(1, int(rank))
+        self.scaling = float(alpha) / float(self.rank)
+        self.lora_A = nn.Parameter(
+            torch.randn(self.rank, base.in_features, dtype=torch.float32) * (1.0 / (self.rank ** 0.5))
+        )
+        self.lora_B = nn.Parameter(torch.zeros(base.out_features, self.rank, dtype=torch.float32))
+
+    @classmethod
+    def from_linear(
+        cls,
+        linear: nn.Linear,
+        *,
+        group_size: int = 32,
+        rank: int = 8,
+        alpha: float = 16.0,
+    ) -> "QuantizedInt4LoRALinear":
+        q_base = QuantizedInt4Linear.from_linear(linear, group_size=group_size)
+        return cls(q_base, rank=rank, alpha=alpha).to(linear.weight.device)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        out = self.base(x)
+        delta = F.linear(F.linear(x.to(torch.float32), self.lora_A), self.lora_B) * self.scaling
+        return out + delta.to(dtype=out.dtype)
+
+
+def apply_int4_lora(
+    model: nn.Module,
+    *,
+    group_size: int = 32,
+    rank: int = 8,
+    alpha: float = 16.0,
+    skip_names: Sequence[str] = ("lm_head",),
+) -> Dict[str, Any]:
+    """Freeze base parameters, quantize Linear layers to int4, and attach trainable LoRA adapters (#525)."""
+    for p in model.parameters():
+        p.requires_grad_(False)
+
+    fp32_bytes = 0
+    int4_bytes = 0
+    layers_adapted = 0
+
+    def _recurse(parent: nn.Module, prefix: str = "") -> None:
+        nonlocal fp32_bytes, int4_bytes, layers_adapted
+        for name, child in list(parent.named_children()):
+            full_name = f"{prefix}.{name}" if prefix else name
+            if isinstance(child, nn.Linear):
+                w_bytes = child.weight.numel() * 4
+                b_bytes = (child.bias.numel() * 4) if child.bias is not None else 0
+                if any(s in full_name for s in skip_names):
+                    fp32_bytes += w_bytes + b_bytes
+                    int4_bytes += w_bytes + b_bytes
+                    continue
+                q_lora = QuantizedInt4LoRALinear.from_linear(
+                    child, group_size=group_size, rank=rank, alpha=alpha
+                )
+                setattr(parent, name, q_lora)
+                fp32_bytes += w_bytes + b_bytes
+                int4_bytes += (
+                    q_lora.base.packed_weight.numel()
+                    + q_lora.base.scales.numel() * 2
+                    + b_bytes
+                )
+                layers_adapted += 1
+            else:
+                _recurse(child, full_name)
+
+    _recurse(model)
+    trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
+    total_params = sum(p.numel() for p in model.parameters())
+    return {
+        "qlora_backend": "native_int4_lora",
+        "rank": int(rank),
+        "alpha": float(alpha),
+        "group_size": int(group_size),
+        "layers_adapted": layers_adapted,
+        "trainable_parameters": trainable,
+        "frozen_parameters": total_params - trainable,
+        "compression_ratio": round(fp32_bytes / max(1, int4_bytes), 2),
+    }
+
+
+@torch.no_grad()
+def benchmark_int4_vs_fp32(
+    model: nn.Module,
+    input_ids: torch.Tensor,
+    *,
+    group_size: int = 32,
+    min_cosine_similarity: float = 0.97,
+) -> Dict[str, Any]:
+    """Compare fp32 and int4 logits, latency, throughput, and quality gate (#525)."""
+    model.eval()
+    q_model = copy.deepcopy(model)
+    q_summary = quantize_aix_model_int4(q_model, group_size=group_size)
+
+    t0 = time.perf_counter()
+    fp_out = model(input_ids)
+    fp_ms = (time.perf_counter() - t0) * 1000.0
+    fp_logits = fp_out["logits"] if isinstance(fp_out, dict) else fp_out
+
+    t1 = time.perf_counter()
+    q_out = q_model(input_ids)
+    q_ms = (time.perf_counter() - t1) * 1000.0
+    q_logits = q_out["logits"] if isinstance(q_out, dict) else q_out
+
+    cos = float(F.cosine_similarity(fp_logits.flatten(), q_logits.flatten(), dim=0).item())
+    max_diff = float((fp_logits - q_logits).abs().max().item())
+    n_tok = int(input_ids.numel())
+    accepted = cos >= float(min_cosine_similarity)
+    return {
+        "capabilities": check_quantization_capabilities(str(input_ids.device.type)),
+        "quantization": q_summary,
+        "cosine_similarity": round(cos, 6),
+        "max_abs_logit_diff": round(max_diff, 6),
+        "min_cosine_similarity": float(min_cosine_similarity),
+        "accepted": accepted,
+        "rejection_reason": None if accepted else f"cosine_similarity {cos:.6f} < {min_cosine_similarity}",
+        "fp32_latency_ms": round(fp_ms, 3),
+        "int4_latency_ms": round(q_ms, 3),
+        "fp32_tok_per_sec": round(n_tok / max(1e-6, fp_ms / 1000.0), 2),
+        "int4_tok_per_sec": round(n_tok / max(1e-6, q_ms / 1000.0), 2),
     }
