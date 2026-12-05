@@ -51,6 +51,21 @@ class ContextDeductionTests(unittest.TestCase):
             self.assertEqual(len(hits), 1)
             self.assertIn("20 tokens per parameter", hits[0]["body"])
 
+    def test_context_deduction_rlvr_smoke(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            rep = run_context_deduction_study(
+                output_dir=Path(tmp),
+                tier="8m",
+                steps=2,
+                rlvr_steps=2,
+                batch_size=4,
+                train_count=12,
+                eval_count=4,
+                seed=7,
+            )
+            self.assertEqual(rep["rlvr"]["rlvr_steps"], 2)
+            self.assertIn("mean_reward", rep["rlvr"])
+
 
 if __name__ == "__main__":
     unittest.main()

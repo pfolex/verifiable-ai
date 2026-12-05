@@ -163,11 +163,176 @@ def evaluate_context_deduction(
     }
 
 
+def _sample_rollout(
+    model: AIXZeroModel,
+    tokenizer: AIXSubwordTokenizer,
+    prompt_ids: Sequence[int],
+    *,
+    max_new_tokens: int,
+    temperature: float,
+    inflight_alu: bool = True,
+) -> List[int]:
+    """Sample one completion (with KV-cache + optional in-flight ALU) for RLVR."""
+    from aix_zero.architecture import evaluate_inflight_subexpr
+
+    if temperature <= 0.0:
+        g_ids, _, _ = model.generate_verified(
+            list(prompt_ids),
+            eos_id=tokenizer.eos_id,
+            max_new_tokens=int(max_new_tokens),
+            temperature=0.0,
+            tokenizer=tokenizer,
+            inflight_alu=inflight_alu,
+            use_cache=True,
+        )
+        return g_ids
+
+    device = next(model.parameters()).device
+    seq = torch.tensor([list(prompt_ids)], dtype=torch.long, device=device)
+    past_kv = None
+    last_alu_result: Optional[str] = None
+    steps_taken = 0
+    while steps_taken < int(max_new_tokens) and seq.shape[1] < model.config.max_seq_len:
+        step_in = seq if past_kv is None else seq[:, -1:]
+        res, past_kv = model.forward_step_cached(step_in, past_key_values=past_kv)
+        logits = res["logits"][:, -1, :] / float(temperature)
+        probs = torch.softmax(logits, dim=-1)
+        next_tok = torch.multinomial(probs, num_samples=1)
+        seq = torch.cat([seq, next_tok], dim=1)
+        steps_taken += 1
+        if int(next_tok.item()) == tokenizer.eos_id:
+            break
+        if inflight_alu:
+            decoded_so_far = tokenizer.decode(seq[0].tolist(), skip_special=False)
+            for sp in ("<bos>", "<pad>", "<eos>"):
+                decoded_so_far = decoded_so_far.replace(sp, "")
+            if "<think>" in decoded_so_far and "</think>" not in decoded_so_far:
+                if decoded_so_far.endswith("=") or decoded_so_far.endswith("->"):
+                    alu_out = evaluate_inflight_subexpr(decoded_so_far, last_alu_result)
+                    if alu_out is not None:
+                        repaired_str, alu_val, is_final = alu_out
+                        last_alu_result = alu_val
+                        repaired_clean = repaired_str.replace("<bos>", "").replace("<pad>", "")
+                        new_ids = tokenizer.encode(repaired_clean, add_bos=True, add_eos=is_final)
+                        seq = torch.tensor([new_ids], dtype=torch.long, device=device)
+                        past_kv = None
+                        if is_final:
+                            break
+    return seq[0].tolist()
+
+
+def run_context_deduction_rlvr(
+    model: AIXZeroModel,
+    tokenizer: AIXSubwordTokenizer,
+    train_rows: Sequence[Dict[str, str]],
+    *,
+    rlvr_steps: int = 60,
+    group_size: int = 4,
+    lr: float = 2e-4,
+    max_new_tokens: int = 32,
+    temperature: float = 0.7,
+) -> Dict[str, Any]:
+    """GRPO-style RLVR refinement using exact-match + format rewards (#533)."""
+    import torch.nn.functional as F
+
+    if int(rlvr_steps) <= 0 or not train_rows:
+        return {"rlvr_steps": 0, "updates": 0, "mean_reward": None}
+
+    opt = torch.optim.AdamW(model.parameters(), lr=float(lr), weight_decay=0.01)
+    n_rows = len(train_rows)
+    perm = torch.randperm(n_rows).tolist()
+    cursor = 0
+    rewards_log: List[float] = []
+    updates = 0
+
+    for _ in range(int(rlvr_steps)):
+        if cursor >= n_rows:
+            perm = torch.randperm(n_rows).tolist()
+            cursor = 0
+        row = train_rows[perm[cursor]]
+        cursor += 1
+        p_ids = tokenizer.encode(row["prompt"], add_bos=True, add_eos=False)
+        if len(p_ids) + int(max_new_tokens) >= model.config.max_seq_len:
+            continue
+
+        model.eval()
+        rollouts: List[List[int]] = []
+        rewards: List[float] = []
+        with torch.no_grad():
+            for g_idx in range(max(2, int(group_size))):
+                g_ids = _sample_rollout(
+                    model,
+                    tokenizer,
+                    p_ids,
+                    max_new_tokens=int(max_new_tokens),
+                    temperature=0.0 if g_idx == 0 else float(temperature),
+                    inflight_alu=True,
+                )
+                comp = tokenizer.decode(g_ids[len(p_ids) :], skip_special=False)
+                pred = _extract_ans(comp)
+                if pred == str(row["gold"]):
+                    rew = 1.0
+                elif "<think>" in comp and "</think>" in comp and "<ans>" in comp and "</ans>" in comp:
+                    rew = 0.2
+                else:
+                    rew = 0.0
+                rollouts.append(g_ids)
+                rewards.append(rew)
+
+        r_t = torch.tensor(rewards, dtype=torch.float32)
+        rewards_log.append(float(r_t.mean().item()))
+        if float(r_t.std(unbiased=False).item()) < 1e-6:
+            continue
+
+        adv = (r_t - r_t.mean()) / (r_t.std(unbiased=False) + 1e-6)
+        w = max(len(x) for x in rollouts)
+        xb = torch.tensor([x + [0] * (w - len(x)) for x in rollouts], dtype=torch.long)
+
+        model.train()
+        opt.zero_grad(set_to_none=True)
+        logits = model(xb)["logits"]
+        log_probs = F.log_softmax(logits[:, :-1, :], dim=-1)
+        targets = xb[:, 1:]
+        tok_lp = torch.gather(log_probs, -1, targets.unsqueeze(-1)).squeeze(-1)
+
+        p_len = len(p_ids)
+        mask = torch.zeros_like(tok_lp)
+        for i, seq in enumerate(rollouts):
+            end = min(len(seq) - 1, mask.shape[1])
+            if end >= p_len - 1:
+                mask[i, p_len - 1 : end] = 1.0
+        seq_lp = (tok_lp * mask).sum(dim=-1) / mask.sum(dim=-1).clamp(min=1.0)
+        pg_loss = -(adv * seq_lp).mean()
+
+        # Small gold SFT anchor to prevent format drift
+        c_ids = tokenizer.encode(row["completion"], add_bos=False, add_eos=True)
+        full = p_ids + c_ids
+        if len(full) <= model.config.max_seq_len:
+            sx = torch.tensor([full], dtype=torch.long)
+            sy = torch.tensor([[0] * len(p_ids) + c_ids], dtype=torch.long)
+            sft_loss = model(sx, labels=sy)["loss"]
+            total_loss = pg_loss + 0.1 * sft_loss
+        else:
+            total_loss = pg_loss
+
+        total_loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        opt.step()
+        updates += 1
+
+    return {
+        "rlvr_steps": int(rlvr_steps),
+        "updates": updates,
+        "mean_reward": round(sum(rewards_log) / max(1, len(rewards_log)), 4) if rewards_log else None,
+    }
+
+
 def run_context_deduction_study(
     *,
     output_dir: Path,
     tier: str = "8m",
     steps: int = 80,
+    rlvr_steps: int = 0,
     lr: float = 1e-3,
     batch_size: int = 8,
     train_count: int = 120,
@@ -245,6 +410,8 @@ def run_context_deduction_study(
         opt.step()
         losses.append(round(float(loss.detach().item()), 6))
 
+    rlvr_rep = run_context_deduction_rlvr(model, tok, train_rows, rlvr_steps=int(rlvr_steps))
+
     eval_after = evaluate_context_deduction(model, tok, eval_rows)
     eval_after_alu = evaluate_context_deduction(model, tok, eval_rows, inflight_alu=True)
 
@@ -267,6 +434,7 @@ def run_context_deduction_study(
         "physical_parameters": model.count_parameters()["total_parameters"],
         "vocab_size": tok.vocab_size,
         "steps": int(steps),
+        "rlvr": rlvr_rep,
         "train_count": len(encoded),
         "initial_loss": losses[0] if losses else None,
         "final_loss": losses[-1] if losses else None,

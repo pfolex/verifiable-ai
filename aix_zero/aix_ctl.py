@@ -264,6 +264,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_ds = sub.add_parser("deduction-study", help="Train & evaluate context-grounded SME deduction (#532, #533)")
     p_ds.add_argument("--tier", choices=["8m", "37m", "100m_moe"], default="8m")
     p_ds.add_argument("--steps", type=int, default=80)
+    p_ds.add_argument("--rlvr-steps", type=int, default=0)
     p_ds.add_argument("--train-count", type=int, default=120)
     p_ds.add_argument("--eval-count", type=int, default=24)
     p_ds.add_argument("--lr", type=float, default=1e-3)
@@ -1209,6 +1210,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             output_dir=ctrl.state_dir / "deduction_study",
             tier=str(args.tier),
             steps=int(args.steps),
+            rlvr_steps=int(args.rlvr_steps),
             train_count=int(args.train_count),
             eval_count=int(args.eval_count),
             lr=float(args.lr),
