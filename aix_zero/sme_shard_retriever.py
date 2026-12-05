@@ -198,16 +198,50 @@ class SMEShardRetriever:
         answer: str,
         *,
         shard_id: str = "VERIFIED_MEMORY",
+        verification_method: str = "verified",
+        source_shards: Sequence[str] = (),
+        supersede_conflicts: bool = True,
     ) -> str:
-        """Persist a verified `(query, evidence, answer)` deduction into disk-backed memory (#534)."""
-        rec_id = f"mem:{hashlib.sha256(f'{query_text}|{answer}'.encode('utf-8')).hexdigest()[:12]}"
+        """Persist a verified `(query, evidence, answer)` deduction with dedup, provenance, and conflict superseding (#534, #537)."""
+        from datetime import datetime, timezone
+
+        norm_q = " ".join(str(query_text).lower().split())
+        q_hash = hashlib.sha256(norm_q.encode("utf-8")).hexdigest()[:8]
+        a_hash = hashlib.sha256(f"{norm_q}|{str(answer).strip()}".encode("utf-8")).hexdigest()[:8]
+        rec_id = f"mem:{q_hash}:{a_hash}"
+        shard_s = str(shard_id)
+
+        with self._connect() as conn:
+            existing = conn.execute(
+                "SELECT 1 FROM sme_records WHERE shard_id = ? AND record_id = ? LIMIT 1",
+                (shard_s, rec_id),
+            ).fetchone()
+            if existing is not None:
+                return rec_id
+            if supersede_conflicts:
+                cur = conn.execute(
+                    "DELETE FROM sme_records WHERE shard_id = ? AND record_id LIKE ? AND record_id != ?",
+                    (shard_s, f"mem:{q_hash}:%", rec_id),
+                )
+                if cur.rowcount and self._fts5_enabled:
+                    conn.execute("INSERT INTO sme_fts(sme_fts) VALUES('rebuild')")
+
+        ts = datetime.now(timezone.utc).isoformat()
+        prov = json.dumps(
+            {
+                "verification_method": str(verification_method),
+                "source_shards": [str(s) for s in source_shards],
+                "created_at": ts,
+            },
+            sort_keys=True,
+        )
         self.add_records(
             [
                 {
-                    "shard_id": str(shard_id),
+                    "shard_id": shard_s,
                     "record_id": rec_id,
                     "title": str(query_text)[:120],
-                    "body": f"Query: {query_text}\nEvidence: {evidence}\nVerified Answer: {answer}",
+                    "body": f"Query: {query_text}\nEvidence: {evidence}\nVerified Answer: {answer}\nProvenance: {prov}",
                     "source": "verified_memory_writeback",
                 }
             ]

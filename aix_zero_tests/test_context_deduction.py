@@ -45,11 +45,37 @@ class ContextDeductionTests(unittest.TestCase):
                 "What is the optimal token ratio for Chinchilla?",
                 "C=6*N*D",
                 "20 tokens per parameter",
+                verification_method="unit_test",
+                source_shards=["SHARD_CHINCHILLA"],
             )
             self.assertTrue(rec_id.startswith("mem:"))
-            hits = ret.query("Chinchilla token ratio", top_k=1, shard_filter="VERIFIED_MEMORY")
+            # Deduplication: recording identical (query, answer) returns same ID without duplicating row
+            dup_id = ret.record_verified_memory(
+                "What is the optimal token ratio for Chinchilla?",
+                "C=6*N*D",
+                "20 tokens per parameter",
+            )
+            self.assertEqual(dup_id, rec_id)
+            # Conflict superseding: recording a new verified answer supersedes old entry
+            new_id = ret.record_verified_memory(
+                "What is the optimal token ratio for Chinchilla?",
+                "C=6*N*D (updated)",
+                "20.0 tokens per param",
+            )
+            self.assertNotEqual(new_id, rec_id)
+            hits = ret.query("Chinchilla token ratio", top_k=5, shard_filter="VERIFIED_MEMORY")
             self.assertEqual(len(hits), 1)
-            self.assertIn("20 tokens per parameter", hits[0]["body"])
+            self.assertIn("20.0 tokens per param", hits[0]["body"])
+            self.assertIn("Provenance:", hits[0]["body"])
+
+    def test_multihop_and_abstain_curriculum_536(self) -> None:
+        rows = build_context_deduction_rows("heldout_eval", count=12, seed=9999)
+        kinds = {r["kind"] for r in rows}
+        self.assertEqual(kinds, {"kind_0", "kind_1", "kind_2", "kind_3", "kind_4", "kind_5"})
+        abstain_rows = [r for r in rows if r["kind"] == "kind_5"]
+        self.assertTrue(all(r["gold"] == "INSUFFICIENT_EVIDENCE" for r in abstain_rows))
+        hop2_rows = [r for r in rows if r["kind"] == "kind_4"]
+        self.assertTrue(all("->" in r["completion"] for r in hop2_rows))
 
     def test_context_deduction_rlvr_smoke(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

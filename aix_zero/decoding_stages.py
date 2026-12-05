@@ -263,3 +263,80 @@ def speculative_greedy_decode(
         "baseline_ms": round(baseline_ms, 3),
         "speculative_ms": round(spec_ms, 3),
     }
+
+
+def _kv_tensor_bytes(obj: Any) -> int:
+    if isinstance(obj, torch.Tensor):
+        return int(obj.numel() * obj.element_size())
+    if isinstance(obj, dict):
+        return sum(_kv_tensor_bytes(v) for v in obj.values())
+    if isinstance(obj, (list, tuple)):
+        return sum(_kv_tensor_bytes(v) for v in obj)
+    return 0
+
+
+def quantize_past_kv_int8(obj: Any) -> Any:
+    """Recursively compress float KV-cache tensors to symmetric int8 + fp16 scale (#538)."""
+    if isinstance(obj, torch.Tensor):
+        if not obj.is_floating_point() or obj.numel() == 0:
+            return obj
+        t = obj.detach().to(torch.float32)
+        max_abs = t.abs().amax(dim=-1, keepdim=True).clamp(min=1e-8)
+        scale = (max_abs / 127.0).to(torch.float16)
+        q = torch.round(t / scale.to(torch.float32)).clamp(-127, 127).to(torch.int8)
+        return {"__int8_kv__": True, "q": q, "scale": scale, "dtype": str(obj.dtype)}
+    if isinstance(obj, dict):
+        return {k: quantize_past_kv_int8(v) for k, v in obj.items()}
+    if isinstance(obj, tuple):
+        return tuple(quantize_past_kv_int8(v) for v in obj)
+    if isinstance(obj, list):
+        return [quantize_past_kv_int8(v) for v in obj]
+    return obj
+
+
+def dequantize_past_kv_int8(obj: Any) -> Any:
+    """Reconstruct float KV-cache tensors from `quantize_past_kv_int8` payloads (#538)."""
+    if isinstance(obj, dict) and obj.get("__int8_kv__"):
+        target_dtype = torch.float16 if "float16" in obj.get("dtype", "") else torch.float32
+        return (obj["q"].to(torch.float32) * obj["scale"].to(torch.float32)).to(dtype=target_dtype)
+    if isinstance(obj, dict):
+        return {k: dequantize_past_kv_int8(v) for k, v in obj.items()}
+    if isinstance(obj, tuple):
+        return tuple(dequantize_past_kv_int8(v) for v in obj)
+    if isinstance(obj, list):
+        return [dequantize_past_kv_int8(v) for v in obj]
+    return obj
+
+
+@torch.no_grad()
+def validate_int8_kv_cache_equivalence(
+    model: AIXZeroModel,
+    prefix_ids: Sequence[int],
+    next_id: int,
+) -> Dict[str, Any]:
+    """Verify int8 KV-cache compression ratio and next-token logit cosine similarity (#538)."""
+    import torch.nn.functional as F
+
+    model.eval()
+    device = next(model.parameters()).device
+    pref_t = torch.tensor([list(prefix_ids)], dtype=torch.long, device=device)
+    next_t = torch.tensor([[int(next_id)]], dtype=torch.long, device=device)
+
+    _, past_fp = model.forward_step_cached(pref_t, past_key_values=None)
+    fp_bytes = _kv_tensor_bytes(past_fp)
+    past_q8 = quantize_past_kv_int8(past_fp)
+    q8_bytes = _kv_tensor_bytes(past_q8)
+    past_rec = dequantize_past_kv_int8(past_q8)
+
+    out_fp, _ = model.forward_step_cached(next_t, past_key_values=_clone_past_kv(past_fp))
+    out_q8, _ = model.forward_step_cached(next_t, past_key_values=past_rec)
+    l_fp = out_fp["logits"][:, -1, :].flatten()
+    l_q8 = out_q8["logits"][:, -1, :].flatten()
+    cos = float(F.cosine_similarity(l_fp, l_q8, dim=0).item())
+    return {
+        "fp_kv_bytes": fp_bytes,
+        "int8_kv_bytes": q8_bytes,
+        "kv_compression_ratio": round(fp_bytes / max(1, q8_bytes), 2),
+        "next_token_logit_cosine": round(cos, 6),
+        "top1_token_match": int(torch.argmax(l_fp).item()) == int(torch.argmax(l_q8).item()),
+    }

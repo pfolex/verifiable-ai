@@ -274,6 +274,17 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_qb.add_argument("--group-size", type=int, default=32)
     p_qb.add_argument("--min-cosine", type=float, default=0.97)
 
+    p_chat = sub.add_parser("chat", help="End-to-end RAG + int4 + ALU + verified memory loop (#539)")
+    p_chat.add_argument("--prompt", default=None, help="Single-turn prompt (omit for interactive REPL)")
+    p_chat.add_argument("--checkpoint", type=Path, default=Path("aix_zero/checkpoints/aix_zero_v11_kip.safetensors"))
+    p_chat.add_argument("--rag-db", type=Path, default=Path("aix_zero/autopilot_state/sme_shards.sqlite3"))
+    p_chat.add_argument("--top-k", type=int, default=3)
+    p_chat.add_argument("--max-new-tokens", type=int, default=48)
+    p_chat.add_argument("--no-rag", action="store_true")
+    p_chat.add_argument("--int4", action="store_true")
+    p_chat.add_argument("--no-alu", action="store_true")
+    p_chat.add_argument("--save-memory", action="store_true")
+
     p_scratch = sub.add_parser("train-scratch", help="Run reproducible random-initialized reasoning baseline (#448 / Goal #5)")
     p_scratch.add_argument("--output-dir", type=Path, default=Path("aix_zero/autopilot_state/scratch_baseline"))
     p_scratch.add_argument("--steps", type=int, default=20)
@@ -1253,6 +1264,56 @@ def main(argv: Optional[List[str]] = None) -> int:
             "int4_lora": lora,
         }, indent=2))
         return 0 if bench["accepted"] else 2
+
+    if args.command == "chat":
+        from aix_zero.backend_interface import AIXZeroBackendAdapter
+        from aix_zero.sme_shard_retriever import SMEShardRetriever
+
+        retriever = None if args.no_rag else SMEShardRetriever(Path(args.rag_db))
+        adapter = AIXZeroBackendAdapter(Path(args.checkpoint), int4=bool(args.int4))
+
+        def _answer_one(user_q: str) -> Dict[str, Any]:
+            hits = retriever.query(user_q, top_k=int(args.top_k)) if retriever is not None else []
+            ctx_lines = [f"- ({h['shard_id']}): {h['body'][:180]}" for h in hits]
+            ctx = "[SME_SHARD_CONTEXT]\n" + "\n".join(ctx_lines) + "\n[/SME_SHARD_CONTEXT]\n" if ctx_lines else ""
+            full_prompt = f"{ctx}{user_q}"
+            out = adapter.generate(
+                full_prompt,
+                max_new_tokens=int(args.max_new_tokens),
+                inflight_alu=not bool(args.no_alu),
+            )
+            mem_id = None
+            if args.save_memory and retriever is not None and out.get("completion"):
+                mem_id = retriever.record_verified_memory(
+                    user_q,
+                    "\n".join(ctx_lines),
+                    str(out["completion"]),
+                    verification_method="inflight_alu" if not args.no_alu else "neural_only",
+                    source_shards=[str(h["shard_id"]) for h in hits],
+                )
+            return {
+                "prompt": user_q,
+                "retrieved_hits": len(hits),
+                "int4": bool(args.int4),
+                "inflight_alu": not bool(args.no_alu),
+                "completion": out.get("completion", ""),
+                "verified_memory_id": mem_id,
+            }
+
+        if args.prompt is not None:
+            print(json.dumps(_answer_one(str(args.prompt)), indent=2))
+            return 0
+
+        print("AIX interactive chat (type 'exit' or Ctrl-D to quit)")
+        while True:
+            try:
+                line = input("aix> ").strip()
+            except EOFError:
+                break
+            if not line or line.lower() in ("exit", "quit"):
+                break
+            print(json.dumps(_answer_one(line), indent=2))
+        return 0
 
     return 1
 

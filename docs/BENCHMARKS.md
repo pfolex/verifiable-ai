@@ -1,0 +1,59 @@
+# AIX Reproducible Benchmarks & Efficiency Studies
+
+All benchmarks below were measured offline on CPU (`Darwin x86_64`, `torch==2.2.2`, `OMP_NUM_THREADS=4`) within an 8 GB RAM ceiling.
+
+## 1. Context-Grounded Deduction & 8 GB RAM Tier Scaling (`#532`, `#533`, `#535`)
+
+Command:
+```sh
+OMP_NUM_THREADS=4 .venv-training/bin/python -m aix_zero.aix_ctl deduction-study --tier <tier> --steps <steps> --train-count <N> --eval-count 24
+```
+
+| Tier | Physical Params | Peak RSS (Train + Eval) | Format Rate | Held-out Acc (`inflight_alu=True`) | `int4` Ratio | `int4` Cosine Sim |
+|---|---:|---:|---:|---:|---:|---:|
+| `8m` (600+600 steps) | `~7.5M` | `<500 MB` | `1.0000` (24/24) | `0.7083` (17/24) | `6.67x` | `0.999719` |
+| `37m` (240 steps) | `36,773,890` | `1844.59 MB` (`1.80 GB`) | `1.0000` (24/24) | `0.1667` (4/24) | `6.93x` | `0.997863` |
+| `100m_moe` (80 steps) | `87,322,370` | `2187.34 MB` (`2.14 GB`) | `1.0000` (24/24) | `0.1250` (3/24) | `7.00x` | `0.999859` |
+
+## 2. `int4` Weight-Only Quantization (`#525`, `#531`)
+
+Command:
+```sh
+OMP_NUM_THREADS=4 .venv-training/bin/python -m aix_zero.aix_ctl quant-bench --tier <tier> --min-cosine 0.95
+```
+
+| Tier | `fp32` Linear Bytes | `int4` Linear Bytes | Compression | Peak RSS | `fp32` tok/s | `int4` tok/s |
+|---|---:|---:|---:|---:|---:|---:|
+| `8m` | `29,106,184` | `4,996,384` | `5.83x` | `233.47 MB` | `499.29` | `233.24` |
+| `37m` | `147,869,704` | `22,600,824` | `6.54x` | `473.52 MB` | `139.57` | `58.88` |
+| `100m_moe` | `350,416,904` | `51,987,344` | `6.74x` | `875.25 MB` | `85.66` | `32.10` |
+
+## 3. Sparse vs. Dense MoE Dispatch (`#528`)
+
+Command:
+```sh
+.venv-training/bin/python -m aix_zero.benchmark_dispatch --output /tmp/dispatch_bench.json --repeats 5
+```
+
+- **`v11` (`E=4`, 105 samples):** `dense` and `sparse` produce **`105/105`** identical traces (`9/105` neural-only, `105/105` symbolic-assisted).
+- **Kernel speedup (`dense / sparse` p50, `B=4, T=112`):** `E=4` (`1.35x`), `E=16` (`2.79x`), `E=64` (`5.18x`).
+
+## 4. Activation Checkpointing & Mixed Precision (`#529`)
+
+- **`fp32` activation checkpointing (`8m`, `B=2, T=48`):** **`97.38%`** saved activation memory reduction (`66,512,592 B` → `1,739,676 B`), **`0.0`** max gradient difference vs. baseline, `4.88x` CPU recompute wall overhead.
+- **CPU `bfloat16` autocast:** `40.4%` activation memory reduction (`0.000326` loss diff vs. `fp32`), ~`2x` slower on non-AVX512-BF16 x86_64 CPU.
+
+## 5. Fast Core CI Suite
+
+```sh
+.venv-training/bin/python -m unittest \
+  aix_zero_tests/test_context_deduction.py \
+  aix_zero_tests/test_int4_quantization.py \
+  aix_zero_tests/test_decoding_stages.py \
+  aix_zero_tests/test_resource_profiler.py \
+  aix_zero_tests/test_training_efficiency.py \
+  aix_zero_tests/test_reasoning_budget.py \
+  aix_zero_tests/test_sme_rag_distill_rlvr.py \
+  aix_zero_tests/test_sparse_dispatch.py \
+  aix_zero_tests/test_hf_integration.py
+```

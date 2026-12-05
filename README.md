@@ -61,9 +61,14 @@ python -m aix_zero.aix_ctl deliver --task-type quantitative_analysis --input "Q:
 python -m aix_zero.aix_ctl train-scratch --steps 20
 python -m aix_zero.aix_ctl query --prompt "Q:MetaScale:C=144;N=4->D_opt?"
 python -m aix_zero.aix_ctl coach --prompt "Q:MetaRLVR:r=1;successes=2;group=8->grpo_advantage?" --peer-response "<think>mean=2/8;adv=1-1/4=3/4</think><ans>3/4</ans>"
+
+# Context-grounded deduction, int4 quantization benchmark, and RAG+int4+ALU chat
+python -m aix_zero.aix_ctl deduction-study --tier 8m --steps 240 --train-count 300 --eval-count 24
+python -m aix_zero.aix_ctl quant-bench --tier 8m --min-cosine 0.95
+python -m aix_zero.aix_ctl chat --prompt "Q:MetaScale:C=144;N=4->D_opt?" --int4 --save-memory
 ```
 
-Additional subsystem guides: [Subject Packs](docs/SUBJECT-PACKS.md), [LM Evaluation Harness](docs/LM-EVAL-HARNESS.md), [BYOM Workflow](docs/BYOM-WORKFLOW.md), and [Open-Model Weakness Register](docs/OPEN-MODEL-WEAKNESS-REGISTER.md).
+Additional subsystem guides: [Reproducible Benchmarks](docs/BENCHMARKS.md), [Subject Packs](docs/SUBJECT-PACKS.md), [LM Evaluation Harness](docs/LM-EVAL-HARNESS.md), [BYOM Workflow](docs/BYOM-WORKFLOW.md), and [Open-Model Weakness Register](docs/OPEN-MODEL-WEAKNESS-REGISTER.md).
 
 ---
 

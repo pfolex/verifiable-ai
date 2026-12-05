@@ -22,10 +22,13 @@ python3 -m venv .venv
 git clone https://github.com/pfolex/branchbox.git branchbox
 git -C branchbox checkout 49873a0662ad13de7943619bf8fd822d3d3458a9
 
-# 3. Run the evaluation harness test suite (80+ tests) and AIX-Zero test suite (30+ tests)
+# 3. Run the fast core AIX CI unit tests (~75s on CPU) or full suites
+.venv/bin/python -m unittest aix_zero_tests/test_context_deduction.py aix_zero_tests/test_int4_quantization.py aix_zero_tests/test_decoding_stages.py aix_zero_tests/test_resource_profiler.py aix_zero_tests/test_training_efficiency.py aix_zero_tests/test_reasoning_budget.py aix_zero_tests/test_sme_rag_distill_rlvr.py aix_zero_tests/test_sparse_dispatch.py aix_zero_tests/test_hf_integration.py
 .venv/bin/python -m unittest discover -s tests -p "test_*.py" -v
 .venv/bin/python -m unittest discover -s aix_zero_tests -p "test_*.py" -v
 ```
+
+See [docs/BENCHMARKS.md](./docs/BENCHMARKS.md) for current reproducible CPU benchmarks and [`.github/workflows/aix-unit-tests.yml`](./.github/workflows/aix-unit-tests.yml) for automated PR checks.
 
 ---
 

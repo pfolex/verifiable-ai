@@ -45,7 +45,7 @@ def build_context_deduction_rows(
             keys = picked
         else:
             keys = heldout_keys
-        kind = idx % 4
+        kind = idx % 6
         if kind == 0:
             # Direct lookup with distractors
             k1, k2, k3 = rng.sample(keys, 3)
@@ -78,7 +78,7 @@ def build_context_deduction_rows(
             # Conditional threshold routing
             k1 = rng.choice(keys)
             limit = rng.randint(20, 60)
-            load = limit + rng.randint(1, 25) if (idx % 8 < 4) else max(1, limit - rng.randint(1, 15))
+            load = limit + rng.randint(1, 25) if (idx % 12 < 6) else max(1, limit - rng.randint(1, 15))
             ans = "SCALE_UP" if load > limit else "OK"
             op = ">" if load > limit else "<="
             ctx = (
@@ -90,7 +90,7 @@ def build_context_deduction_rows(
             prompt = f"{ctx}\nQ:Route: Decision for {k1}?"
             comp = f"<think>{load}{op}{limit}</think><ans>{ans}</ans>"
             gold = ans
-        else:
+        elif kind == 3:
             # Python function spec lookup + evaluation
             offset = rng.randint(1, 20)
             x_val = rng.randint(2, 25)
@@ -105,6 +105,33 @@ def build_context_deduction_rows(
             prompt = f"{ctx}\nQ:PyEval: f({x_val})=?"
             comp = f"<think>{x_val}+{offset}={ans}</think><ans>{ans}</ans>"
             gold = str(ans)
+        elif kind == 4:
+            # Two-hop transitive lookup across shards with distractor (#536)
+            k1, k2, k3 = rng.sample(keys, 3)
+            v2, v3 = rng.randint(10, 99), rng.randint(10, 99)
+            ctx = (
+                f"[SME_SHARD_CONTEXT]\n"
+                f"- (SHARD_1): {k1}->{k2}\n"
+                f"- (SHARD_2): {k3}={v3}\n"
+                f"- (SHARD_3): {k2}={v2}\n"
+                f"[/SME_SHARD_CONTEXT]"
+            )
+            prompt = f"{ctx}\nQ:Deduce: Follow {k1}?"
+            comp = f"<think>{k1}->{k2}={v2}</think><ans>{v2}</ans>"
+            gold = str(v2)
+        else:
+            # Missing-evidence abstain task (#536)
+            k1, k2, k3 = rng.sample(keys, 3)
+            v1, v2 = rng.randint(10, 99), rng.randint(10, 99)
+            ctx = (
+                f"[SME_SHARD_CONTEXT]\n"
+                f"- (SHARD_1): {k1}={v1}\n"
+                f"- (SHARD_2): {k2}={v2}\n"
+                f"[/SME_SHARD_CONTEXT]"
+            )
+            prompt = f"{ctx}\nQ:Lookup: Value of {k3}?"
+            comp = "<think>not_in_context</think><ans>INSUFFICIENT_EVIDENCE</ans>"
+            gold = "INSUFFICIENT_EVIDENCE"
 
         rows.append({"prompt": prompt, "completion": comp, "gold": gold, "kind": f"kind_{kind}"})
     return rows

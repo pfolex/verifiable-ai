@@ -12,6 +12,7 @@ from aix_zero.decoding_stages import (
     generate_with_prefix_cache,
     speculative_greedy_decode,
     try_compile_model,
+    validate_int8_kv_cache_equivalence,
     validate_kv_cache_equivalence,
 )
 
@@ -88,6 +89,14 @@ class DecodingStagesTests(unittest.TestCase):
         diff_rep = speculative_greedy_decode(target, draft_diff, prompt, eos_id=2, max_new_tokens=8, gamma=3)
         self.assertTrue(diff_rep["exact_match_baseline"])
         self.assertGreater(diff_rep["draft_tokens"], 0)
+
+    def test_int8_kv_cache_compression_538(self) -> None:
+        torch.manual_seed(13)
+        m = AIXZeroModel(_tiny_cfg(use_moe=True))
+        rep = validate_int8_kv_cache_equivalence(m, [1, 5, 6, 7, 8, 9], next_id=10)
+        self.assertGreater(rep["kv_compression_ratio"], 2.0)
+        self.assertGreater(rep["next_token_logit_cosine"], 0.99)
+        self.assertTrue(rep["top1_token_match"])
 
 
 if __name__ == "__main__":
