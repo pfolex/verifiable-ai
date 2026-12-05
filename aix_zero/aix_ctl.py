@@ -285,6 +285,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_chat.add_argument("--no-alu", action="store_true")
     p_chat.add_argument("--save-memory", action="store_true")
 
+    p_rc = sub.add_parser("rag-compact", help="Deduplicate, cap, and VACUUM SME shard SQLite DB (#544)")
+    p_rc.add_argument("--db", type=Path, default=Path("aix_zero/autopilot_state/sme_shards.sqlite3"))
+    p_rc.add_argument("--max-records", type=int, default=None)
+
     p_scratch = sub.add_parser("train-scratch", help="Run reproducible random-initialized reasoning baseline (#448 / Goal #5)")
     p_scratch.add_argument("--output-dir", type=Path, default=Path("aix_zero/autopilot_state/scratch_baseline"))
     p_scratch.add_argument("--steps", type=int, default=20)
@@ -1313,6 +1317,13 @@ def main(argv: Optional[List[str]] = None) -> int:
             if not line or line.lower() in ("exit", "quit"):
                 break
             print(json.dumps(_answer_one(line), indent=2))
+        return 0
+
+    if args.command == "rag-compact":
+        from aix_zero.sme_shard_retriever import SMEShardRetriever
+        ret = SMEShardRetriever(Path(args.db))
+        rep = ret.compact(max_records=args.max_records)
+        print(json.dumps(rep, indent=2))
         return 0
 
     return 1

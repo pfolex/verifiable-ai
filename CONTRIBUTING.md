@@ -17,6 +17,8 @@ cd verifiable-ai
 python3 -m venv .venv
 .venv/bin/python -m pip install --upgrade pip
 .venv/bin/python -m pip install -r requirements-aix-zero.txt
+# Or via pyproject.toml (#545):
+# .venv/bin/python -m pip install -e ".[cpu]"
 
 # 2. Clone the pinned BranchBox dependency required by curriculum modules
 git clone https://github.com/pfolex/branchbox.git branchbox

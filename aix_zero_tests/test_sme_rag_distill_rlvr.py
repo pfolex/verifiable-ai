@@ -162,6 +162,29 @@ class SMERagDistillRLVRTests(unittest.TestCase):
             self.assertEqual(len(rep["seeds"]), 2)
             self.assertGreater(rep["seeds"][0]["total_cost_ms"], 0.0)
 
+    def test_hybrid_reranker_and_compact_541_544(self) -> None:
+        from aix_zero.sme_shard_retriever import SMEShardRetriever
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ret = SMEShardRetriever(Path(tmp) / "rag.sqlite3")
+            ret.add_records(
+                [
+                    {"shard_id": "S1", "record_id": "r1", "title": "Chinchilla scaling law", "body": "C = 6*N*D optimal compute", "source": "t"},
+                    {"shard_id": "S1", "record_id": "r1", "title": "Chinchilla scaling law", "body": "C = 6*N*D optimal compute", "source": "t"},
+                    {"shard_id": "S1", "record_id": "r2", "title": "AdamW optimizer", "body": "decoupled weight decay", "source": "t"},
+                    {"shard_id": "S1", "record_id": "r3", "title": "RoPE scaling", "body": "rotary positional embedding", "source": "t"},
+                ]
+            )
+            hits = ret.query("Chinchilla scaling", top_k=2, rerank=True)
+            self.assertGreaterEqual(len(hits), 1)
+            self.assertEqual(hits[0]["record_id"], "r1")
+            self.assertIn("rerank_score", hits[0])
+
+            comp = ret.compact(max_records=2)
+            self.assertEqual(comp["records_before"], 4)
+            self.assertEqual(comp["records_after"], 2)
+            self.assertEqual(comp["removed"], 2)
+
 
 if __name__ == "__main__":
     unittest.main()

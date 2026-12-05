@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "verifiable-ai"
+version = "0.2.0"
+description = "AIX: Verifiable Neuro-Symbolic Reasoning, Retrieval Memory, and Quantized Efficiency Suite"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Apache-2.0" }
+dependencies = [
+    "safetensors>=0.4.2",
+]
+
+[project.optional-dependencies]
+cpu = [
+    "torch==2.2.2",
+]
+dev = [
+    "torch==2.2.2",
+    "transformers>=4.40",
+    "peft>=0.10",
+]
+
+[tool.setuptools.packages.find]
+include = ["aix_zero*"]

@@ -8,6 +8,7 @@ decision backbone (`7.5M` / `37.5M` BPE) to look up SME data on demand.
 from __future__ import annotations
 
 import ast
+from collections import Counter
 import hashlib
 import json
 import math
@@ -24,6 +25,22 @@ _TOKEN_RE = re.compile(r"[A-Za-z0-9]+")
 
 def _tokenize(text: str) -> List[str]:
     return [t.lower() for t in _TOKEN_RE.findall(text)]
+
+
+def _char_ngram_cosine(a: str, b: str, n: int = 3) -> float:
+    sa = " ".join(a.lower().split())
+    sb = " ".join(b.lower().split())
+    if len(sa) < n or len(sb) < n:
+        ta, tb = set(_tokenize(sa)), set(_tokenize(sb))
+        return float(len(ta & tb)) / float(max(1, len(ta | tb)))
+    ca = Counter(sa[i : i + n] for i in range(len(sa) - n + 1))
+    cb = Counter(sb[i : i + n] for i in range(len(sb) - n + 1))
+    dot = sum(v * cb[k] for k, v in ca.items() if k in cb)
+    if dot == 0:
+        return 0.0
+    na = math.sqrt(sum(v * v for v in ca.values()))
+    nb = math.sqrt(sum(v * v for v in cb.values()))
+    return float(dot) / max(1e-8, na * nb)
 
 
 class SMEShardRetriever:
@@ -248,17 +265,53 @@ class SMEShardRetriever:
         )
         return rec_id
 
+    def compact(self, *, max_records: Optional[int] = None) -> Dict[str, Any]:
+        """Deduplicate, optionally cap record count, rebuild FTS5, and VACUUM (#544)."""
+        bytes_before = self.db_path.stat().st_size if self.db_path.exists() else 0
+        with self._connect() as conn:
+            records_before = int(conn.execute("SELECT COUNT(*) FROM sme_records").fetchone()[0])
+            conn.execute(
+                "DELETE FROM sme_records WHERE id NOT IN "
+                "(SELECT MAX(id) FROM sme_records GROUP BY shard_id, record_id)"
+            )
+            if max_records is not None and int(max_records) >= 0:
+                conn.execute(
+                    "DELETE FROM sme_records WHERE id NOT IN "
+                    "(SELECT id FROM sme_records ORDER BY id DESC LIMIT ?)",
+                    (int(max_records),),
+                )
+            if self._fts5_enabled:
+                conn.execute("INSERT INTO sme_fts(sme_fts) VALUES('rebuild')")
+            records_after = int(conn.execute("SELECT COUNT(*) FROM sme_records").fetchone()[0])
+        with self._connect() as conn:
+            conn.isolation_level = None
+            conn.execute("VACUUM")
+        bytes_after = self.db_path.stat().st_size if self.db_path.exists() else 0
+        return {
+            "db_path": str(self.db_path),
+            "records_before": records_before,
+            "records_after": records_after,
+            "removed": max(0, records_before - records_after),
+            "bytes_before": bytes_before,
+            "bytes_after": bytes_after,
+        }
+
     def query(
         self,
         query_text: str,
         *,
         top_k: int = 3,
         shard_filter: Optional[str] = None,
+        rerank: bool = True,
+        candidate_multiplier: int = 3,
     ) -> List[Dict[str, Any]]:
-        """Query disk-backed SME shards using FTS5 BM25 (or pure-Python BM25 fallback)."""
+        """Query disk-backed SME shards using FTS5 BM25 + optional char-ngram cosine reranker (#541)."""
         tokens = _tokenize(query_text)
         if not tokens or int(top_k) <= 0:
             return []
+
+        fetch_k = int(top_k) * max(1, int(candidate_multiplier)) if rerank else int(top_k)
+        candidates: List[Dict[str, Any]] = []
 
         if self._fts5_enabled:
             fts_query = " OR ".join(f'"{t}"' for t in dict.fromkeys(tokens[:16]))
@@ -272,12 +325,12 @@ class SMEShardRetriever:
                 sql += " AND r.shard_id = ?"
                 params.append(str(shard_filter))
             sql += " ORDER BY rank LIMIT ?"
-            params.append(int(top_k))
+            params.append(fetch_k)
             try:
                 with self._connect() as conn:
                     rows = conn.execute(sql, params).fetchall()
                 if rows:
-                    return [
+                    candidates = [
                         {
                             "shard_id": r[0],
                             "record_id": r[1],
@@ -291,40 +344,50 @@ class SMEShardRetriever:
             except sqlite3.OperationalError:
                 pass
 
-        # Pure-Python BM25 fallback
-        with self._connect() as conn:
-            if shard_filter:
-                all_rows = conn.execute(
-                    "SELECT shard_id, record_id, title, body, source FROM sme_records WHERE shard_id = ?",
-                    (str(shard_filter),),
-                ).fetchall()
-            else:
-                all_rows = conn.execute(
-                    "SELECT shard_id, record_id, title, body, source FROM sme_records"
-                ).fetchall()
+        if not candidates:
+            # Pure-Python BM25 fallback
+            with self._connect() as conn:
+                if shard_filter:
+                    all_rows = conn.execute(
+                        "SELECT shard_id, record_id, title, body, source FROM sme_records WHERE shard_id = ?",
+                        (str(shard_filter),),
+                    ).fetchall()
+                else:
+                    all_rows = conn.execute(
+                        "SELECT shard_id, record_id, title, body, source FROM sme_records"
+                    ).fetchall()
 
-        if not all_rows:
-            return []
-        q_set = set(tokens)
-        scored: List[Dict[str, Any]] = []
-        for shard_id, record_id, title, body, source in all_rows:
-            doc_toks = _tokenize(f"{title} {body}")
-            overlap = sum(1 for t in doc_toks if t in q_set)
-            if overlap == 0:
-                continue
-            score = overlap / math.sqrt(max(1, len(doc_toks)))
-            scored.append(
-                {
-                    "shard_id": shard_id,
-                    "record_id": record_id,
-                    "title": title,
-                    "body": body,
-                    "source": source,
-                    "score": round(score, 4),
-                }
-            )
-        scored.sort(key=lambda x: x["score"], reverse=True)
-        return scored[: int(top_k)]
+            if not all_rows:
+                return []
+            q_set = set(tokens)
+            for shard_id, record_id, title, body, source in all_rows:
+                doc_toks = _tokenize(f"{title} {body}")
+                overlap = sum(1 for t in doc_toks if t in q_set)
+                if overlap == 0:
+                    continue
+                score = overlap / math.sqrt(max(1, len(doc_toks)))
+                candidates.append(
+                    {
+                        "shard_id": shard_id,
+                        "record_id": record_id,
+                        "title": title,
+                        "body": body,
+                        "source": source,
+                        "score": round(score, 4),
+                    }
+                )
+            candidates.sort(key=lambda x: x["score"], reverse=True)
+            candidates = candidates[:fetch_k]
+
+        if rerank and candidates:
+            max_bm = max(abs(float(c["score"])) for c in candidates) or 1.0
+            for c in candidates:
+                bm_norm = max(0.0, float(c["score"])) / max_bm
+                ng_cos = _char_ngram_cosine(query_text, f"{c['title']} {c['body']}")
+                c["rerank_score"] = round(0.55 * bm_norm + 0.45 * ng_cos, 4)
+            candidates.sort(key=lambda x: x["rerank_score"], reverse=True)
+
+        return candidates[: int(top_k)]
 
 
 def format_retrieved_context(hits: Sequence[Dict[str, Any]], *, max_chars: int = 800) -> str:

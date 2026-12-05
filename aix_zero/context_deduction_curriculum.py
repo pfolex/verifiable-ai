@@ -45,7 +45,7 @@ def build_context_deduction_rows(
             keys = picked
         else:
             keys = heldout_keys
-        kind = idx % 6
+        kind = idx % 7
         if kind == 0:
             # Direct lookup with distractors
             k1, k2, k3 = rng.sample(keys, 3)
@@ -119,7 +119,7 @@ def build_context_deduction_rows(
             prompt = f"{ctx}\nQ:Deduce: Follow {k1}?"
             comp = f"<think>{k1}->{k2}={v2}</think><ans>{v2}</ans>"
             gold = str(v2)
-        else:
+        elif kind == 5:
             # Missing-evidence abstain task (#536)
             k1, k2, k3 = rng.sample(keys, 3)
             v1, v2 = rng.randint(10, 99), rng.randint(10, 99)
@@ -132,6 +132,18 @@ def build_context_deduction_rows(
             prompt = f"{ctx}\nQ:Lookup: Value of {k3}?"
             comp = "<think>not_in_context</think><ans>INSUFFICIENT_EVIDENCE</ans>"
             gold = "INSUFFICIENT_EVIDENCE"
+        else:
+            # Mini-grammar / syntax rule application (#543)
+            k1, k2 = rng.sample(keys, 2)
+            v1 = rng.randint(10, 99)
+            ctx = (
+                f"[SME_SHARD_CONTEXT]\n"
+                f"- (SYNTAX): FMT(a,b) => [{k2}:a=b]\n"
+                f"[/SME_SHARD_CONTEXT]"
+            )
+            prompt = f"{ctx}\nQ:Apply: FMT({k1},{v1})=?"
+            comp = f"<think>FMT({k1},{v1})=[{k2}:{k1}={v1}]</think><ans>[{k2}:{k1}={v1}]</ans>"
+            gold = f"[{k2}:{k1}={v1}]"
 
         rows.append({"prompt": prompt, "completion": comp, "gold": gold, "kind": f"kind_{kind}"})
     return rows
