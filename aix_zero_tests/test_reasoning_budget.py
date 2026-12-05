@@ -1,0 +1,53 @@
+"""Unit tests for task-aware reasoning budgets and calibrated early stopping (#527)."""
+
+from __future__ import annotations
+
+import unittest
+
+import torch
+
+from aix_zero.architecture import AIXZeroConfig, AIXZeroModel
+from aix_zero.bpe_tokenizer import AIXSubwordTokenizer
+from aix_zero.context_deduction_curriculum import build_context_deduction_rows
+from aix_zero.reasoning_budget import evaluate_budget_pareto, route_reasoning_budget
+
+
+class ReasoningBudgetTests(unittest.TestCase):
+    def test_observable_routing_and_pareto_accounting(self) -> None:
+        b_lookup = route_reasoning_budget("[SME_SHARD_CONTEXT]\n- a=1\n[/SME_SHARD_CONTEXT]\nQ:Lookup: Value of a?")
+        b_deduce = route_reasoning_budget("[SME_SHARD_CONTEXT]\n- total=a+b\n[/SME_SHARD_CONTEXT]\nQ:Deduce: Compute total?")
+        b_py = route_reasoning_budget("[SME_SHARD_CONTEXT]\n- def f(x): return x+1\n[/SME_SHARD_CONTEXT]\nQ:PyEval: f(2)=?")
+
+        self.assertEqual(b_lookup.tier, "lookup_fast")
+        self.assertEqual(b_deduce.tier, "deduction_medium")
+        self.assertEqual(b_py.tier, "code_deep")
+        self.assertLess(b_lookup.max_new_tokens, b_py.max_new_tokens)
+
+        torch.manual_seed(21)
+        rows = build_context_deduction_rows("heldout_eval", count=4, seed=9999)
+        tok = AIXSubwordTokenizer.train_from_texts(
+            [r["prompt"] + " " + r["completion"] for r in rows], target_vocab_size=280, split_digits=True
+        )
+        cfg = AIXZeroConfig(
+            vocab_size=tok.vocab_size,
+            d_model=32,
+            n_heads=4,
+            n_kv_heads=2,
+            d_ff=64,
+            n_encoder_layers=1,
+            n_recurrent_steps=1,
+            n_decoder_layers=1,
+            max_seq_len=128,
+        )
+        m = AIXZeroModel(cfg)
+        rep = evaluate_budget_pareto(m, tok, rows)
+        self.assertEqual(rep["fixed_baseline"]["total_attempts"], 8)
+        self.assertLessEqual(rep["adaptive_budget"]["total_attempts"], 8)
+        self.assertLessEqual(
+            rep["adaptive_budget"]["total_generated_tokens"],
+            rep["fixed_baseline"]["total_generated_tokens"],
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

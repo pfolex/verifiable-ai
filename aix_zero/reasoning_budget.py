@@ -1,0 +1,179 @@
+"""Task-Aware Reasoning Budgets & Calibrated Early Stopping (#527).
+
+Routes generation token budgets and candidate-retry caps strictly from
+observable prompt signals (never evaluator answers), accounts for all retries
+and tokens, and supports confidence-calibrated early stopping across candidates.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import time
+from typing import Any, Dict, List, Sequence
+
+import torch
+
+from aix_zero.architecture import AIXZeroModel
+
+
+@dataclass(frozen=True)
+class ReasoningBudget:
+    tier: str
+    max_new_tokens: int
+    num_candidates: int
+    inflight_alu: bool
+    early_stop_value_threshold: float
+
+
+def route_reasoning_budget(prompt: str) -> ReasoningBudget:
+    """Assign token/retry/ALU budget strictly from observable prompt signals (#527)."""
+    p = str(prompt)
+    p_low = p.lower()
+    if "q:lookup:" in p_low:
+        return ReasoningBudget(
+            tier="lookup_fast",
+            max_new_tokens=24,
+            num_candidates=1,
+            inflight_alu=False,
+            early_stop_value_threshold=0.80,
+        )
+    if "q:pyeval:" in p_low or "def " in p_low or "class " in p_low or "import " in p_low:
+        return ReasoningBudget(
+            tier="code_deep",
+            max_new_tokens=72,
+            num_candidates=2,
+            inflight_alu=True,
+            early_stop_value_threshold=0.90,
+        )
+    if "[sme_shard_context]" in p_low or "q:deduce:" in p_low or "q:route:" in p_low:
+        return ReasoningBudget(
+            tier="deduction_medium",
+            max_new_tokens=40,
+            num_candidates=2,
+            inflight_alu=True,
+            early_stop_value_threshold=0.85,
+        )
+    return ReasoningBudget(
+        tier="default_full",
+        max_new_tokens=80,
+        num_candidates=2,
+        inflight_alu=True,
+        early_stop_value_threshold=0.90,
+    )
+
+
+@torch.no_grad()
+def generate_with_budget(
+    model: AIXZeroModel,
+    tokenizer,
+    prompt: str,
+    *,
+    budget: ReasoningBudget,
+    temperature: float = 0.0,
+) -> Dict[str, Any]:
+    """Run candidate generation with calibrated early stopping and full retry accounting."""
+    model.eval()
+    p_ids = tokenizer.encode(prompt, add_bos=True, add_eos=False)
+    t0 = time.perf_counter()
+
+    best_comp = ""
+    best_val = -1.0
+    attempts = 0
+    generated_tokens = 0
+    early_stopped = False
+
+    for c_idx in range(max(1, int(budget.num_candidates))):
+        attempts += 1
+        gen_ids, val_score, _ = model.generate_verified(
+            p_ids,
+            eos_id=tokenizer.eos_id,
+            max_new_tokens=int(budget.max_new_tokens),
+            num_candidates=1,
+            temperature=float(temperature) if c_idx > 0 else 0.0,
+            tokenizer=tokenizer,
+            inflight_alu=bool(budget.inflight_alu),
+            use_cache=True,
+        )
+        comp_ids = gen_ids[len(p_ids) :]
+        generated_tokens += len(comp_ids)
+        comp = tokenizer.decode(comp_ids, skip_special=False)
+        has_ans = "<ans>" in comp and "</ans>" in comp
+
+        if val_score > best_val or (not best_comp and comp):
+            best_val = float(val_score)
+            best_comp = comp
+
+        if has_ans and float(val_score) >= float(budget.early_stop_value_threshold):
+            early_stopped = True
+            break
+
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    return {
+        "budget_tier": budget.tier,
+        "completion": best_comp,
+        "value_score": round(best_val, 4),
+        "attempts": attempts,
+        "retries": max(0, attempts - 1),
+        "generated_tokens": generated_tokens,
+        "early_stopped": early_stopped,
+        "latency_ms": round(elapsed_ms, 3),
+    }
+
+
+def evaluate_budget_pareto(
+    model: AIXZeroModel,
+    tokenizer,
+    rows: Sequence[Dict[str, str]],
+) -> Dict[str, Any]:
+    """Compare fixed-budget baseline vs task-aware adaptive budget on identical rows (#527)."""
+    fixed_budget = ReasoningBudget(
+        tier="fixed_baseline",
+        max_new_tokens=80,
+        num_candidates=2,
+        inflight_alu=True,
+        early_stop_value_threshold=2.0,  # disable early stop for fixed baseline
+    )
+
+    def _run_policy(adaptive: bool) -> Dict[str, Any]:
+        correct = 0
+        total_ms = 0.0
+        total_toks = 0
+        total_attempts = 0
+        early_stops = 0
+        for row in rows:
+            b = route_reasoning_budget(row["prompt"]) if adaptive else fixed_budget
+            res = generate_with_budget(model, tokenizer, row["prompt"], budget=b, temperature=0.2)
+            comp = res["completion"]
+            pred = comp.split("<ans>", 1)[1].split("</ans>", 1)[0].strip() if "<ans>" in comp and "</ans>" in comp else comp.strip()
+            if pred == str(row["gold"]):
+                correct += 1
+            total_ms += res["latency_ms"]
+            total_toks += res["generated_tokens"]
+            total_attempts += res["attempts"]
+            if res["early_stopped"]:
+                early_stops += 1
+        n = max(1, len(rows))
+        return {
+            "accuracy": round(correct / n, 4),
+            "correct": correct,
+            "total": len(rows),
+            "total_latency_ms": round(total_ms, 2),
+            "total_generated_tokens": total_toks,
+            "total_attempts": total_attempts,
+            "early_stops": early_stops,
+        }
+
+    fixed_rep = _run_policy(adaptive=False)
+    adaptive_rep = _run_policy(adaptive=True)
+    return {
+        "fixed_baseline": fixed_rep,
+        "adaptive_budget": adaptive_rep,
+        "token_savings_ratio": round(
+            1.0 - (adaptive_rep["total_generated_tokens"] / max(1, fixed_rep["total_generated_tokens"])),
+            4,
+        ),
+        "latency_savings_ratio": round(
+            1.0 - (adaptive_rep["total_latency_ms"] / max(1e-6, fixed_rep["total_latency_ms"])),
+            4,
+        ),
+    }
