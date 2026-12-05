@@ -131,6 +131,37 @@ class SMERagDistillRLVRTests(unittest.TestCase):
             self.assertEqual(len(ids), len(num))
             self.assertEqual([tok.decode([i]) for i in ids], list(num))
 
+    def test_distillation_dedup_overlap_and_multiseed_cost_526(self) -> None:
+        from aix_zero.verified_distillation import benchmark_distillation_vs_baseline
+
+        train_tasks = [
+            {"task_id": "t1", "prompt": "def add1(x): return x+1", "test_list": ["assert add1(2) == 3"]},
+            {"task_id": "t1_dup", "prompt": "def add1(x): return x+1", "test_list": ["assert add1(2) == 3"]},
+            {"task_id": "t_bad", "prompt": "def bad(x):", "test_list": ["assert bad(1) == 1"]},
+            {"task_id": "t_overlap", "prompt": "def held(x): return x*2", "test_list": ["assert held(3) == 6"]},
+        ]
+        eval_tasks = [
+            {"task_id": "e1", "prompt": "def held(x): return x*2", "test_list": ["assert held(3) == 6"]},
+        ]
+
+        def _teacher(prompt: str) -> str:
+            if "bad" in prompt:
+                return "def bad(x): return 'wrong'"
+            return prompt
+
+        with tempfile.TemporaryDirectory() as tmp:
+            rep = benchmark_distillation_vs_baseline(
+                train_tasks, eval_tasks, _teacher, output_dir=Path(tmp), seeds=(42, 7), steps=4
+            )
+            dist = rep["distillation"]
+            self.assertEqual(dist["verified_kept_count"], 1)
+            self.assertEqual(dist["dedup_skipped"], 1)
+            self.assertEqual(dist["overlap_excluded"], 1)
+            self.assertEqual(dist["rejected_count"], 3)
+            self.assertTrue(Path(dist["rejected_jsonl"]).exists())
+            self.assertEqual(len(rep["seeds"]), 2)
+            self.assertGreater(rep["seeds"][0]["total_cost_ms"], 0.0)
+
 
 if __name__ == "__main__":
     unittest.main()
