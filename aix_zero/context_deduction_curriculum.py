@@ -8,6 +8,7 @@ Trains and evaluates AIXZeroModel specifically on:
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 import random
 import time
@@ -30,13 +31,20 @@ def build_context_deduction_rows(
     if split not in ("train", "heldout_eval"):
         raise ValueError(f"Unsupported split={split!r}")
     rng = random.Random(int(seed) if seed is not None else (42 if split == "train" else 9999))
-    keys = (
-        ["alpha", "beta", "gamma", "delta", "kappa", "omega"]
-        if split == "train"
-        else ["zeta", "theta", "sigma", "lambda", "tau", "rho"]
-    )
+    heldout_keys = ["zeta", "theta", "sigma", "lambda", "tau", "rho"]
+    heldout_set = set(heldout_keys)
+    alphabet = "abcdefghijklmnopqrstuvwxyz"
     rows: List[Dict[str, str]] = []
     for idx in range(int(count)):
+        if split == "train":
+            picked: List[str] = []
+            while len(picked) < 3:
+                cand = "".join(rng.choice(alphabet) for _ in range(rng.choice((4, 5))))
+                if cand not in heldout_set and cand not in picked:
+                    picked.append(cand)
+            keys = picked
+        else:
+            keys = heldout_keys
         kind = idx % 4
         if kind == 0:
             # Direct lookup with distractors
@@ -177,7 +185,7 @@ def run_context_deduction_study(
 
     tok = AIXSubwordTokenizer.train_from_texts(
         [r["prompt"] + " " + r["completion"] for r in train_rows],
-        target_vocab_size=512,
+        target_vocab_size=300,
         split_digits=True,
     )
     tok.save(out_dir / "bpe_tokenizer.json")
@@ -208,7 +216,18 @@ def run_context_deduction_study(
     losses: List[float] = []
     perm = torch.randperm(n_ex).tolist()
     cursor = 0
-    for _ in range(int(steps)):
+    total_steps = max(1, int(steps))
+    warmup_steps = max(1, int(0.10 * total_steps))
+    min_lr = float(lr) * 0.05
+    for step_idx in range(total_steps):
+        if step_idx < warmup_steps:
+            cur_lr = float(lr) * float(step_idx + 1) / float(warmup_steps)
+        else:
+            progress = float(step_idx - warmup_steps) / float(max(1, total_steps - warmup_steps))
+            cur_lr = min_lr + 0.5 * (float(lr) - min_lr) * (1.0 + math.cos(math.pi * progress))
+        for pg in opt.param_groups:
+            pg["lr"] = cur_lr
+
         batch = []
         for _ in range(mb):
             if cursor >= n_ex:

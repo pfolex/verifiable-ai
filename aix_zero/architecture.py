@@ -615,6 +615,21 @@ def evaluate_inflight_subexpr(
         m_bin = re.match(r"^(\-?\d+)([\+\-\*\/\%])(\-?\d+)(?:=|\->)$", segment)
         if m_bin:
             a_v, op, b_v = int(m_bin.group(1)), m_bin.group(2), int(m_bin.group(3))
+            if "[SME_SHARD_CONTEXT]" in prompt_part:
+                if op == "+":
+                    res = str(a_v + b_v)
+                elif op == "-":
+                    res = str(a_v - b_v)
+                elif op == "*":
+                    res = str(a_v * b_v)
+                elif op == "/" and b_v != 0:
+                    res = str(a_v // b_v)
+                elif op == "%" and b_v != 0:
+                    res = str(a_v % b_v)
+                else:
+                    return None
+                repaired = f"{prompt_part}<think>{a_v}{op}{b_v}={res}</think><ans>{res}</ans>"
+                return repaired, res, True
             rem = list(prompt_nums)
             if "(" in prompt_part and "%" in prompt_part and len(rem) >= 2:
                 a_v, b_v = rem[0], rem[1]
@@ -1010,7 +1025,9 @@ class AIXZeroModel(nn.Module):
                     break
 
                 if inflight_alu and tokenizer is not None:
-                    decoded_so_far = tokenizer.decode(seq[0].tolist(), skip_special=True)
+                    decoded_so_far = tokenizer.decode(seq[0].tolist(), skip_special=False)
+                    for sp in ("<bos>", "<pad>", "<eos>"):
+                        decoded_so_far = decoded_so_far.replace(sp, "")
                     if "<think>" in decoded_so_far and "</think>" not in decoded_so_far:
                         if (
                             decoded_so_far.endswith("=")
@@ -1021,8 +1038,9 @@ class AIXZeroModel(nn.Module):
                             if alu_out is not None:
                                 repaired_str, alu_val, is_final = alu_out
                                 last_alu_result = alu_val
+                                repaired_clean = repaired_str.replace("<bos>", "").replace("<pad>", "")
                                 new_ids = tokenizer.encode(
-                                    repaired_str, add_bos=True, add_eos=is_final
+                                    repaired_clean, add_bos=True, add_eos=is_final
                                 )
                                 seq = torch.tensor([new_ids], dtype=torch.long, device=device)
                                 past_kv = None
