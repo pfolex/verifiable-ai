@@ -272,6 +272,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_ds.add_argument("--int4-lora", action="store_true")
     p_ds.add_argument("--activation-checkpointing", action="store_true")
     p_ds.add_argument("--curriculum", action="store_true")
+    p_ds.add_argument("--max-seq-len", type=int, default=512)
     p_ds.add_argument("--resume", action="store_true")
 
     p_qb = sub.add_parser("quant-bench", help="Benchmark fp32 vs int4 + native int4-LoRA across tiers (#525)")
@@ -291,6 +292,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_chat.add_argument("--save-memory", action="store_true")
     p_chat.add_argument("--max-memory-records", type=int, default=500)
     p_chat.add_argument("--auto-cache-mb", type=float, default=512.0)
+    p_chat.add_argument("--max-seq-len", type=int, default=None)
 
     p_rc = sub.add_parser("rag-compact", help="Deduplicate, cap, and VACUUM SME shard SQLite DB (#544)")
     p_rc.add_argument("--db", type=Path, default=Path("aix_zero/autopilot_state/sme_shards.sqlite3"))
@@ -303,6 +305,10 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     p_rs = sub.add_parser("rag-stats", help="Inspect SME shard counts and SQLite DB size (#571)")
     p_rs.add_argument("--db", type=Path, default=Path("aix_zero/autopilot_state/sme_shards.sqlite3"))
+
+    p_cb = sub.add_parser("context-bench", help="Benchmark max context length, prefill latency, and peak RSS (#575)")
+    p_cb.add_argument("--tier", choices=["8m", "37m", "100m_moe"], default="8m")
+    p_cb.add_argument("--seq-lengths", default="512,2048,4096")
 
     sub.add_parser("doctor-ci", help="Run the fast core AIX CI unit test suite (#558)")
 
@@ -1250,6 +1256,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             use_int4_lora=bool(args.int4_lora),
             activation_checkpointing=bool(args.activation_checkpointing),
             curriculum_schedule=bool(args.curriculum),
+            max_seq_len=int(args.max_seq_len),
             resume=bool(args.resume),
         )
         print(json.dumps(rep, indent=2))
@@ -1300,6 +1307,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             Path(args.checkpoint),
             int4=bool(args.int4),
             auto_cache_mb=float(args.auto_cache_mb),
+            max_seq_len=int(args.max_seq_len) if args.max_seq_len is not None else None,
         )
 
         def _answer_one(user_q: str) -> Dict[str, Any]:
@@ -1373,6 +1381,28 @@ def main(argv: Optional[List[str]] = None) -> int:
         from aix_zero.sme_shard_retriever import SMEShardRetriever
         ret = SMEShardRetriever(Path(args.db))
         print(json.dumps(ret.stats(), indent=2))
+        return 0
+
+    if args.command == "context-bench":
+        from aix_zero.architecture import AIXZeroModel
+        from aix_zero.decoding_stages import benchmark_context_limits
+        from aix_zero.scaled_pretraining import (
+            build_scaled_8m_cpu_config,
+            build_scaled_30m_config,
+            build_scaled_100m_moe_config,
+        )
+        tier_l = str(args.tier).lower()
+        if tier_l == "100m_moe":
+            cfg = build_scaled_100m_moe_config(vocab_size=300, max_seq_len=512)
+        elif tier_l == "37m":
+            cfg = build_scaled_30m_config(vocab_size=300, max_seq_len=512)
+        else:
+            cfg = build_scaled_8m_cpu_config(vocab_size=300, max_seq_len=512)
+        m = AIXZeroModel(cfg)
+        lens = [int(x.strip()) for x in str(args.seq_lengths).split(",") if x.strip()]
+        rep = benchmark_context_limits(m, seq_lengths=lens, base_trained_seq_len=512)
+        rep["tier"] = tier_l
+        print(json.dumps(rep, indent=2))
         return 0
 
     if args.command == "doctor-ci":

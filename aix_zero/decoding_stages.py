@@ -368,3 +368,37 @@ def benchmark_int8_kv_long_context(
         "peak_rss_mb": rss_mb,
         "results": rows,
     }
+
+
+@torch.no_grad()
+def benchmark_context_limits(
+    model: AIXZeroModel,
+    *,
+    seq_lengths: Sequence[int] = (512, 2048, 4096, 8192),
+    base_trained_seq_len: int = 512,
+) -> Dict[str, Any]:
+    """Measure peak RSS, prefill latency, and numerical finiteness across NTK-extended context lengths (#575)."""
+    import platform
+    import resource
+
+    model.eval()
+    v = int(model.config.vocab_size)
+    rows: List[Dict[str, Any]] = []
+    for sl in seq_lengths:
+        ctx = max(8, int(sl))
+        model.extend_context(ctx, rope_scaling_type="ntk", base_trained_seq_len=int(base_trained_seq_len))
+        x = torch.randint(1, v, (1, ctx), dtype=torch.long)
+        t0 = time.perf_counter()
+        logits = model(x)["logits"]
+        ms = round((time.perf_counter() - t0) * 1000.0, 2)
+        raw_rss = float(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
+        rss_mb = round(raw_rss / (1024.0 * 1024.0) if platform.system() == "Darwin" else raw_rss / 1024.0, 2)
+        rows.append(
+            {
+                "seq_len": ctx,
+                "forward_ms": ms,
+                "peak_rss_mb": rss_mb,
+                "finite": bool(torch.isfinite(logits).all().item()),
+            }
+        )
+    return {"base_trained_seq_len": int(base_trained_seq_len), "results": rows}

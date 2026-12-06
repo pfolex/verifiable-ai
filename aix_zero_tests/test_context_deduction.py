@@ -153,6 +153,23 @@ class ContextDeductionTests(unittest.TestCase):
             )
             self.assertEqual(resumed2["resumed_from"], resumed["checkpoint_path"])
 
+    def test_multiseed_deduction_eval_and_max_seq_len_574_576(self) -> None:
+        from aix_zero.context_deduction_curriculum import run_multiseed_deduction_eval
+
+        with tempfile.TemporaryDirectory() as tmp:
+            rep = run_multiseed_deduction_eval(
+                output_dir=Path(tmp),
+                seeds=(42, 7),
+                tier="8m",
+                steps=2,
+                batch_size=4,
+                train_count=8,
+                eval_count=4,
+            )
+            self.assertEqual(len(rep["runs"]), 2)
+            self.assertIn("mean_accuracy", rep)
+            self.assertIn("mean_accuracy_alu", rep)
+
 
 if __name__ == "__main__":
     unittest.main()

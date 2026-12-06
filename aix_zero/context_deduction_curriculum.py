@@ -475,6 +475,7 @@ def run_context_deduction_study(
     use_int4_lora: bool = False,
     bucket_by_length: bool = True,
     activation_checkpointing: bool = False,
+    max_seq_len: int = 512,
 ) -> Dict[str, Any]:
     """Train a single-digit BPE model on Context-Grounded Deduction and measure held-out accuracy (#532, #547, #550)."""
     t0 = time.perf_counter()
@@ -501,12 +502,13 @@ def run_context_deduction_study(
         tok.save(tok_path)
 
     tier_l = str(tier).lower()
+    msl = max(64, int(max_seq_len))
     if tier_l == "100m_moe":
-        cfg = build_scaled_100m_moe_config(tok.vocab_size, max_seq_len=512)
+        cfg = build_scaled_100m_moe_config(tok.vocab_size, max_seq_len=msl)
     elif tier_l == "37m":
-        cfg = build_scaled_30m_config(tok.vocab_size, max_seq_len=512)
+        cfg = build_scaled_30m_config(tok.vocab_size, max_seq_len=msl)
     else:
-        cfg = build_scaled_8m_cpu_config(tok.vocab_size, max_seq_len=512)
+        cfg = build_scaled_8m_cpu_config(tok.vocab_size, max_seq_len=msl)
 
     model = AIXZeroModel(cfg)
     resumed_from = None
@@ -670,4 +672,45 @@ def run_context_deduction_study(
         "eval_after": eval_after,
         "eval_after_alu": eval_after_alu,
         "elapsed_seconds": round(time.perf_counter() - t0, 2),
+    }
+
+
+def run_multiseed_deduction_eval(
+    *,
+    output_dir: Path,
+    seeds: Sequence[int] = (42, 7),
+    tier: str = "8m",
+    steps: int = 80,
+    lr: float = 2e-3,
+    batch_size: int = 16,
+    train_count: int = 120,
+    eval_count: int = 50,
+    curriculum_schedule: bool = True,
+) -> Dict[str, Any]:
+    """Run multi-seed deduction-study and aggregate mean/min/max held-out accuracy (#576)."""
+    reports: List[Dict[str, Any]] = []
+    for s in seeds:
+        rep = run_context_deduction_study(
+            output_dir=Path(output_dir) / f"seed_{int(s)}",
+            tier=tier,
+            steps=steps,
+            lr=lr,
+            batch_size=batch_size,
+            train_count=train_count,
+            eval_count=eval_count,
+            seed=int(s),
+            curriculum_schedule=curriculum_schedule,
+        )
+        reports.append(rep)
+    accs = [float(r["eval_after"]["accuracy"]) for r in reports]
+    accs_alu = [float(r["eval_after_alu"]["accuracy"]) for r in reports]
+    return {
+        "seeds": [int(s) for s in seeds],
+        "tier": tier,
+        "eval_count": int(eval_count),
+        "mean_accuracy": round(sum(accs) / max(1, len(accs)), 4),
+        "min_accuracy": round(min(accs), 4) if accs else 0.0,
+        "max_accuracy": round(max(accs), 4) if accs else 0.0,
+        "mean_accuracy_alu": round(sum(accs_alu) / max(1, len(accs_alu)), 4),
+        "runs": reports,
     }
