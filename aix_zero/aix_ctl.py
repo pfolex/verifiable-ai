@@ -273,6 +273,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_ds.add_argument("--activation-checkpointing", action="store_true")
     p_ds.add_argument("--curriculum", action="store_true")
     p_ds.add_argument("--max-seq-len", type=int, default=512)
+    p_ds.add_argument("--distractor-shards", type=int, default=0)
     p_ds.add_argument("--resume", action="store_true")
 
     p_qb = sub.add_parser("quant-bench", help="Benchmark fp32 vs int4 + native int4-LoRA across tiers (#525)")
@@ -285,14 +286,14 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_chat.add_argument("--checkpoint", type=Path, default=Path("aix_zero/checkpoints/aix_zero_v11_kip.safetensors"))
     p_chat.add_argument("--rag-db", type=Path, default=Path("aix_zero/autopilot_state/sme_shards.sqlite3"))
     p_chat.add_argument("--top-k", type=int, default=3)
-    p_chat.add_argument("--max-new-tokens", type=int, default=48)
+    p_chat.add_argument("--max-new-tokens", type=int, default=192)
     p_chat.add_argument("--no-rag", action="store_true")
     p_chat.add_argument("--int4", action="store_true")
     p_chat.add_argument("--no-alu", action="store_true")
     p_chat.add_argument("--save-memory", action="store_true")
     p_chat.add_argument("--max-memory-records", type=int, default=500)
     p_chat.add_argument("--auto-cache-mb", type=float, default=512.0)
-    p_chat.add_argument("--max-seq-len", type=int, default=None)
+    p_chat.add_argument("--max-seq-len", type=int, default=2048)
 
     p_rc = sub.add_parser("rag-compact", help="Deduplicate, cap, and VACUUM SME shard SQLite DB (#544)")
     p_rc.add_argument("--db", type=Path, default=Path("aix_zero/autopilot_state/sme_shards.sqlite3"))
@@ -306,9 +307,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_rs = sub.add_parser("rag-stats", help="Inspect SME shard counts and SQLite DB size (#571)")
     p_rs.add_argument("--db", type=Path, default=Path("aix_zero/autopilot_state/sme_shards.sqlite3"))
 
-    p_cb = sub.add_parser("context-bench", help="Benchmark max context length, prefill latency, and peak RSS (#575)")
+    p_cb = sub.add_parser("context-bench", help="Benchmark max context length, prefill latency, and peak RSS (#575, #582)")
     p_cb.add_argument("--tier", choices=["8m", "37m", "100m_moe"], default="8m")
     p_cb.add_argument("--seq-lengths", default="512,2048,4096")
+    p_cb.add_argument("--attention-window", type=int, default=None)
 
     sub.add_parser("doctor-ci", help="Run the fast core AIX CI unit test suite (#558)")
 
@@ -1257,6 +1259,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             activation_checkpointing=bool(args.activation_checkpointing),
             curriculum_schedule=bool(args.curriculum),
             max_seq_len=int(args.max_seq_len),
+            distractor_shards=int(args.distractor_shards),
             resume=bool(args.resume),
         )
         print(json.dumps(rep, indent=2))
@@ -1400,7 +1403,9 @@ def main(argv: Optional[List[str]] = None) -> int:
             cfg = build_scaled_8m_cpu_config(vocab_size=300, max_seq_len=512)
         m = AIXZeroModel(cfg)
         lens = [int(x.strip()) for x in str(args.seq_lengths).split(",") if x.strip()]
-        rep = benchmark_context_limits(m, seq_lengths=lens, base_trained_seq_len=512)
+        rep = benchmark_context_limits(
+            m, seq_lengths=lens, base_trained_seq_len=512, attention_window=args.attention_window
+        )
         rep["tier"] = tier_l
         print(json.dumps(rep, indent=2))
         return 0

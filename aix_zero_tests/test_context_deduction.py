@@ -170,6 +170,9 @@ class ContextDeductionTests(unittest.TestCase):
             self.assertIn("mean_accuracy", rep)
             self.assertIn("mean_accuracy_alu", rep)
 
+        noisy = build_context_deduction_rows("heldout_eval", count=4, seed=9999, distractor_shards=10)
+        self.assertTrue(all("NOISE_9" in r["prompt"] for r in noisy))
+
 
 if __name__ == "__main__":
     unittest.main()

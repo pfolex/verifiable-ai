@@ -108,6 +108,10 @@ class DecodingStagesTests(unittest.TestCase):
         self.assertEqual(len(cl["results"]), 2)
         self.assertTrue(all(r["finite"] for r in cl["results"]))
 
+        cl_w = benchmark_context_limits(m, seq_lengths=(32, 96), base_trained_seq_len=48, attention_window=16)
+        self.assertEqual(cl_w["attention_window"], 16)
+        self.assertTrue(all(r["finite"] for r in cl_w["results"]))
+
 
 if __name__ == "__main__":
     unittest.main()

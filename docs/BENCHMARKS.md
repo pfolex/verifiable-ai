@@ -73,19 +73,19 @@ Measured on `8m` (`lr=2.5e-3, batch_size=16, curriculum_schedule=True`):
 | `fp32` | 800 / 50 | `—` | `0.9800` | `0.3200` (`after_alu: 0.3200`) | `kind_2=0.80`, `kind_5=1.00`, `kind_7=1.00`, `kind_8=0.40` | `2099.48s` |
 | `int4-LoRA` (367,664 trainable) | 300 / 30 | `703.84 MB` | `0.8333` | `0.0000` | Freezing random `int4` weights limits from-scratch learning; use `int4-LoRA` only on pretrained checkpoints | `975.41s` |
 
-## 8. NTK Context-Length Scaling (`#575`)
+## 8. NTK Context-Length Scaling: Full Attention vs. Sliding Window (`W=512`) (`#575`, `#579`, `#582`)
 
-Measured on `8m` (`aix_ctl.py context-bench --tier 8m` & isolated `16384` probe):
+Measured on `8m` (`aix_ctl.py context-bench --tier 8m`):
 
-| `seq_len` | Forward Latency | Peak RSS | Finite |
-|---:|---:|---:|---|
-| `512` | `410.66 ms` | `223.57 MB` | `true` |
-| `2,048` | `2,188.74 ms` | `300.66 MB` | `true` |
-| `4,096` | `4,880.17 ms` | `370.16 MB` | `true` |
-| `8,192` | `24,988.68 ms` | `506.28 MB` | `true` |
-| `16,384` | `79,659.14 ms` | `760.77 MB` | `true` |
+| `seq_len` | Full Attn Latency | Full Peak RSS | `W=512` Latency | `W=512` Peak RSS | Speedup (`W=512`) |
+|---:|---:|---:|---:|---:|---:|
+| `512` | `410.66 ms` | `223.57 MB` | `—` | `—` | `—` |
+| `2,048` | `2,188.74 ms` | `300.66 MB` | `4,738.14 ms` | `317.79 MB` | `0.46x` (use full `is_causal=True`) |
+| `4,096` | `4,880.17 ms` | `370.16 MB` | `10,189.57 ms` | `367.88 MB` | `0.48x` (use full `is_causal=True`) |
+| `8,192` | `24,988.68 ms` | `506.28 MB` | `20,549.49 ms` | `496.73 MB` | **`1.22x` faster** |
+| `16,384` | `79,659.14 ms` | `760.77 MB` | `49,445.71 ms` | `756.82 MB` | **`1.61x` faster** |
 
-## 9. Fast Core CI Suite (35 tests via `aix_ctl.py doctor-ci`)
+## 9. Fast Core CI Suite (35+ tests via `aix_ctl.py doctor-ci`)
 
 ```sh
 .venv-training/bin/python -m aix_zero.aix_ctl doctor-ci

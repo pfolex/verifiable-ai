@@ -27,6 +27,7 @@ def build_context_deduction_rows(
     *,
     count: int = 80,
     seed: Optional[int] = None,
+    distractor_shards: int = 0,
 ) -> List[Dict[str, str]]:
     """Generate disjoint `train` or `heldout_eval` context-grounded deduction rows."""
     if split not in ("train", "heldout_eval"):
@@ -191,6 +192,13 @@ def build_context_deduction_rows(
             prompt = f"{ctx}\nQ:PySynth: Apply inc then mul to {k1}?"
             comp = f"<think>compose=mul(inc({k1}))</think><ans>{expr}</ans>"
             gold = expr
+
+        if int(distractor_shards) > 0:
+            noise_lines = [
+                f"- (NOISE_{d_i}): n_{d_i}_{rng.randint(100, 999)}={rng.randint(100, 999)}"
+                for d_i in range(int(distractor_shards))
+            ]
+            prompt = prompt.replace("[/SME_SHARD_CONTEXT]", "\n".join(noise_lines) + "\n[/SME_SHARD_CONTEXT]")
 
         rows.append({"prompt": prompt, "completion": comp, "gold": gold, "kind": f"kind_{kind}"})
     return rows
@@ -476,6 +484,7 @@ def run_context_deduction_study(
     bucket_by_length: bool = True,
     activation_checkpointing: bool = False,
     max_seq_len: int = 512,
+    distractor_shards: int = 0,
 ) -> Dict[str, Any]:
     """Train a single-digit BPE model on Context-Grounded Deduction and measure held-out accuracy (#532, #547, #550)."""
     t0 = time.perf_counter()
@@ -483,8 +492,8 @@ def run_context_deduction_study(
     out_dir.mkdir(parents=True, exist_ok=True)
     torch.manual_seed(int(seed))
 
-    train_rows = build_context_deduction_rows("train", count=int(train_count), seed=int(seed))
-    eval_rows = build_context_deduction_rows("heldout_eval", count=int(eval_count), seed=9999)
+    train_rows = build_context_deduction_rows("train", count=int(train_count), seed=int(seed), distractor_shards=int(distractor_shards))
+    eval_rows = build_context_deduction_rows("heldout_eval", count=int(eval_count), seed=9999, distractor_shards=int(distractor_shards))
 
     tok_path = out_dir / "bpe_tokenizer.json"
     ckpt_path = out_dir / "aix_zero_30m_pretrained.safetensors"

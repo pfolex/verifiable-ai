@@ -32,30 +32,30 @@ def route_reasoning_budget(prompt: str) -> ReasoningBudget:
     if "q:lookup:" in p_low:
         return ReasoningBudget(
             tier="lookup_fast",
-            max_new_tokens=24,
+            max_new_tokens=64,
             num_candidates=1,
             inflight_alu=False,
             early_stop_value_threshold=0.80,
         )
-    if "q:pyeval:" in p_low or "def " in p_low or "class " in p_low or "import " in p_low:
+    if "q:pyeval:" in p_low or "q:pysynth:" in p_low or "def " in p_low or "class " in p_low or "import " in p_low:
         return ReasoningBudget(
             tier="code_deep",
-            max_new_tokens=72,
+            max_new_tokens=256,
             num_candidates=2,
             inflight_alu=True,
             early_stop_value_threshold=0.90,
         )
-    if "[sme_shard_context]" in p_low or "q:deduce:" in p_low or "q:route:" in p_low:
+    if "[sme_shard_context]" in p_low or "q:deduce:" in p_low or "q:route:" in p_low or "q:policy:" in p_low or "q:apply:" in p_low:
         return ReasoningBudget(
             tier="deduction_medium",
-            max_new_tokens=40,
+            max_new_tokens=128,
             num_candidates=2,
             inflight_alu=True,
             early_stop_value_threshold=0.85,
         )
     return ReasoningBudget(
         tier="default_full",
-        max_new_tokens=80,
+        max_new_tokens=256,
         num_candidates=2,
         inflight_alu=True,
         early_stop_value_threshold=0.90,
@@ -128,7 +128,7 @@ def evaluate_budget_pareto(
     """Compare fixed-budget baseline vs task-aware adaptive budget on identical rows (#527)."""
     fixed_budget = ReasoningBudget(
         tier="fixed_baseline",
-        max_new_tokens=80,
+        max_new_tokens=256,
         num_candidates=2,
         inflight_alu=True,
         early_stop_value_threshold=2.0,  # disable early stop for fixed baseline

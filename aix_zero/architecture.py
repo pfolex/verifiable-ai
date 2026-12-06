@@ -50,6 +50,7 @@ class AIXZeroConfig:
     use_prompt_pointer: bool = False
     pointer_temperature: float = 0.35
     use_key_ngram_conv: bool = False
+    attention_window: Optional[int] = None
 
 
 class RMSNorm(nn.Module):
@@ -137,6 +138,7 @@ class GroupedQueryAttention(nn.Module):
         self.k_proj = nn.Linear(config.d_model, config.n_kv_heads * self.head_dim, bias=False)
         self.v_proj = nn.Linear(config.d_model, config.n_kv_heads * self.head_dim, bias=False)
         self.o_proj = nn.Linear(config.n_heads * self.head_dim, config.d_model, bias=False)
+        self.attention_window = getattr(config, "attention_window", None)
         self.rope = RotaryEmbedding(
             self.head_dim,
             config.max_seq_len,
@@ -167,8 +169,42 @@ class GroupedQueryAttention(nn.Module):
 
         k_attn = k.repeat_interleave(self.num_queries_per_kv, dim=1) if self.num_queries_per_kv > 1 else k
         v_attn = v.repeat_interleave(self.num_queries_per_kv, dim=1) if self.num_queries_per_kv > 1 else v
+        win = getattr(self, "attention_window", None)
 
-        if past_len == 0:
+        if win is not None and int(win) > 0:
+            w = int(win)
+            if past_len == 0 and T > w:
+                chunks = []
+                for start in range(0, T, w):
+                    end = min(T, start + w)
+                    k_start = max(0, start - w)
+                    q_c = q[:, :, start:end, :]
+                    k_c = k_attn[:, :, k_start:end, :]
+                    v_c = v_attn[:, :, k_start:end, :]
+                    q_len = end - start
+                    k_len = end - k_start
+                    offset = start - k_start
+                    q_pos = torch.arange(q_len, device=q.device).unsqueeze(1) + offset
+                    k_pos = torch.arange(k_len, device=q.device).unsqueeze(0)
+                    c_mask = (k_pos <= q_pos) & (k_pos > q_pos - w)
+                    chunks.append(F.scaled_dot_product_attention(q_c, k_c, v_c, attn_mask=c_mask))
+                attn_out = torch.cat(chunks, dim=2)
+            elif T == 1:
+                if k_attn.shape[2] > w:
+                    k_attn = k_attn[:, :, -w:, :]
+                    v_attn = v_attn[:, :, -w:, :]
+                attn_out = F.scaled_dot_product_attention(q, k_attn, v_attn, is_causal=False)
+            elif past_len == 0:
+                pos = torch.arange(T, device=q.device)
+                c_mask = (pos.unsqueeze(0) <= pos.unsqueeze(1)) & (pos.unsqueeze(0) > pos.unsqueeze(1) - w)
+                attn_out = F.scaled_dot_product_attention(q, k_attn, v_attn, attn_mask=c_mask)
+            else:
+                total_k = k_attn.shape[2]
+                q_pos = torch.arange(T, device=q.device).unsqueeze(1) + past_len
+                k_pos = torch.arange(total_k, device=q.device).unsqueeze(0)
+                mask = (k_pos <= q_pos) & (k_pos > q_pos - w)
+                attn_out = F.scaled_dot_product_attention(q, k_attn, v_attn, attn_mask=mask)
+        elif past_len == 0:
             attn_out = F.scaled_dot_product_attention(q, k_attn, v_attn, is_causal=True)
         elif T == 1:
             attn_out = F.scaled_dot_product_attention(q, k_attn, v_attn, is_causal=False)
@@ -990,8 +1026,14 @@ class AIXZeroModel(nn.Module):
 
         h_norm = self.final_norm(h)
         logits = self.lm_head(h_norm)
+        value_pred = self.value_head(h_norm)
         present_kv = {"encoder": enc_caches, "recurrent": rec_cache, "decoder": dec_caches}
-        return {"logits": logits, "ponder_depth": ponder_depth, "moe_aux_loss": moe_aux_loss}, present_kv
+        return {
+            "logits": logits,
+            "value_pred": value_pred,
+            "ponder_depth": ponder_depth,
+            "moe_aux_loss": moe_aux_loss,
+        }, present_kv
 
     @torch.no_grad()
     def generate_verified(
@@ -1018,6 +1060,7 @@ class AIXZeroModel(nn.Module):
             last_alu_result: Optional[str] = None
             steps_taken = 0
             past_kv: Optional[Dict[str, Any]] = None
+            last_res: Optional[Dict[str, Any]] = None
 
             while steps_taken < max_new_tokens and seq.shape[1] < self.config.max_seq_len:
                 if use_cache:
@@ -1025,6 +1068,7 @@ class AIXZeroModel(nn.Module):
                     res, past_kv = self.forward_step_cached(step_in, past_key_values=past_kv)
                 else:
                     res = self.forward(seq)
+                last_res = res
                 next_logits = res["logits"][:, -1, :]
                 ponder_last = float(res["ponder_depth"].item())
                 if temperature <= 0.0 or c_idx == 0:
@@ -1065,8 +1109,11 @@ class AIXZeroModel(nn.Module):
                                 if is_final:
                                     break
 
-            final_res = self.forward(seq[:, : self.config.max_seq_len])
-            val_score = float(final_res["value_pred"][0].item())
+            if use_cache and past_kv is not None and last_res is not None:
+                val_score = float(last_res["value_pred"][0].item())
+            else:
+                final_res = self.forward(seq[:, : self.config.max_seq_len])
+                val_score = float(final_res["value_pred"][0].item())
             if val_score > best_value:
                 best_value = val_score
                 best_ids = seq[0].tolist()
