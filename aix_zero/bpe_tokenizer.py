@@ -57,13 +57,6 @@ class AIXSubwordTokenizer:
         split_digits: bool = True,
         char_identifiers: bool = False,
     ) -> "AIXSubwordTokenizer":
-        import re as _re
-
-        _STRUCTURAL_LOWER = frozenset({
-            "if", "then", "else", "and", "or", "def", "return", "for", "in",
-            "total", "limit", "mul", "inc", "conflict", "compose", "of", "to",
-            "not_in_context", "apply", "value", "status", "decision", "follow",
-        })
         vocab: List[str] = list(SPECIAL_TOKENS)
         seen = set(vocab)
         # Seed with printable ASCII + observed characters so any English/code text encodes losslessly
@@ -91,15 +84,9 @@ class AIXSubwordTokenizer:
                     counts[tok] += 1
                     counts[" " + tok] += 1
         for w, freq in counts.items():
-            if char_identifiers:
-                # Keep non-keyword lowercase identifier segments character-atomic (#591)
-                parts = _re.split(r"([A-Za-z_]+)", w)
-                is_ident_word = any(
-                    p.isalpha() and p.islower() and len(p) >= 3 and p not in _STRUCTURAL_LOWER
-                    for p in parts
-                )
-                if is_ident_word:
-                    continue
+            if char_identifiers and any(c.islower() for c in w):
+                # Keep lowercase identifiers & words character-atomic so unseen keys never collide with merges (#591)
+                continue
             word_seqs.append((list(w), freq))
 
         merges: List[Tuple[str, str]] = []
