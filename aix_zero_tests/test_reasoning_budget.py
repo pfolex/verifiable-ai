@@ -9,7 +9,11 @@ import torch
 from aix_zero.architecture import AIXZeroConfig, AIXZeroModel
 from aix_zero.bpe_tokenizer import AIXSubwordTokenizer
 from aix_zero.context_deduction_curriculum import build_context_deduction_rows
-from aix_zero.reasoning_budget import evaluate_budget_pareto, route_reasoning_budget
+from aix_zero.reasoning_budget import (
+    evaluate_budget_pareto,
+    generate_self_consistent,
+    route_reasoning_budget,
+)
 
 
 class ReasoningBudgetTests(unittest.TestCase):
@@ -47,6 +51,11 @@ class ReasoningBudgetTests(unittest.TestCase):
             rep["adaptive_budget"]["total_generated_tokens"],
             rep["fixed_baseline"]["total_generated_tokens"],
         )
+        sc = generate_self_consistent(
+            m, tok, rows[0]["prompt"], max_new_tokens=16, n_samples=3, inflight_alu=True
+        )
+        self.assertIn("answer", sc)
+        self.assertEqual(len(sc["candidates"]), 3)
 
 
 if __name__ == "__main__":

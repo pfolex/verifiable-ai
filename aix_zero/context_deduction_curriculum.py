@@ -217,6 +217,7 @@ def evaluate_context_deduction(
     *,
     max_new_tokens: int = 40,
     inflight_alu: bool = False,
+    self_consistency_k: int = 1,
 ) -> Dict[str, Any]:
     """Evaluate exact `<ans>` match on context-grounded deduction tasks."""
     model.eval()
@@ -225,6 +226,10 @@ def evaluate_context_deduction(
     per_kind_counts: Dict[str, int] = {}
     per_kind_correct: Dict[str, int] = {}
     samples: List[Dict[str, Any]] = []
+    sc_fn = None
+    if int(self_consistency_k) > 1:
+        from aix_zero.reasoning_budget import generate_self_consistent
+        sc_fn = generate_self_consistent
     with torch.no_grad():
         for row in rows:
             kind = str(row.get("kind", "unknown"))
@@ -233,16 +238,27 @@ def evaluate_context_deduction(
             if len(p_ids) >= model.config.max_seq_len:
                 samples.append({"gold": row["gold"], "pred": "", "correct": False})
                 continue
-            gen_ids, _, _ = model.generate_verified(
-                p_ids,
-                eos_id=tokenizer.eos_id,
-                max_new_tokens=int(max_new_tokens),
-                temperature=0.0,
-                tokenizer=tokenizer,
-                inflight_alu=bool(inflight_alu),
-                use_cache=True,
-            )
-            comp = tokenizer.decode(gen_ids[len(p_ids) :], skip_special=False)
+            if sc_fn is not None:
+                sc = sc_fn(
+                    model,
+                    tokenizer,
+                    row["prompt"],
+                    max_new_tokens=int(max_new_tokens),
+                    n_samples=int(self_consistency_k),
+                    inflight_alu=bool(inflight_alu),
+                )
+                comp = sc["completion"]
+            else:
+                gen_ids, _, _ = model.generate_verified(
+                    p_ids,
+                    eos_id=tokenizer.eos_id,
+                    max_new_tokens=int(max_new_tokens),
+                    temperature=0.0,
+                    tokenizer=tokenizer,
+                    inflight_alu=bool(inflight_alu),
+                    use_cache=True,
+                )
+                comp = tokenizer.decode(gen_ids[len(p_ids) :], skip_special=False)
             if "<think>" in comp and "</think>" in comp and "<ans>" in comp and "</ans>" in comp:
                 format_ok += 1
             pred = _extract_ans(comp)
@@ -485,6 +501,7 @@ def run_context_deduction_study(
     activation_checkpointing: bool = False,
     max_seq_len: int = 512,
     distractor_shards: int = 0,
+    payload_weight: float = 2.5,
 ) -> Dict[str, Any]:
     """Train a single-digit BPE model on Context-Grounded Deduction and measure held-out accuracy (#532, #547, #550)."""
     t0 = time.perf_counter()
@@ -533,6 +550,9 @@ def run_context_deduction_study(
         from aix_zero.int4_quantization import apply_int4_lora
         int4_lora_rep = apply_int4_lora(model, group_size=32, rank=8, alpha=16.0)
 
+    tag_ids = set(
+        tok.encode("<think></think><ans></ans>", add_bos=False, add_eos=True)
+    )
     encoded = []
     easy_encoded = []
     for r in train_rows:
@@ -540,7 +560,8 @@ def run_context_deduction_study(
         c_ids = tok.encode(r["completion"], add_bos=False, add_eos=True)
         full = p_ids + c_ids
         if len(full) <= cfg.max_seq_len:
-            item = (full, [0] * len(p_ids) + c_ids)
+            c_w = [1.0 if tid in tag_ids else float(payload_weight) for tid in c_ids]
+            item = (full, [0] * len(p_ids) + c_ids, [0.0] * len(p_ids) + c_w)
             encoded.append(item)
             if r["kind"] in ("kind_0", "kind_1", "kind_2", "kind_3"):
                 easy_encoded.append(item)
@@ -606,14 +627,15 @@ def run_context_deduction_study(
                     e_idx = 0
                 batch = easy_batches[e_idx]
                 e_idx += 1
-            w = max(len(x) for x, _ in batch)
-            xb = torch.tensor([x + [0] * (w - len(x)) for x, _ in batch], dtype=torch.long)
-            yb = torch.tensor([y + [0] * (w - len(y)) for _, y in batch], dtype=torch.long)
+            w = max(len(x) for x, _, _ in batch)
+            xb = torch.tensor([x + [0] * (w - len(x)) for x, _, _ in batch], dtype=torch.long)
+            yb = torch.tensor([y + [0] * (w - len(y)) for _, y, _ in batch], dtype=torch.long)
+            wb = torch.tensor([tw + [0.0] * (w - len(tw)) for _, _, tw in batch], dtype=torch.float32)
             if activation_checkpointing:
                 from aix_zero.training_efficiency import forward_with_activation_checkpointing
                 loss = forward_with_activation_checkpointing(model, xb, labels=yb)["loss"] / float(accum)
             else:
-                loss = model(xb, labels=yb)["loss"] / float(accum)
+                loss = model(xb, labels=yb, token_weights=wb)["loss"] / float(accum)
             loss.backward()
             step_loss += float(loss.detach().item())
         torch.nn.utils.clip_grad_norm_(trainable_params, 1.0)

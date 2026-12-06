@@ -294,6 +294,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_chat.add_argument("--max-memory-records", type=int, default=500)
     p_chat.add_argument("--auto-cache-mb", type=float, default=512.0)
     p_chat.add_argument("--max-seq-len", type=int, default=2048)
+    p_chat.add_argument("--self-consistency", type=int, default=1)
 
     p_rc = sub.add_parser("rag-compact", help="Deduplicate, cap, and VACUUM SME shard SQLite DB (#544)")
     p_rc.add_argument("--db", type=Path, default=Path("aix_zero/autopilot_state/sme_shards.sqlite3"))
@@ -1326,11 +1327,23 @@ def main(argv: Optional[List[str]] = None) -> int:
                     break
             ctx = "[SME_SHARD_CONTEXT]\n" + "\n".join(ctx_lines) + "\n[/SME_SHARD_CONTEXT]\n" if ctx_lines else ""
             full_prompt = f"{ctx}{user_q}"
-            out = adapter.generate(
-                full_prompt,
-                max_new_tokens=int(args.max_new_tokens),
-                inflight_alu=not bool(args.no_alu),
-            )
+            if int(args.self_consistency) > 1:
+                from aix_zero.reasoning_budget import generate_self_consistent
+                sc = generate_self_consistent(
+                    adapter.model,
+                    adapter.tokenizer,
+                    full_prompt,
+                    max_new_tokens=int(args.max_new_tokens),
+                    n_samples=int(args.self_consistency),
+                    inflight_alu=not bool(args.no_alu),
+                )
+                out = {"completion": sc["completion"], "votes": sc["votes"]}
+            else:
+                out = adapter.generate(
+                    full_prompt,
+                    max_new_tokens=int(args.max_new_tokens),
+                    inflight_alu=not bool(args.no_alu),
+                )
             mem_id = None
             if args.save_memory and retriever is not None and out.get("completion"):
                 mem_id = retriever.record_verified_memory(

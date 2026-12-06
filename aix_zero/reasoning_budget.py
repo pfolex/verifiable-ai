@@ -120,6 +120,56 @@ def generate_with_budget(
     }
 
 
+@torch.no_grad()
+def generate_self_consistent(
+    model: AIXZeroModel,
+    tokenizer,
+    prompt: str,
+    *,
+    max_new_tokens: int = 128,
+    n_samples: int = 3,
+    temperature: float = 0.35,
+    inflight_alu: bool = True,
+) -> Dict[str, Any]:
+    """Sample `n_samples` ALU-verified traces and majority-vote `<ans>` (#584)."""
+    from collections import defaultdict
+    from aix_zero.context_deduction_curriculum import _sample_rollout
+
+    model.eval()
+    p_ids = tokenizer.encode(prompt, add_bos=True, add_eos=False)
+    k = max(1, int(n_samples))
+    votes: Dict[str, float] = defaultdict(float)
+    best_by_ans: Dict[str, str] = {}
+    candidates: List[Dict[str, Any]] = []
+
+    for i in range(k):
+        t = 0.0 if i == 0 else float(temperature)
+        g_ids = _sample_rollout(
+            model,
+            tokenizer,
+            p_ids,
+            max_new_tokens=int(max_new_tokens),
+            temperature=t,
+            inflight_alu=bool(inflight_alu),
+        )
+        comp = tokenizer.decode(g_ids[len(p_ids) :], skip_special=False)
+        has_fmt = "<think>" in comp and "</think>" in comp and "<ans>" in comp and "</ans>" in comp
+        ans = comp.split("<ans>", 1)[1].split("</ans>", 1)[0].strip() if "<ans>" in comp and "</ans>" in comp else comp.strip()
+        weight = (1.5 if has_fmt else 0.5) + (0.1 if i == 0 else 0.0)
+        votes[ans] += weight
+        best_by_ans.setdefault(ans, comp)
+        candidates.append({"sample": i, "ans": ans, "format_ok": has_fmt, "weight": weight})
+
+    chosen_ans = max(votes.items(), key=lambda kv: kv[1])[0]
+    return {
+        "answer": chosen_ans,
+        "completion": best_by_ans[chosen_ans],
+        "n_samples": k,
+        "votes": dict(votes),
+        "candidates": candidates,
+    }
+
+
 def evaluate_budget_pareto(
     model: AIXZeroModel,
     tokenizer,
