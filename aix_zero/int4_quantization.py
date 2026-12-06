@@ -17,6 +17,23 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 
+_NIBBLE_PAIR_LUT: Optional[torch.Tensor] = None
+
+
+def _get_nibble_pair_lut(device: torch.device) -> torch.Tensor:
+    """Return cached 256x2 float32 LUT mapping each packed uint8 byte to signed (low, high) int4 pairs (#540)."""
+    global _NIBBLE_PAIR_LUT
+    if _NIBBLE_PAIR_LUT is None:
+        b = torch.arange(256, dtype=torch.int32)
+        lut = torch.empty((256, 2), dtype=torch.float32)
+        lut[:, 0] = (b & 0x0F) - 8
+        lut[:, 1] = ((b >> 4) & 0x0F) - 8
+        _NIBBLE_PAIR_LUT = lut
+    if _NIBBLE_PAIR_LUT.device != device:
+        return _NIBBLE_PAIR_LUT.to(device)
+    return _NIBBLE_PAIR_LUT
+
+
 class QuantizedInt4Linear(nn.Module):
     """Drop-in replacement for `nn.Linear` storing packed 4-bit weights + fp16 group scales."""
 
@@ -78,11 +95,29 @@ class QuantizedInt4Linear(nn.Module):
         return qmod.to(linear.weight.device)
 
     def dequantize_weight(self) -> torch.Tensor:
-        low = (self.packed_weight & 0x0F).to(torch.int16) - 8
-        high = ((self.packed_weight >> 4) & 0x0F).to(torch.int16) - 8
-        unpacked = torch.stack([low, high], dim=-1).view(self.out_features, self.n_groups, self.group_size)
-        w = unpacked.to(torch.float32) * self.scales.to(torch.float32).unsqueeze(-1)
+        lut = _get_nibble_pair_lut(self.packed_weight.device)
+        unpacked = F.embedding(self.packed_weight.int(), lut).view(
+            self.out_features, self.n_groups, self.group_size
+        )
+        w = unpacked * self.scales.to(torch.float32).unsqueeze(-1)
         return w.view(self.out_features, self.padded_in)[:, : self.in_features]
+
+    def _forward_tiled(self, x: torch.Tensor, tile_rows: int = 256) -> torch.Tensor:
+        """Tiled row-chunked dequantization + matmul to bound temporary fp32 buffer memory (#540)."""
+        lut = _get_nibble_pair_lut(self.packed_weight.device)
+        outs: List[torch.Tensor] = []
+        for start in range(0, self.out_features, tile_rows):
+            end = min(self.out_features, start + tile_rows)
+            rows = end - start
+            unpacked = F.embedding(self.packed_weight[start:end].int(), lut).view(
+                rows, self.n_groups, self.group_size
+            )
+            w_tile = (unpacked * self.scales[start:end].to(torch.float32).unsqueeze(-1)).view(
+                rows, self.padded_in
+            )[:, : self.in_features].to(dtype=x.dtype)
+            b_tile = self.bias[start:end].to(dtype=x.dtype) if self.bias is not None else None
+            outs.append(F.linear(x, w_tile, b_tile))
+        return torch.cat(outs, dim=-1)
 
     def set_weight_cache(self, enabled: bool = True) -> None:
         self._cache_weight = bool(enabled)
@@ -94,8 +129,11 @@ class QuantizedInt4Linear(nn.Module):
             if self._cached_weight is None or self._cached_weight.dtype != x.dtype or self._cached_weight.device != x.device:
                 self._cached_weight = self.dequantize_weight().to(dtype=x.dtype, device=x.device)
             w = self._cached_weight
-        else:
-            w = self.dequantize_weight().to(dtype=x.dtype)
+            b = self.bias.to(dtype=x.dtype) if self.bias is not None else None
+            return F.linear(x, w, b)
+        if self.out_features >= 1024:
+            return self._forward_tiled(x)
+        w = self.dequantize_weight().to(dtype=x.dtype)
         b = self.bias.to(dtype=x.dtype) if self.bias is not None else None
         return F.linear(x, w, b)
 
