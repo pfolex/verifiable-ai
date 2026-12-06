@@ -69,9 +69,11 @@ class ContextDeductionTests(unittest.TestCase):
             self.assertIn("Provenance:", hits[0]["body"])
 
     def test_multihop_and_abstain_curriculum_536(self) -> None:
-        rows = build_context_deduction_rows("heldout_eval", count=18, seed=9999)
+        import ast
+
+        rows = build_context_deduction_rows("heldout_eval", count=20, seed=9999)
         kinds = {r["kind"] for r in rows}
-        self.assertEqual(kinds, {f"kind_{i}" for i in range(9)})
+        self.assertEqual(kinds, {f"kind_{i}" for i in range(10)})
         abstain_rows = [r for r in rows if r["kind"] == "kind_5"]
         self.assertTrue(all(r["gold"] == "INSUFFICIENT_EVIDENCE" for r in abstain_rows))
         hop2_rows = [r for r in rows if r["kind"] == "kind_4"]
@@ -82,6 +84,8 @@ class ContextDeductionTests(unittest.TestCase):
         self.assertTrue(all(r["gold"] in ("ALERT", "OK") for r in policy_rows))
         conflict_rows = [r for r in rows if r["kind"] == "kind_8"]
         self.assertTrue(all(r["gold"] == "CONFLICT" for r in conflict_rows))
+        pysynth_rows = [r for r in rows if r["kind"] == "kind_9"]
+        self.assertTrue(all(ast.parse(r["gold"], mode="eval") is not None for r in pysynth_rows))
 
     def test_context_deduction_rlvr_smoke(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

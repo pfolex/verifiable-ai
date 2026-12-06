@@ -8,6 +8,7 @@ Trains and evaluates AIXZeroModel specifically on:
 
 from __future__ import annotations
 
+import ast
 import math
 from pathlib import Path
 import random
@@ -45,7 +46,7 @@ def build_context_deduction_rows(
             keys = picked
         else:
             keys = heldout_keys
-        kind = idx % 9
+        kind = idx % 10
         if kind == 0:
             # Direct lookup with distractors
             k1, k2, k3 = rng.sample(keys, 3)
@@ -161,7 +162,7 @@ def build_context_deduction_rows(
             prompt = f"{ctx}\nQ:Policy: Status?"
             comp = f"<think>{v1}>{lim1}&{v2}<={lim2}</think><ans>{ans}</ans>"
             gold = ans
-        else:
+        elif kind == 8:
             # Contradictory shard conflict detection (#553)
             k1, k2 = rng.sample(keys, 2)
             v1 = rng.randint(10, 50)
@@ -176,6 +177,20 @@ def build_context_deduction_rows(
             prompt = f"{ctx}\nQ:Lookup: Value of {k1}?"
             comp = f"<think>conflict:{v1}!={v2}</think><ans>CONFLICT</ans>"
             gold = "CONFLICT"
+        else:
+            # AST-verified Python helper synthesis (#559)
+            k1 = rng.choice(keys)
+            c1, c2 = rng.randint(1, 9), rng.randint(2, 5)
+            expr = f"mul(inc({k1}))"
+            ctx = (
+                f"[SME_SHARD_CONTEXT]\n"
+                f"- (PY_LIB): def inc(x): return x+{c1}\n"
+                f"- (PY_LIB): def mul(x): return x*{c2}\n"
+                f"[/SME_SHARD_CONTEXT]"
+            )
+            prompt = f"{ctx}\nQ:PySynth: Apply inc then mul to {k1}?"
+            comp = f"<think>compose=mul(inc({k1}))</think><ans>{expr}</ans>"
+            gold = expr
 
         rows.append({"prompt": prompt, "completion": comp, "gold": gold, "kind": f"kind_{kind}"})
     return rows
