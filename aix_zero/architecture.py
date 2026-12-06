@@ -572,6 +572,21 @@ def evaluate_inflight_subexpr(
     if "<think>" not in decoded_so_far:
         return None
     prompt_part, think_part = decoded_so_far.split("<think>", 1)
+    if decoded_so_far.endswith("</think>") and "[SME_SHARD_CONTEXT]" in prompt_part:
+        think_body = think_part[: -len("</think>")].strip()
+        m_b2 = re.search(r"(\d+)\s*(>|<=)\s*(\d+)\s*&\s*(\d+)\s*(>|<=)\s*(\d+)$", think_body)
+        if m_b2 and "ALERT" in prompt_part:
+            a1, op1, b1, a2, op2, b2 = int(m_b2.group(1)), m_b2.group(2), int(m_b2.group(3)), int(m_b2.group(4)), m_b2.group(5), int(m_b2.group(6))
+            ok1 = (a1 > b1) if op1 == ">" else (a1 <= b1)
+            ok2 = (a2 > b2) if op2 == ">" else (a2 <= b2)
+            ans = "ALERT" if (ok1 and ok2) else "OK"
+            return f"{prompt_part}<think>{think_body}</think><ans>{ans}</ans>", ans, True
+        m_b1 = re.search(r"(\d+)\s*(>|<=)\s*(\d+)$", think_body)
+        if m_b1 and "SCALE_UP" in prompt_part:
+            a1, op1, b1 = int(m_b1.group(1)), m_b1.group(2), int(m_b1.group(3))
+            ans = "SCALE_UP" if (a1 > b1) else "OK"
+            return f"{prompt_part}<think>{think_body}</think><ans>{ans}</ans>", ans, True
+        return None
     # Strip identifier subscripts like `a0` or `Chain3`; strip `^2` when not taking a derivative
     clean_prompt = re.sub(r"[a-zA-Z]+\d+", "", prompt_part)
     if "x^2" in clean_prompt and "d/dx" not in clean_prompt:
@@ -1028,12 +1043,15 @@ class AIXZeroModel(nn.Module):
                     decoded_so_far = tokenizer.decode(seq[0].tolist(), skip_special=False)
                     for sp in ("<bos>", "<pad>", "<eos>"):
                         decoded_so_far = decoded_so_far.replace(sp, "")
-                    if "<think>" in decoded_so_far and "</think>" not in decoded_so_far:
-                        if (
+                    if "<think>" in decoded_so_far and (
+                        ("</think>" not in decoded_so_far and (
                             decoded_so_far.endswith("=")
                             or decoded_so_far.endswith("->")
                             or (decoded_so_far.endswith(";") and "=" not in decoded_so_far.split("<think>", 1)[1])
-                        ):
+                        ))
+                        or decoded_so_far.endswith("</think>")
+                    ):
+                        if True:
                             alu_out = evaluate_inflight_subexpr(decoded_so_far, last_alu_result)
                             if alu_out is not None:
                                 repaired_str, alu_val, is_final = alu_out

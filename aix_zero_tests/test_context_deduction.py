@@ -87,6 +87,21 @@ class ContextDeductionTests(unittest.TestCase):
         pysynth_rows = [r for r in rows if r["kind"] == "kind_9"]
         self.assertTrue(all(ast.parse(r["gold"], mode="eval") is not None for r in pysynth_rows))
 
+    def test_inflight_alu_boolean_threshold_563(self) -> None:
+        from aix_zero.architecture import evaluate_inflight_subexpr
+
+        p1 = "[SME_SHARD_CONTEXT]\n- (POLICY): if x>limit then SCALE_UP else OK\n[/SME_SHARD_CONTEXT]\n<think>72>55</think>"
+        r1 = evaluate_inflight_subexpr(p1)
+        self.assertIsNotNone(r1)
+        self.assertEqual(r1[1], "SCALE_UP")
+        self.assertTrue(r1[2])
+
+        p2 = "[SME_SHARD_CONTEXT]\n- (POLICY): if a>lim1 and b<=lim2 then ALERT else OK\n[/SME_SHARD_CONTEXT]\n<think>35>20&12<=25</think>"
+        r2 = evaluate_inflight_subexpr(p2)
+        self.assertIsNotNone(r2)
+        self.assertEqual(r2[1], "ALERT")
+        self.assertTrue(r2[2])
+
     def test_context_deduction_rlvr_smoke(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             rep = run_context_deduction_study(

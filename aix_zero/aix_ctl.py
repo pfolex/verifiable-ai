@@ -287,6 +287,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_chat.add_argument("--int4", action="store_true")
     p_chat.add_argument("--no-alu", action="store_true")
     p_chat.add_argument("--save-memory", action="store_true")
+    p_chat.add_argument("--max-memory-records", type=int, default=500)
+    p_chat.add_argument("--auto-cache-mb", type=float, default=512.0)
 
     p_rc = sub.add_parser("rag-compact", help="Deduplicate, cap, and VACUUM SME shard SQLite DB (#544)")
     p_rc.add_argument("--db", type=Path, default=Path("aix_zero/autopilot_state/sme_shards.sqlite3"))
@@ -1287,11 +1289,23 @@ def main(argv: Optional[List[str]] = None) -> int:
         from aix_zero.sme_shard_retriever import SMEShardRetriever
 
         retriever = None if args.no_rag else SMEShardRetriever(Path(args.rag_db))
-        adapter = AIXZeroBackendAdapter(Path(args.checkpoint), int4=bool(args.int4))
+        adapter = AIXZeroBackendAdapter(
+            Path(args.checkpoint),
+            int4=bool(args.int4),
+            auto_cache_mb=float(args.auto_cache_mb),
+        )
 
         def _answer_one(user_q: str) -> Dict[str, Any]:
             hits = retriever.query(user_q, top_k=int(args.top_k)) if retriever is not None else []
-            ctx_lines = [f"- ({h['shard_id']}): {h['body'][:180]}" for h in hits]
+            max_prompt_toks = max(16, int(adapter.model.config.max_seq_len) - int(args.max_new_tokens) - 4)
+            ctx_lines: List[str] = []
+            for h in hits:
+                cand_line = f"- ({h['shard_id']}): {h['body'][:120]}"
+                cand_ctx = "[SME_SHARD_CONTEXT]\n" + "\n".join(ctx_lines + [cand_line]) + "\n[/SME_SHARD_CONTEXT]\n"
+                if len(adapter.tokenizer.encode(f"{cand_ctx}{user_q}")) <= max_prompt_toks:
+                    ctx_lines.append(cand_line)
+                else:
+                    break
             ctx = "[SME_SHARD_CONTEXT]\n" + "\n".join(ctx_lines) + "\n[/SME_SHARD_CONTEXT]\n" if ctx_lines else ""
             full_prompt = f"{ctx}{user_q}"
             out = adapter.generate(
@@ -1308,6 +1322,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                     verification_method="inflight_alu" if not args.no_alu else "neural_only",
                     source_shards=[str(h["shard_id"]) for h in hits],
                 )
+                if int(args.max_memory_records) > 0:
+                    retriever.compact(max_records=int(args.max_memory_records))
             return {
                 "prompt": user_q,
                 "retrieved_hits": len(hits),

@@ -49,9 +49,13 @@ class Int4QuantizationTests(unittest.TestCase):
                 Path(tmp), steps=1, batch_limit=4, micro_batch_size=4, device="cpu", tier="8m", tokenizer_mode="bpe", resume_if_exists=False
             )
             ad_fp = AIXZeroBackendAdapter(Path(pre["checkpoint_path"]), int4=False)
-            ad_q4 = AIXZeroBackendAdapter(Path(pre["checkpoint_path"]), int4=True)
+            ad_q4 = AIXZeroBackendAdapter(Path(pre["checkpoint_path"]), int4=True, auto_cache_mb=512.0)
             self.assertIsNotNone(ad_q4.quantization_summary)
+            self.assertTrue(ad_q4.quantization_summary["weight_cache_enabled"])
             self.assertGreater(ad_q4.quantization_summary["compression_ratio"], 4.0)
+
+            ad_q4_nocache = AIXZeroBackendAdapter(Path(pre["checkpoint_path"]), int4=True, auto_cache_mb=0.0)
+            self.assertFalse(ad_q4_nocache.quantization_summary["weight_cache_enabled"])
 
             ids = torch.tensor([[1, 5, 8, 12]], dtype=torch.long)
             with torch.no_grad():

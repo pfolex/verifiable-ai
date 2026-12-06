@@ -84,11 +84,16 @@ def main():
     # Exclusive directory creation prevents replacing previous evidence/checkpoints.
     args.output.mkdir(parents=True, exist_ok=False)
     import torch
+    from aix_zero.benchmark_baseline import load_v11
     from aix_zero.candidate_checkpoint import load_candidate_checkpoint, encode_candidate_checkpoint
     torch.set_num_threads(1)
     torch.manual_seed(args.seed)
     initial = args.champion.read_bytes()
-    model, tok, checkpoint_format = load_candidate_checkpoint(initial)
+    if args.champion.suffix.lower() == '.safetensors':
+        model, tok = load_v11(args.champion)
+        checkpoint_format = 'aix_zero_safetensors'
+    else:
+        model, tok, checkpoint_format = load_candidate_checkpoint(initial)
     train, dev = curriculum('train'), curriculum('development')
     encoded = []
     for row in train:

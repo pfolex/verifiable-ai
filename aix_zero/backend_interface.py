@@ -100,6 +100,7 @@ class AIXZeroBackendAdapter(ModelBackendAdapter):
         tokenizer_path: Optional[Path] = None,
         int4: bool = False,
         int4_group_size: int = 32,
+        auto_cache_mb: float = 512.0,
     ) -> None:
         self.checkpoint_path = Path(checkpoint_path)
         if self.checkpoint_path.suffix.lower() == ".gguf":
@@ -160,8 +161,13 @@ class AIXZeroBackendAdapter(ModelBackendAdapter):
             self.loaded_from = str(ov)
         self.quantization_summary: Optional[Dict[str, Any]] = None
         if int4:
-            from aix_zero.int4_quantization import quantize_aix_model_int4
+            from aix_zero.int4_quantization import quantize_aix_model_int4, set_int4_weight_cache
             self.quantization_summary = quantize_aix_model_int4(self.model, group_size=int(int4_group_size))
+            fp32_mb = float(self.quantization_summary.get("fp32_linear_bytes", 0)) / (1024.0 * 1024.0)
+            cache_on = float(auto_cache_mb) > 0.0 and fp32_mb <= float(auto_cache_mb)
+            if cache_on:
+                set_int4_weight_cache(self.model, True)
+            self.quantization_summary["weight_cache_enabled"] = cache_on
         self.model.eval()
 
     def inspect_model(self) -> Dict[str, Any]:
