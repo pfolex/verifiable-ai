@@ -268,6 +268,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_ds.add_argument("--train-count", type=int, default=120)
     p_ds.add_argument("--eval-count", type=int, default=24)
     p_ds.add_argument("--lr", type=float, default=1e-3)
+    p_ds.add_argument("--grad-accum", type=int, default=1)
+    p_ds.add_argument("--int4-lora", action="store_true")
     p_ds.add_argument("--resume", action="store_true")
 
     p_qb = sub.add_parser("quant-bench", help="Benchmark fp32 vs int4 + native int4-LoRA across tiers (#525)")
@@ -1237,6 +1239,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             train_count=int(args.train_count),
             eval_count=int(args.eval_count),
             lr=float(args.lr),
+            grad_accum_steps=int(args.grad_accum),
+            use_int4_lora=bool(args.int4_lora),
             resume=bool(args.resume),
         )
         print(json.dumps(rep, indent=2))

@@ -214,9 +214,13 @@ def evaluate_context_deduction(
     model.eval()
     correct = 0
     format_ok = 0
+    per_kind_counts: Dict[str, int] = {}
+    per_kind_correct: Dict[str, int] = {}
     samples: List[Dict[str, Any]] = []
     with torch.no_grad():
         for row in rows:
+            kind = str(row.get("kind", "unknown"))
+            per_kind_counts[kind] = per_kind_counts.get(kind, 0) + 1
             p_ids = tokenizer.encode(row["prompt"], add_bos=True, add_eos=False)
             if len(p_ids) >= model.config.max_seq_len:
                 samples.append({"gold": row["gold"], "pred": "", "correct": False})
@@ -237,14 +241,24 @@ def evaluate_context_deduction(
             ok = pred == str(row["gold"])
             if ok:
                 correct += 1
+                per_kind_correct[kind] = per_kind_correct.get(kind, 0) + 1
             if len(samples) < 4:
-                samples.append({"kind": row["kind"], "gold": row["gold"], "pred": pred, "raw": comp[:100], "correct": ok})
+                samples.append({"kind": kind, "gold": row["gold"], "pred": pred, "raw": comp[:100], "correct": ok})
     total = len(rows)
+    per_kind = {
+        k: {
+            "correct": per_kind_correct.get(k, 0),
+            "total": c,
+            "accuracy": round(per_kind_correct.get(k, 0) / max(1, c), 4),
+        }
+        for k, c in sorted(per_kind_counts.items())
+    }
     return {
         "correct": correct,
         "total": total,
         "accuracy": round(correct / max(1, total), 4),
         "format_rate": round(format_ok / max(1, total), 4),
+        "per_kind": per_kind,
         "samples": samples,
     }
 
@@ -452,11 +466,14 @@ def run_context_deduction_study(
     rlvr_steps: int = 0,
     lr: float = 1e-3,
     batch_size: int = 8,
+    grad_accum_steps: int = 1,
     train_count: int = 120,
     eval_count: int = 24,
     seed: int = 42,
     resume: bool = False,
     curriculum_schedule: bool = False,
+    use_int4_lora: bool = False,
+    bucket_by_length: bool = True,
 ) -> Dict[str, Any]:
     """Train a single-digit BPE model on Context-Grounded Deduction and measure held-out accuracy (#532, #547, #550)."""
     t0 = time.perf_counter()
@@ -499,6 +516,11 @@ def run_context_deduction_study(
 
     eval_before = evaluate_context_deduction(model, tok, eval_rows)
 
+    int4_lora_rep = None
+    if use_int4_lora:
+        from aix_zero.int4_quantization import apply_int4_lora
+        int4_lora_rep = apply_int4_lora(model, group_size=32, rank=8, alpha=16.0)
+
     encoded = []
     easy_encoded = []
     for r in train_rows:
@@ -513,7 +535,8 @@ def run_context_deduction_study(
     if not easy_encoded:
         easy_encoded = list(encoded)
 
-    opt = torch.optim.AdamW(model.parameters(), lr=float(lr), weight_decay=0.01)
+    trainable_params = [p for p in model.parameters() if p.requires_grad]
+    opt = torch.optim.AdamW(trainable_params, lr=float(lr), weight_decay=0.01)
     if resume and opt_path.exists():
         try:
             opt.load_state_dict(torch.load(str(opt_path), map_location="cpu", weights_only=True))
@@ -521,17 +544,27 @@ def run_context_deduction_study(
             pass
     n_ex = len(encoded)
     mb = max(1, min(int(batch_size), n_ex))
+    accum = max(1, int(grad_accum_steps))
+
+    def _make_batches(pool: Sequence[Any]) -> List[List[Any]]:
+        ordered = sorted(pool, key=lambda it: len(it[0])) if bucket_by_length else list(pool)
+        chunks = [ordered[i : i + mb] for i in range(0, len(ordered), mb)]
+        if chunks:
+            order = torch.randperm(len(chunks)).tolist()
+            chunks = [chunks[i] for i in order]
+        return chunks
+
     model.train()
     losses: List[float] = []
-    perm = torch.randperm(n_ex).tolist()
-    cursor = 0
     total_steps = max(1, int(steps))
     warmup_steps = max(1, int(0.10 * total_steps))
     min_lr = float(lr) * 0.05
     stage2_unlock_step = int(0.40 * total_steps) if curriculum_schedule else 0
     unlocked = not bool(curriculum_schedule)
-    easy_perm = torch.randperm(len(easy_encoded)).tolist()
-    easy_cursor = 0
+    full_batches = _make_batches(encoded)
+    easy_batches = _make_batches(easy_encoded)
+    b_idx = 0
+    e_idx = 0
 
     for step_idx in range(total_steps):
         if step_idx < warmup_steps:
@@ -546,31 +579,30 @@ def run_context_deduction_study(
             unlocked = True
             stage2_unlock_step = step_idx
 
-        active_pool = encoded if unlocked else easy_encoded
-        batch = []
-        if unlocked:
-            for _ in range(mb):
-                if cursor >= n_ex:
-                    perm = torch.randperm(n_ex).tolist()
-                    cursor = 0
-                batch.append(active_pool[perm[cursor]])
-                cursor += 1
-        else:
-            for _ in range(min(mb, len(easy_encoded))):
-                if easy_cursor >= len(easy_encoded):
-                    easy_perm = torch.randperm(len(easy_encoded)).tolist()
-                    easy_cursor = 0
-                batch.append(easy_encoded[easy_perm[easy_cursor]])
-                easy_cursor += 1
-        w = max(len(x) for x, _ in batch)
-        xb = torch.tensor([x + [0] * (w - len(x)) for x, _ in batch], dtype=torch.long)
-        yb = torch.tensor([y + [0] * (w - len(y)) for _, y in batch], dtype=torch.long)
         opt.zero_grad(set_to_none=True)
-        loss = model(xb, labels=yb)["loss"]
-        loss.backward()
-        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        step_loss = 0.0
+        for _ in range(accum):
+            if unlocked:
+                if b_idx >= len(full_batches):
+                    full_batches = _make_batches(encoded)
+                    b_idx = 0
+                batch = full_batches[b_idx]
+                b_idx += 1
+            else:
+                if e_idx >= len(easy_batches):
+                    easy_batches = _make_batches(easy_encoded)
+                    e_idx = 0
+                batch = easy_batches[e_idx]
+                e_idx += 1
+            w = max(len(x) for x, _ in batch)
+            xb = torch.tensor([x + [0] * (w - len(x)) for x, _ in batch], dtype=torch.long)
+            yb = torch.tensor([y + [0] * (w - len(y)) for _, y in batch], dtype=torch.long)
+            loss = model(xb, labels=yb)["loss"] / float(accum)
+            loss.backward()
+            step_loss += float(loss.detach().item())
+        torch.nn.utils.clip_grad_norm_(trainable_params, 1.0)
         opt.step()
-        losses.append(round(float(loss.detach().item()), 6))
+        losses.append(round(step_loss, 6))
 
     rlvr_rep = run_context_deduction_rlvr(model, tok, train_rows, rlvr_steps=int(rlvr_steps))
 
@@ -610,6 +642,9 @@ def run_context_deduction_study(
         "best_eval_promoted": best_promoted,
         "resumed_from": resumed_from,
         "curriculum_schedule": {"enabled": bool(curriculum_schedule), "stage2_unlock_step": stage2_unlock_step},
+        "grad_accum_steps": accum,
+        "bucket_by_length": bool(bucket_by_length),
+        "int4_lora": int4_lora_rep,
         "tier": tier_l,
         "physical_parameters": model.count_parameters()["total_parameters"],
         "vocab_size": tok.vocab_size,

@@ -102,6 +102,7 @@ class ContextDeductionTests(unittest.TestCase):
             self.assertEqual(rep["rlvr"]["rlvr_steps"], 2)
             self.assertIn("mean_reward", rep["rlvr"])
             self.assertIn("run_manifest", rep)
+            self.assertIn("per_kind", rep["eval_after"])
             self.assertTrue(Path(rep["best_eval_checkpoint_path"]).exists())
 
             resumed = run_context_deduction_study(
@@ -109,14 +110,18 @@ class ContextDeductionTests(unittest.TestCase):
                 tier="8m",
                 steps=2,
                 batch_size=4,
+                grad_accum_steps=2,
                 train_count=12,
                 eval_count=4,
                 seed=7,
                 resume=True,
                 curriculum_schedule=True,
+                use_int4_lora=True,
             )
             self.assertEqual(resumed["resumed_from"], rep["checkpoint_path"])
             self.assertTrue(resumed["curriculum_schedule"]["enabled"])
+            self.assertEqual(resumed["grad_accum_steps"], 2)
+            self.assertIsNotNone(resumed["int4_lora"])
 
 
 if __name__ == "__main__":
