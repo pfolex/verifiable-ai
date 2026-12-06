@@ -49,6 +49,8 @@ class QuantizedInt4Linear(nn.Module):
             self.register_buffer("bias", bias.detach().to(torch.float32).clone())
         else:
             self.bias = None
+        self._cache_weight: bool = False
+        self._cached_weight: Optional[torch.Tensor] = None
 
     @classmethod
     def from_linear(cls, linear: nn.Linear, *, group_size: int = 32) -> "QuantizedInt4Linear":
@@ -82,10 +84,30 @@ class QuantizedInt4Linear(nn.Module):
         w = unpacked.to(torch.float32) * self.scales.to(torch.float32).unsqueeze(-1)
         return w.view(self.out_features, self.padded_in)[:, : self.in_features]
 
+    def set_weight_cache(self, enabled: bool = True) -> None:
+        self._cache_weight = bool(enabled)
+        if not self._cache_weight:
+            self._cached_weight = None
+
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        w = self.dequantize_weight().to(dtype=x.dtype)
+        if self._cache_weight:
+            if self._cached_weight is None or self._cached_weight.dtype != x.dtype or self._cached_weight.device != x.device:
+                self._cached_weight = self.dequantize_weight().to(dtype=x.dtype, device=x.device)
+            w = self._cached_weight
+        else:
+            w = self.dequantize_weight().to(dtype=x.dtype)
         b = self.bias.to(dtype=x.dtype) if self.bias is not None else None
         return F.linear(x, w, b)
+
+
+def set_int4_weight_cache(model: nn.Module, enabled: bool = True) -> int:
+    """Toggle dequantized weight caching across all `QuantizedInt4Linear` modules (#554)."""
+    count = 0
+    for mod in model.modules():
+        if isinstance(mod, QuantizedInt4Linear):
+            mod.set_weight_cache(enabled)
+            count += 1
+    return count
 
 
 def quantize_aix_model_int4(

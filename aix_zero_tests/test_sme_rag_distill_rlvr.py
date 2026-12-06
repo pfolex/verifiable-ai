@@ -215,6 +215,27 @@ class SMERagDistillRLVRTests(unittest.TestCase):
             self.assertTrue(second["not_modified"])
             self.assertEqual(second["unchanged_shards"], ["S1"])
 
+    def test_import_jsonl_and_confidence_filter_555_556(self) -> None:
+        import json
+        from aix_zero.sme_shard_retriever import SMEShardRetriever
+
+        with tempfile.TemporaryDirectory() as tmp:
+            jpath = Path(tmp) / "custom_shard.jsonl"
+            jpath.write_text(
+                json.dumps({"prompt": "RoPE scaling factor", "completion": "use YaRN 4x"}) + "\n",
+                encoding="utf-8",
+            )
+            ret = SMEShardRetriever(Path(tmp) / "rag.sqlite3")
+            inserted = ret.import_jsonl(jpath, shard_id="CUSTOM")
+            self.assertEqual(inserted, 1)
+            self.assertEqual(len(ret.query("RoPE scaling", top_k=2, shard_filter="CUSTOM")), 1)
+
+            ret.record_verified_memory("Low trust fact", "ev1", "ans1", confidence=0.3)
+            ret.record_verified_memory("High trust fact", "ev2", "ans2", confidence=0.95)
+            hi = ret.query("trust fact", top_k=5, shard_filter="VERIFIED_MEMORY", min_confidence=0.8)
+            self.assertEqual(len(hi), 1)
+            self.assertIn("ans2", hi[0]["body"])
+
 
 if __name__ == "__main__":
     unittest.main()

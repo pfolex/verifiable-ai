@@ -19,6 +19,7 @@ from aix_zero.int4_quantization import (
     check_quantization_capabilities,
     load_safetensors_as_int4,
     quantize_aix_model_int4,
+    set_int4_weight_cache,
 )
 from aix_zero.scaled_pretraining import build_scaled_100m_moe_config, run_scaled_30m_pretraining
 
@@ -133,6 +134,13 @@ class Int4QuantizationTests(unittest.TestCase):
                 q_logits = dst(ids)["logits"].flatten()
             cos = float(F.cosine_similarity(ref_logits, q_logits, dim=0).item())
             self.assertGreater(cos, 0.95)
+
+            n_cached = set_int4_weight_cache(dst, True)
+            self.assertGreater(n_cached, 0)
+            with torch.no_grad():
+                c_logits = dst(ids)["logits"].flatten()
+            self.assertTrue(torch.allclose(q_logits, c_logits))
+            set_int4_weight_cache(dst, False)
 
 
 if __name__ == "__main__":

@@ -69,15 +69,19 @@ class ContextDeductionTests(unittest.TestCase):
             self.assertIn("Provenance:", hits[0]["body"])
 
     def test_multihop_and_abstain_curriculum_536(self) -> None:
-        rows = build_context_deduction_rows("heldout_eval", count=14, seed=9999)
+        rows = build_context_deduction_rows("heldout_eval", count=18, seed=9999)
         kinds = {r["kind"] for r in rows}
-        self.assertEqual(kinds, {"kind_0", "kind_1", "kind_2", "kind_3", "kind_4", "kind_5", "kind_6"})
+        self.assertEqual(kinds, {f"kind_{i}" for i in range(9)})
         abstain_rows = [r for r in rows if r["kind"] == "kind_5"]
         self.assertTrue(all(r["gold"] == "INSUFFICIENT_EVIDENCE" for r in abstain_rows))
         hop2_rows = [r for r in rows if r["kind"] == "kind_4"]
         self.assertTrue(all("->" in r["completion"] for r in hop2_rows))
         rule_rows = [r for r in rows if r["kind"] == "kind_6"]
         self.assertTrue(all("FMT(" in r["prompt"] and r["gold"].startswith("[") for r in rule_rows))
+        policy_rows = [r for r in rows if r["kind"] == "kind_7"]
+        self.assertTrue(all(r["gold"] in ("ALERT", "OK") for r in policy_rows))
+        conflict_rows = [r for r in rows if r["kind"] == "kind_8"]
+        self.assertTrue(all(r["gold"] == "CONFLICT" for r in conflict_rows))
 
     def test_context_deduction_rlvr_smoke(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

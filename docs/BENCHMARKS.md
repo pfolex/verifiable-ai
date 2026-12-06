@@ -53,7 +53,21 @@ Measured on `8m` (`max_seq_len=512`, `peak_rss_mb=242.79 MB`):
 | `256` | `2,747,904` | `729,828` | `3.77x` | `1.000000` | `true` |
 | `511` | `5,489,664` | `1,458,108` | `3.76x` | `1.000000` | `true` |
 
-## 6. Fast Core CI Suite (31+ tests)
+## 6. Mmap `load_safetensors_as_int4` Cold-Load & Peak RSS (`#542`, `#557`)
+
+Measured in isolated fresh Python processes per tier:
+
+| Tier | Cold-Load Latency | Peak RSS | Compression | `int4` Linear Size |
+|---|---:|---:|---:|---:|
+| `8m` | `733.62 ms` | `210.39 MB` | `6.67x` | `4.06 MB` |
+| `37m` | `3,912.35 ms` | `361.51 MB` | `6.93x` | `20.14 MB` |
+| `100m_moe` | `6,962.55 ms` | `606.31 MB` | `7.00x` | `47.46 MB` |
+
+## 7. Fast Core CI Suite (33 tests via `aix_ctl.py doctor-ci`)
+
+```sh
+.venv-training/bin/python -m aix_zero.aix_ctl doctor-ci
+```
 
 ```sh
 .venv-training/bin/python -m unittest \

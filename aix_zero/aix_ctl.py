@@ -290,6 +290,13 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_rc.add_argument("--db", type=Path, default=Path("aix_zero/autopilot_state/sme_shards.sqlite3"))
     p_rc.add_argument("--max-records", type=int, default=None)
 
+    p_ri = sub.add_parser("rag-import", help="Import a .jsonl knowledge shard into SQLite FTS5 (#555)")
+    p_ri.add_argument("--jsonl", type=Path, required=True)
+    p_ri.add_argument("--db", type=Path, default=Path("aix_zero/autopilot_state/sme_shards.sqlite3"))
+    p_ri.add_argument("--shard-id", default=None)
+
+    sub.add_parser("doctor-ci", help="Run the fast core AIX CI unit test suite (#558)")
+
     p_scratch = sub.add_parser("train-scratch", help="Run reproducible random-initialized reasoning baseline (#448 / Goal #5)")
     p_scratch.add_argument("--output-dir", type=Path, default=Path("aix_zero/autopilot_state/scratch_baseline"))
     p_scratch.add_argument("--steps", type=int, default=20)
@@ -1327,6 +1334,29 @@ def main(argv: Optional[List[str]] = None) -> int:
         rep = ret.compact(max_records=args.max_records)
         print(json.dumps(rep, indent=2))
         return 0
+
+    if args.command == "rag-import":
+        from aix_zero.sme_shard_retriever import SMEShardRetriever
+        ret = SMEShardRetriever(Path(args.db))
+        inserted = ret.import_jsonl(Path(args.jsonl), shard_id=args.shard_id)
+        print(json.dumps({"db": str(args.db), "jsonl": str(args.jsonl), "inserted": inserted}, indent=2))
+        return 0
+
+    if args.command == "doctor-ci":
+        import subprocess
+        suites = [
+            "aix_zero_tests/test_context_deduction.py",
+            "aix_zero_tests/test_int4_quantization.py",
+            "aix_zero_tests/test_decoding_stages.py",
+            "aix_zero_tests/test_resource_profiler.py",
+            "aix_zero_tests/test_training_efficiency.py",
+            "aix_zero_tests/test_reasoning_budget.py",
+            "aix_zero_tests/test_sme_rag_distill_rlvr.py",
+            "aix_zero_tests/test_sparse_dispatch.py",
+            "aix_zero_tests/test_hf_integration.py",
+        ]
+        proc = subprocess.run([sys.executable, "-m", "unittest", *suites], check=False)
+        return int(proc.returncode)
 
     return 1
 

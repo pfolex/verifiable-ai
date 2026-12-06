@@ -218,8 +218,9 @@ class SMEShardRetriever:
         verification_method: str = "verified",
         source_shards: Sequence[str] = (),
         supersede_conflicts: bool = True,
+        confidence: float = 1.0,
     ) -> str:
-        """Persist a verified `(query, evidence, answer)` deduction with dedup, provenance, and conflict superseding (#534, #537)."""
+        """Persist a verified `(query, evidence, answer)` deduction with dedup, provenance, and conflict superseding (#534, #537, #556)."""
         from datetime import datetime, timezone
 
         norm_q = " ".join(str(query_text).lower().split())
@@ -246,6 +247,7 @@ class SMEShardRetriever:
         ts = datetime.now(timezone.utc).isoformat()
         prov = json.dumps(
             {
+                "confidence": round(max(0.0, min(1.0, float(confidence))), 4),
                 "verification_method": str(verification_method),
                 "source_shards": [str(s) for s in source_shards],
                 "created_at": ts,
@@ -264,6 +266,32 @@ class SMEShardRetriever:
             ]
         )
         return rec_id
+
+    def import_jsonl(self, jsonl_path: Path, *, shard_id: Optional[str] = None) -> int:
+        """Ingest a `.jsonl` knowledge shard into SQLite FTS5 (#555)."""
+        path = Path(jsonl_path)
+        records: List[Dict[str, str]] = []
+        default_shard = str(shard_id or path.stem.upper())
+        for idx, line in enumerate(path.read_text(encoding="utf-8").splitlines()):
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            title = str(row.get("title") or row.get("prompt") or f"entry_{idx}")[:120]
+            body = str(
+                row.get("body")
+                or row.get("text")
+                or (f"{row.get('prompt', '')}\n{row.get('completion', '')}".strip())
+            )
+            records.append(
+                {
+                    "shard_id": str(row.get("shard_id") or default_shard),
+                    "record_id": str(row.get("record_id") or f"imp:{idx}"),
+                    "title": title,
+                    "body": body,
+                    "source": str(row.get("source") or f"jsonl:{path.name}"),
+                }
+            )
+        return self.add_records(records)
 
     def compact(self, *, max_records: Optional[int] = None) -> Dict[str, Any]:
         """Deduplicate, optionally cap record count, rebuild FTS5, and VACUUM (#544)."""
@@ -304,6 +332,7 @@ class SMEShardRetriever:
         shard_filter: Optional[str] = None,
         rerank: bool = True,
         candidate_multiplier: int = 3,
+        min_confidence: Optional[float] = None,
     ) -> List[Dict[str, Any]]:
         """Query disk-backed SME shards using FTS5 BM25 + optional char-ngram cosine reranker (#541)."""
         tokens = _tokenize(query_text)
@@ -378,6 +407,24 @@ class SMEShardRetriever:
                 )
             candidates.sort(key=lambda x: x["score"], reverse=True)
             candidates = candidates[:fetch_k]
+
+        if min_confidence is not None:
+            filtered: List[Dict[str, Any]] = []
+            thresh = float(min_confidence)
+            for c in candidates:
+                conf = 1.0
+                body = str(c.get("body", ""))
+                if "\nProvenance: " in body:
+                    try:
+                        prov = json.loads(body.split("\nProvenance: ", 1)[1].splitlines()[0])
+                        if "confidence" in prov:
+                            conf = float(prov["confidence"])
+                    except Exception:
+                        pass
+                if conf >= thresh:
+                    c["confidence"] = conf
+                    filtered.append(c)
+            candidates = filtered
 
         if rerank and candidates:
             max_bm = max(abs(float(c["score"])) for c in candidates) or 1.0

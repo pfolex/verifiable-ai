@@ -45,7 +45,7 @@ def build_context_deduction_rows(
             keys = picked
         else:
             keys = heldout_keys
-        kind = idx % 7
+        kind = idx % 9
         if kind == 0:
             # Direct lookup with distractors
             k1, k2, k3 = rng.sample(keys, 3)
@@ -132,7 +132,7 @@ def build_context_deduction_rows(
             prompt = f"{ctx}\nQ:Lookup: Value of {k3}?"
             comp = "<think>not_in_context</think><ans>INSUFFICIENT_EVIDENCE</ans>"
             gold = "INSUFFICIENT_EVIDENCE"
-        else:
+        elif kind == 6:
             # Mini-grammar / syntax rule application (#543)
             k1, k2 = rng.sample(keys, 2)
             v1 = rng.randint(10, 99)
@@ -144,6 +144,38 @@ def build_context_deduction_rows(
             prompt = f"{ctx}\nQ:Apply: FMT({k1},{v1})=?"
             comp = f"<think>FMT({k1},{v1})=[{k2}:{k1}={v1}]</think><ans>[{k2}:{k1}={v1}]</ans>"
             gold = f"[{k2}:{k1}={v1}]"
+        elif kind == 7:
+            # Multi-constraint boolean policy deduction (#552)
+            k1, k2 = rng.sample(keys, 2)
+            lim1, lim2 = rng.randint(20, 50), rng.randint(20, 50)
+            v1 = lim1 + rng.randint(1, 15) if (idx % 2 == 0) else max(1, lim1 - rng.randint(1, 15))
+            v2 = max(1, lim2 - rng.randint(1, 15)) if (idx % 3 != 0) else lim2 + rng.randint(1, 15)
+            cond = (v1 > lim1) and (v2 <= lim2)
+            ans = "ALERT" if cond else "OK"
+            ctx = (
+                f"[SME_SHARD_CONTEXT]\n"
+                f"- (POLICY): if {k1}>lim1 and {k2}<=lim2 then ALERT else OK\n"
+                f"- (METRICS): lim1={lim1}; lim2={lim2}; {k1}={v1}; {k2}={v2}\n"
+                f"[/SME_SHARD_CONTEXT]"
+            )
+            prompt = f"{ctx}\nQ:Policy: Status?"
+            comp = f"<think>{v1}>{lim1}&{v2}<={lim2}</think><ans>{ans}</ans>"
+            gold = ans
+        else:
+            # Contradictory shard conflict detection (#553)
+            k1, k2 = rng.sample(keys, 2)
+            v1 = rng.randint(10, 50)
+            v2 = v1 + rng.randint(1, 30)
+            ctx = (
+                f"[SME_SHARD_CONTEXT]\n"
+                f"- (SHARD_1): {k1}={v1}\n"
+                f"- (SHARD_2): {k1}={v2}\n"
+                f"- (SHARD_3): {k2}={v1}\n"
+                f"[/SME_SHARD_CONTEXT]"
+            )
+            prompt = f"{ctx}\nQ:Lookup: Value of {k1}?"
+            comp = f"<think>conflict:{v1}!={v2}</think><ans>CONFLICT</ans>"
+            gold = "CONFLICT"
 
         rows.append({"prompt": prompt, "completion": comp, "gold": gold, "kind": f"kind_{kind}"})
     return rows
