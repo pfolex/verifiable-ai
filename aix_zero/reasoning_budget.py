@@ -121,6 +121,28 @@ def generate_with_budget(
 
 
 @torch.no_grad()
+def _infer_expected_answer_type(prompt: str) -> str:
+    """Infer coarse expected answer type from structured prompt headers (#590)."""
+    p = str(prompt)
+    if "Q:Route:" in p or "Q:Policy:" in p:
+        return "policy_label"
+    if "Q:PyEval:" in p or "Q:Deduce: Compute" in p:
+        return "numeric"
+    if "Q:PySynth:" in p or "Q:Apply:" in p:
+        return "symbolic"
+    return "any"
+
+
+def _matches_expected_type(ans: str, expected_type: str) -> bool:
+    if expected_type == "policy_label":
+        return ans in ("SCALE_UP", "OK", "ALERT")
+    if expected_type == "numeric":
+        return ans.lstrip("-").isdigit()
+    if expected_type == "symbolic":
+        return bool(ans) and not ans.isdigit()
+    return True
+
+
 def generate_self_consistent(
     model: AIXZeroModel,
     tokenizer,
@@ -131,13 +153,14 @@ def generate_self_consistent(
     temperature: float = 0.35,
     inflight_alu: bool = True,
 ) -> Dict[str, Any]:
-    """Sample `n_samples` ALU-verified traces and majority-vote `<ans>` (#584)."""
+    """Sample `n_samples` ALU-verified traces and type-aware majority-vote `<ans>` (#584, #590)."""
     from collections import defaultdict
     from aix_zero.context_deduction_curriculum import _sample_rollout
 
     model.eval()
     p_ids = tokenizer.encode(prompt, add_bos=True, add_eos=False)
     k = max(1, int(n_samples))
+    expected_type = _infer_expected_answer_type(prompt)
     votes: Dict[str, float] = defaultdict(float)
     best_by_ans: Dict[str, str] = {}
     candidates: List[Dict[str, Any]] = []
@@ -155,10 +178,15 @@ def generate_self_consistent(
         comp = tokenizer.decode(g_ids[len(p_ids) :], skip_special=False)
         has_fmt = "<think>" in comp and "</think>" in comp and "<ans>" in comp and "</ans>" in comp
         ans = comp.split("<ans>", 1)[1].split("</ans>", 1)[0].strip() if "<ans>" in comp and "</ans>" in comp else comp.strip()
-        weight = (1.5 if has_fmt else 0.5) + (0.1 if i == 0 else 0.0)
-        votes[ans] += weight
+        type_ok = _matches_expected_type(ans, expected_type)
+        # Anchor candidate 0 (greedy t=0.0) so 2 noisy off-type samples cannot outvote it (#590)
+        base = 1.6 if i == 0 else 1.0
+        weight = base + (0.5 if has_fmt else 0.0) + (0.6 if type_ok else -0.4)
+        votes[ans] += max(0.1, weight)
         best_by_ans.setdefault(ans, comp)
-        candidates.append({"sample": i, "ans": ans, "format_ok": has_fmt, "weight": weight})
+        candidates.append(
+            {"sample": i, "ans": ans, "format_ok": has_fmt, "type_ok": type_ok, "weight": round(max(0.1, weight), 3)}
+        )
 
     chosen_ans = max(votes.items(), key=lambda kv: kv[1])[0]
     return {

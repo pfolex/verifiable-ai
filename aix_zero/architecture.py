@@ -503,6 +503,7 @@ class RecurrentReasoningBlock(nn.Module):
         x: torch.Tensor,
         past_kv: Optional[Dict[str, Any]] = None,
         return_kv: bool = False,
+        active_steps: Optional[int] = None,
     ):
         B, T, D = x.shape
         h_anchor = x  # Clean encoder representation of prompt & tokens prior to recurrent looping
@@ -514,8 +515,9 @@ class RecurrentReasoningBlock(nn.Module):
 
         core_caches: List[Any] = []
         pointer_caches: List[Any] = []
+        n_run = self.n_steps if active_steps is None else max(1, min(self.n_steps, int(active_steps)))
 
-        for step_idx in range(self.n_steps):
+        for step_idx in range(n_run):
             prev_h = h
             step_emb = self.step_embeddings.weight[step_idx].view(1, 1, D)
             step_core_past = past_kv["core"][step_idx] if past_kv is not None else None
@@ -543,7 +545,7 @@ class RecurrentReasoningBlock(nn.Module):
             if self.use_memory_bank:
                 h = self.memory_bank(h)
 
-            if step_idx == self.n_steps - 1:
+            if step_idx == n_run - 1:
                 p_halt = remaining_prob
             else:
                 rel_velocity = (
@@ -558,11 +560,11 @@ class RecurrentReasoningBlock(nn.Module):
             ponder_steps = ponder_steps + (step_idx + 1) * p_halt
 
         mean_ponder = ponder_steps.mean()
-        if self.n_steps > 1:
-            ponder_reg = (mean_ponder - 1.85) ** 2
+        if n_run > 1:
+            ponder_reg = (mean_ponder - min(1.85, float(n_run))) ** 2
             total_aux_loss = total_aux_loss + 0.05 * ponder_reg
 
-        aux_avg = total_aux_loss / max(1, self.n_steps)
+        aux_avg = total_aux_loss / max(1, n_run)
         if return_kv:
             return accumulated_state, mean_ponder, aux_avg, {"core": core_caches, "pointer": pointer_caches}
         return accumulated_state, mean_ponder, aux_avg
@@ -966,13 +968,16 @@ class AIXZeroModel(nn.Module):
         labels: Optional[torch.Tensor] = None,
         verify_targets: Optional[torch.Tensor] = None,
         token_weights: Optional[torch.Tensor] = None,
+        active_recurrent_steps: Optional[int] = None,
     ) -> Dict[str, torch.Tensor]:
         h = self.token_emb(input_ids)
         for layer in self.encoder_layers:
             h, _ = layer(h)
         h_enc = h
 
-        h, ponder_depth, moe_aux_loss = self.latent_reasoning_core(h)
+        h, ponder_depth, moe_aux_loss = self.latent_reasoning_core(
+            h, active_steps=active_recurrent_steps
+        )
 
         for layer in self.decoder_layers:
             h, _ = layer(h)

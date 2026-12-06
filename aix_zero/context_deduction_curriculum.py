@@ -363,18 +363,28 @@ def run_context_deduction_rlvr(
         return {"rlvr_steps": 0, "updates": 0, "mean_reward": None}
 
     opt = torch.optim.AdamW(model.parameters(), lr=float(lr), weight_decay=0.01)
-    n_rows = len(train_rows)
-    perm = torch.randperm(n_rows).tolist()
-    cursor = 0
+    # Stratified sampling across kind_0..kind_9 so rare classes (kind_5, kind_8) get equal RLVR turns (#590)
+    by_kind: Dict[str, List[Dict[str, str]]] = {}
+    for r in train_rows:
+        by_kind.setdefault(str(r.get("kind", "unknown")), []).append(r)
+    kind_keys = sorted(by_kind.keys())
+    kind_cursors = {k: 0 for k in kind_keys}
+    for k in kind_keys:
+        perm_k = torch.randperm(len(by_kind[k])).tolist()
+        by_kind[k] = [by_kind[k][i] for i in perm_k]
     rewards_log: List[float] = []
     updates = 0
 
-    for _ in range(int(rlvr_steps)):
-        if cursor >= n_rows:
-            perm = torch.randperm(n_rows).tolist()
-            cursor = 0
-        row = train_rows[perm[cursor]]
-        cursor += 1
+    for step_i in range(int(rlvr_steps)):
+        k_name = kind_keys[step_i % len(kind_keys)]
+        bucket = by_kind[k_name]
+        if kind_cursors[k_name] >= len(bucket):
+            perm_k = torch.randperm(len(bucket)).tolist()
+            by_kind[k_name] = [bucket[i] for i in perm_k]
+            bucket = by_kind[k_name]
+            kind_cursors[k_name] = 0
+        row = bucket[kind_cursors[k_name]]
+        kind_cursors[k_name] += 1
         p_ids = tokenizer.encode(row["prompt"], add_bos=True, add_eos=False)
         if len(p_ids) + int(max_new_tokens) >= model.config.max_seq_len:
             continue
@@ -398,18 +408,15 @@ def run_context_deduction_rlvr(
                 if pred == gold_s:
                     rew = 1.0
                 elif "<think>" in comp and "</think>" in comp and "<ans>" in comp and "</ans>" in comp:
-                    if pred in ("CONFLICT", "INSUFFICIENT_EVIDENCE") and pred != gold_s:
-                        rew = -0.2
-                    else:
-                        rew = 0.2
-                        think_body = comp.split("<think>", 1)[1].split("</think>", 1)[0]
-                        if "=" in think_body:
-                            from aix_zero.architecture import evaluate_inflight_subexpr
-                            lhs = think_body.split("=", 1)[0] + "="
-                            rhs = think_body.split("=", 1)[1].strip()
-                            alu_chk = evaluate_inflight_subexpr(f"<think>{lhs}", None)
-                            if alu_chk is not None and str(alu_chk[1]) == rhs:
-                                rew = 0.35
+                    rew = 0.2
+                    think_body = comp.split("<think>", 1)[1].split("</think>", 1)[0]
+                    if "=" in think_body:
+                        from aix_zero.architecture import evaluate_inflight_subexpr
+                        lhs = think_body.split("=", 1)[0] + "="
+                        rhs = think_body.split("=", 1)[1].strip()
+                        alu_chk = evaluate_inflight_subexpr(f"<think>{lhs}", None)
+                        if alu_chk is not None and str(alu_chk[1]) == rhs:
+                            rew = 0.35
                 else:
                     rew = 0.0
                 rollouts.append(g_ids)
@@ -514,7 +521,13 @@ def run_context_deduction_study(
     max_seq_len: int = 512,
     distractor_shards: int = 0,
     payload_weight: float = 2.5,
+    ans_weight: float = 3.5,
     use_vocab_copy_head: bool = False,
+    char_identifiers: bool = False,
+    dispatch_mode: str = "sparse",
+    recurrent_warmup: bool = False,
+    num_workers: int = 1,
+    hard_oversample: bool = False,
 ) -> Dict[str, Any]:
     """Train a single-digit BPE model on Context-Grounded Deduction and measure held-out accuracy (#532, #547, #550)."""
     t0 = time.perf_counter()
@@ -537,6 +550,7 @@ def run_context_deduction_study(
             [r["prompt"] + " " + r["completion"] for r in train_rows],
             target_vocab_size=300,
             split_digits=True,
+            char_identifiers=bool(char_identifiers),
         )
         tok.save(tok_path)
 
@@ -551,6 +565,7 @@ def run_context_deduction_study(
     cfg.use_vocab_copy_head = bool(use_vocab_copy_head)
 
     model = AIXZeroModel(cfg)
+    model.set_expert_dispatch(str(dispatch_mode))
     resumed_from = None
     if resume and ckpt_path.exists():
         from safetensors.torch import load_file
@@ -567,6 +582,9 @@ def run_context_deduction_study(
     tag_ids = set(
         tok.encode("<think></think><ans></ans>", add_bos=False, add_eos=True)
     )
+    ans_open_id = tok.token_to_id.get("<ans>")
+    ans_close_id = tok.token_to_id.get("</ans>")
+    hard_kinds = {"kind_1", "kind_5", "kind_6", "kind_8", "kind_9"}
     encoded = []
     easy_encoded = []
     for r in train_rows:
@@ -574,9 +592,25 @@ def run_context_deduction_study(
         c_ids = tok.encode(r["completion"], add_bos=False, add_eos=True)
         full = p_ids + c_ids
         if len(full) <= cfg.max_seq_len:
-            c_w = [1.0 if tid in tag_ids else float(payload_weight) for tid in c_ids]
+            c_w: List[float] = []
+            in_ans = False
+            for tid in c_ids:
+                if tid == ans_open_id:
+                    in_ans = True
+                    c_w.append(1.0)
+                elif tid == ans_close_id:
+                    in_ans = False
+                    c_w.append(1.0)
+                elif tid in tag_ids:
+                    c_w.append(1.0)
+                elif in_ans:
+                    c_w.append(float(ans_weight))
+                else:
+                    c_w.append(float(payload_weight))
             item = (full, [0] * len(p_ids) + c_ids, [0.0] * len(p_ids) + c_w)
             encoded.append(item)
+            if hard_oversample and r["kind"] in hard_kinds:
+                encoded.append(item)
             if r["kind"] in ("kind_0", "kind_1", "kind_2", "kind_3"):
                 easy_encoded.append(item)
     if not easy_encoded:
@@ -608,53 +642,103 @@ def run_context_deduction_study(
     min_lr = float(lr) * 0.05
     stage2_unlock_step = int(0.40 * total_steps) if curriculum_schedule else 0
     unlocked = not bool(curriculum_schedule)
+    from aix_zero.data_parallel_trainer import (
+        DataParallelCPUTrainer,
+        compute_recurrent_warmup_steps,
+    )
+
     full_batches = _make_batches(encoded)
     easy_batches = _make_batches(easy_encoded)
     b_idx = 0
     e_idx = 0
+    use_dp = int(num_workers) > 1 and not activation_checkpointing and not use_int4_lora
+    dp_trainer = (
+        DataParallelCPUTrainer(
+            model,
+            cfg,
+            dispatch_mode=str(dispatch_mode),
+            num_workers=int(num_workers),
+            threads_per_worker=2,
+            lr=float(lr),
+            weight_decay=0.01,
+            grad_clip=1.0,
+        )
+        if use_dp
+        else None
+    )
+    if dp_trainer is not None:
+        dp_trainer.start()
 
-    for step_idx in range(total_steps):
-        if step_idx < warmup_steps:
-            cur_lr = float(lr) * float(step_idx + 1) / float(warmup_steps)
-        else:
-            progress = float(step_idx - warmup_steps) / float(max(1, total_steps - warmup_steps))
-            cur_lr = min_lr + 0.5 * (float(lr) - min_lr) * (1.0 + math.cos(math.pi * progress))
-        for pg in opt.param_groups:
-            pg["lr"] = cur_lr
-
-        if not unlocked and (step_idx >= stage2_unlock_step or (losses and losses[-1] < 1.0 and step_idx >= warmup_steps)):
-            unlocked = True
-            stage2_unlock_step = step_idx
-
-        opt.zero_grad(set_to_none=True)
-        step_loss = 0.0
-        for _ in range(accum):
-            if unlocked:
-                if b_idx >= len(full_batches):
-                    full_batches = _make_batches(encoded)
-                    b_idx = 0
-                batch = full_batches[b_idx]
-                b_idx += 1
+    try:
+        for step_idx in range(total_steps):
+            if step_idx < warmup_steps:
+                cur_lr = float(lr) * float(step_idx + 1) / float(warmup_steps)
             else:
-                if e_idx >= len(easy_batches):
-                    easy_batches = _make_batches(easy_encoded)
-                    e_idx = 0
-                batch = easy_batches[e_idx]
-                e_idx += 1
-            w = max(len(x) for x, _, _ in batch)
-            xb = torch.tensor([x + [0] * (w - len(x)) for x, _, _ in batch], dtype=torch.long)
-            yb = torch.tensor([y + [0] * (w - len(y)) for _, y, _ in batch], dtype=torch.long)
-            wb = torch.tensor([tw + [0.0] * (w - len(tw)) for _, _, tw in batch], dtype=torch.float32)
-            if activation_checkpointing:
-                from aix_zero.training_efficiency import forward_with_activation_checkpointing
-                loss = forward_with_activation_checkpointing(model, xb, labels=yb)["loss"] / float(accum)
+                progress = float(step_idx - warmup_steps) / float(max(1, total_steps - warmup_steps))
+                cur_lr = min_lr + 0.5 * (float(lr) - min_lr) * (1.0 + math.cos(math.pi * progress))
+
+            if not unlocked and (step_idx >= stage2_unlock_step or (losses and losses[-1] < 1.0 and step_idx >= warmup_steps)):
+                unlocked = True
+                stage2_unlock_step = step_idx
+
+            active_rec = compute_recurrent_warmup_steps(
+                step_idx,
+                total_steps,
+                cfg.n_recurrent_steps,
+                enabled=bool(recurrent_warmup),
+            )
+
+            micro_batches = []
+            for _ in range(accum):
+                if unlocked:
+                    if b_idx >= len(full_batches):
+                        full_batches = _make_batches(encoded)
+                        b_idx = 0
+                    batch = full_batches[b_idx]
+                    b_idx += 1
+                else:
+                    if e_idx >= len(easy_batches):
+                        easy_batches = _make_batches(easy_encoded)
+                        e_idx = 0
+                    batch = easy_batches[e_idx]
+                    e_idx += 1
+                w = max(len(x) for x, _, _ in batch)
+                xb = torch.tensor([x + [0] * (w - len(x)) for x, _, _ in batch], dtype=torch.long)
+                yb = torch.tensor([y + [0] * (w - len(y)) for _, y, _ in batch], dtype=torch.long)
+                wb = torch.tensor([tw + [0.0] * (w - len(tw)) for _, _, tw in batch], dtype=torch.float32)
+                micro_batches.append((xb, yb, wb))
+
+            if dp_trainer is not None:
+                step_loss = dp_trainer.step(
+                    micro_batches,
+                    lr=cur_lr,
+                    active_recurrent_steps=active_rec,
+                )
             else:
-                loss = model(xb, labels=yb, token_weights=wb)["loss"] / float(accum)
-            loss.backward()
-            step_loss += float(loss.detach().item())
-        torch.nn.utils.clip_grad_norm_(trainable_params, 1.0)
-        opt.step()
-        losses.append(round(step_loss, 6))
+                for pg in opt.param_groups:
+                    pg["lr"] = cur_lr
+                opt.zero_grad(set_to_none=True)
+                step_loss = 0.0
+                for xb, yb, wb in micro_batches:
+                    if activation_checkpointing:
+                        from aix_zero.training_efficiency import forward_with_activation_checkpointing
+                        loss = forward_with_activation_checkpointing(model, xb, labels=yb)["loss"] / float(accum)
+                    else:
+                        loss = model(
+                            xb,
+                            labels=yb,
+                            token_weights=wb,
+                            active_recurrent_steps=active_rec,
+                        )["loss"] / float(accum)
+                    loss.backward()
+                    step_loss += float(loss.detach().item())
+                torch.nn.utils.clip_grad_norm_(trainable_params, 1.0)
+                opt.step()
+            losses.append(round(step_loss, 6))
+    finally:
+        if dp_trainer is not None:
+            dp_trainer.sync_to_model()
+            dp_trainer.stop()
 
     rlvr_rep = run_context_deduction_rlvr(model, tok, train_rows, rlvr_steps=int(rlvr_steps))
 

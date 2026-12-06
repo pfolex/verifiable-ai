@@ -268,13 +268,30 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_ds.add_argument("--train-count", type=int, default=120)
     p_ds.add_argument("--eval-count", type=int, default=24)
     p_ds.add_argument("--lr", type=float, default=1e-3)
+    p_ds.add_argument("--batch-size", type=int, default=8)
     p_ds.add_argument("--grad-accum", type=int, default=1)
+    p_ds.add_argument("--workers", type=int, default=1)
+    p_ds.add_argument("--recurrent-warmup", action="store_true")
+    p_ds.add_argument("--copy-head", action="store_true")
+    p_ds.add_argument("--char-identifiers", action="store_true")
+    p_ds.add_argument("--hard-oversample", action="store_true")
+    p_ds.add_argument("--payload-weight", type=float, default=2.5)
+    p_ds.add_argument("--ans-weight", type=float, default=3.5)
     p_ds.add_argument("--int4-lora", action="store_true")
     p_ds.add_argument("--activation-checkpointing", action="store_true")
     p_ds.add_argument("--curriculum", action="store_true")
     p_ds.add_argument("--max-seq-len", type=int, default=512)
     p_ds.add_argument("--distractor-shards", type=int, default=0)
     p_ds.add_argument("--resume", action="store_true")
+
+    p_diag = sub.add_parser("diagnose-reasoning", help="Run per-kind failure-mode diagnostics on a deduction checkpoint (#589-#592)")
+    p_diag.add_argument("--checkpoint", type=Path, required=True)
+    p_diag.add_argument("--tokenizer", type=Path, required=True)
+    p_diag.add_argument("--tier", choices=["8m", "37m", "100m_moe"], default="8m")
+    p_diag.add_argument("--eval-count", type=int, default=50)
+    p_diag.add_argument("--self-consistency", type=int, default=1)
+    p_diag.add_argument("--no-copy-head", action="store_true")
+    p_diag.add_argument("--no-alu", action="store_true")
 
     p_qb = sub.add_parser("quant-bench", help="Benchmark fp32 vs int4 + native int4-LoRA across tiers (#525)")
     p_qb.add_argument("--tier", choices=["8m", "37m", "100m_moe"], default="8m")
@@ -1255,13 +1272,35 @@ def main(argv: Optional[List[str]] = None) -> int:
             train_count=int(args.train_count),
             eval_count=int(args.eval_count),
             lr=float(args.lr),
+            batch_size=int(args.batch_size),
             grad_accum_steps=int(args.grad_accum),
+            num_workers=int(args.workers),
+            recurrent_warmup=bool(args.recurrent_warmup),
+            use_vocab_copy_head=bool(args.copy_head),
+            char_identifiers=bool(args.char_identifiers),
+            hard_oversample=bool(args.hard_oversample),
+            payload_weight=float(args.payload_weight),
+            ans_weight=float(args.ans_weight),
             use_int4_lora=bool(args.int4_lora),
             activation_checkpointing=bool(args.activation_checkpointing),
             curriculum_schedule=bool(args.curriculum),
             max_seq_len=int(args.max_seq_len),
             distractor_shards=int(args.distractor_shards),
             resume=bool(args.resume),
+        )
+        print(json.dumps(rep, indent=2))
+        return 0
+
+    if args.command == "diagnose-reasoning":
+        from aix_zero.reasoning_diagnostics import run_reasoning_diagnostics
+        rep = run_reasoning_diagnostics(
+            checkpoint_path=Path(args.checkpoint),
+            tokenizer_path=Path(args.tokenizer),
+            tier=str(args.tier),
+            eval_count=int(args.eval_count),
+            use_vocab_copy_head=not bool(args.no_copy_head),
+            inflight_alu=not bool(args.no_alu),
+            self_consistency_k=int(args.self_consistency),
         )
         print(json.dumps(rep, indent=2))
         return 0
