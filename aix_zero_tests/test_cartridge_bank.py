@@ -203,6 +203,28 @@ class V11CheckpointTests(unittest.TestCase):
                 self.assertTrue(torch.equal(before, model(ids)['logits']))
             self.assertLessEqual(bank.cache_info()['entries'], 2)
 
+    def test_int4_compressed_cartridge_export_and_load_566(self):
+        import torch.nn.functional as F
+        torch.manual_seed(3)
+        cfg = AIXZeroConfig(use_moe=True, n_experts=2, moe_top_k=1)
+        model = AIXZeroModel(cfg).eval()
+        ids = torch.tensor([[1, 5, 8, 12]], dtype=torch.long)
+        with torch.no_grad():
+            ref_logits = model(ids)['logits'].flatten()
+        with tempfile.TemporaryDirectory() as tmp:
+            bank = SparseExpertCartridgeBank(Path(tmp))
+            meta = bank.export_int4_cartridge(model, 'MathInt4', expert_index=0, group_size=32)
+            self.assertGreater(meta['compression_ratio'], 4.0)
+            with torch.no_grad():
+                for p in model.latent_reasoning_core.core_block.moe.experts[0].parameters():
+                    p.zero_()
+            res = bank.load_int4_cartridge(model, meta, slot=0)
+            self.assertTrue(res['loaded'])
+            with torch.no_grad():
+                got_logits = model(ids)['logits'].flatten()
+            cos = float(F.cosine_similarity(ref_logits, got_logits, dim=0).item())
+            self.assertGreater(cos, 0.99)
+
 
 if __name__ == '__main__':
     torch.set_num_threads(1)

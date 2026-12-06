@@ -209,6 +209,94 @@ class SparseExpertCartridgeBank:
             self._hot_cache.clear()
             return manifest
 
+    def export_int4_cartridge(
+        self,
+        model: AIXZeroModel,
+        domain: str,
+        expert_index: int,
+        *,
+        group_size: int = 32,
+    ) -> Dict[str, Any]:
+        """Export an MoE expert compressed with group-wise int4 (~6x smaller on disk & RAM) (#566)."""
+        from aix_zero.int4_quantization import QuantizedInt4Linear
+        import torch.nn as nn
+
+        moe = _moe(model)
+        if not 0 <= int(expert_index) < len(moe.experts):
+            raise ValueError("Expert index out of range")
+        expert = moe.experts[int(expert_index)]
+        packed_tensors: Dict[str, torch.Tensor] = {}
+        fp32_bytes = 0
+        int4_bytes = 0
+        for k, v in expert.state_dict().items():
+            t = v.detach().cpu().contiguous()
+            fp32_bytes += int(t.numel() * 4)
+            if t.ndim == 2:
+                lin = nn.Linear(t.shape[1], t.shape[0], bias=False)
+                with torch.no_grad():
+                    lin.weight.copy_(t.to(torch.float32))
+                q = QuantizedInt4Linear.from_linear(lin, group_size=group_size)
+                packed_tensors[f"{k}.__packed"] = q.packed_weight.cpu().contiguous()
+                packed_tensors[f"{k}.__scales"] = q.scales.cpu().contiguous()
+                packed_tensors[f"{k}.__shape"] = torch.tensor(list(t.shape), dtype=torch.int64)
+                packed_tensors[f"{k}.__group"] = torch.tensor([int(q.group_size)], dtype=torch.int64)
+                int4_bytes += int(q.packed_weight.numel() + q.scales.numel() * 2)
+            else:
+                packed_tensors[k] = t
+                int4_bytes += int(t.numel() * t.element_size())
+
+        payload = save(packed_tensors)
+        digest = hashlib.sha256(payload).hexdigest()
+        filename = f"expert_{domain.lower()}_int4_{digest}.safetensors"
+        _atomic_write(self.cartridge_dir / filename, payload)
+        return {
+            "domain": domain,
+            "cartridge_file": filename,
+            "sha256": digest,
+            "fp32_bytes": fp32_bytes,
+            "int4_bytes": int4_bytes,
+            "serialized_bytes": len(payload),
+            "compression_ratio": round(fp32_bytes / max(1, int4_bytes), 2),
+        }
+
+    def load_int4_cartridge(
+        self,
+        model: AIXZeroModel,
+        cartridge_meta: Dict[str, Any],
+        *,
+        slot: int = 0,
+    ) -> Dict[str, Any]:
+        """Verify SHA-256 and load an int4-compressed expert cartridge into `slot` (#566)."""
+        from aix_zero.int4_quantization import QuantizedInt4Linear
+
+        moe = _moe(model)
+        if not 0 <= int(slot) < len(moe.experts):
+            raise ValueError("Expert slot out of range")
+        path = self.cartridge_dir / str(cartridge_meta["cartridge_file"])
+        payload = path.read_bytes()
+        if hashlib.sha256(payload).hexdigest() != str(cartridge_meta["sha256"]):
+            raise ValueError("int4 cartridge SHA-256 mismatch")
+        tensors = load(payload)
+        expert = moe.experts[int(slot)]
+        restored: Dict[str, torch.Tensor] = {}
+        for k, orig in expert.state_dict().items():
+            pk = f"{k}.__packed"
+            if pk in tensors:
+                shape = tuple(int(x) for x in tensors[f"{k}.__shape"].tolist())
+                gs = int(tensors[f"{k}.__group"][0].item())
+                q = QuantizedInt4Linear(shape[1], shape[0], group_size=gs, bias=None)
+                q.packed_weight.copy_(tensors[pk])
+                q.scales.copy_(tensors[f"{k}.__scales"])
+                restored[k] = q.dequantize_weight().to(dtype=orig.dtype, device=orig.device)
+            else:
+                restored[k] = tensors[k].to(dtype=orig.dtype, device=orig.device)
+        expert.load_state_dict(restored, strict=True)
+        return {
+            "loaded": True,
+            "slot": int(slot),
+            "compression_ratio": cartridge_meta.get("compression_ratio"),
+        }
+
     def _load(self, domain: str):
         manifest = self.get_manifest()
         if domain not in manifest.get('cartridges', {}):
