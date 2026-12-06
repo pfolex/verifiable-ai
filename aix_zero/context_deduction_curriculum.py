@@ -394,10 +394,22 @@ def run_context_deduction_rlvr(
                 )
                 comp = tokenizer.decode(g_ids[len(p_ids) :], skip_special=False)
                 pred = _extract_ans(comp)
-                if pred == str(row["gold"]):
+                gold_s = str(row["gold"])
+                if pred == gold_s:
                     rew = 1.0
                 elif "<think>" in comp and "</think>" in comp and "<ans>" in comp and "</ans>" in comp:
-                    rew = 0.2
+                    if pred in ("CONFLICT", "INSUFFICIENT_EVIDENCE") and pred != gold_s:
+                        rew = -0.2
+                    else:
+                        rew = 0.2
+                        think_body = comp.split("<think>", 1)[1].split("</think>", 1)[0]
+                        if "=" in think_body:
+                            from aix_zero.architecture import evaluate_inflight_subexpr
+                            lhs = think_body.split("=", 1)[0] + "="
+                            rhs = think_body.split("=", 1)[1].strip()
+                            alu_chk = evaluate_inflight_subexpr(f"<think>{lhs}", None)
+                            if alu_chk is not None and str(alu_chk[1]) == rhs:
+                                rew = 0.35
                 else:
                     rew = 0.0
                 rollouts.append(g_ids)
@@ -502,6 +514,7 @@ def run_context_deduction_study(
     max_seq_len: int = 512,
     distractor_shards: int = 0,
     payload_weight: float = 2.5,
+    use_vocab_copy_head: bool = False,
 ) -> Dict[str, Any]:
     """Train a single-digit BPE model on Context-Grounded Deduction and measure held-out accuracy (#532, #547, #550)."""
     t0 = time.perf_counter()
@@ -535,6 +548,7 @@ def run_context_deduction_study(
         cfg = build_scaled_30m_config(tok.vocab_size, max_seq_len=msl)
     else:
         cfg = build_scaled_8m_cpu_config(tok.vocab_size, max_seq_len=msl)
+    cfg.use_vocab_copy_head = bool(use_vocab_copy_head)
 
     model = AIXZeroModel(cfg)
     resumed_from = None

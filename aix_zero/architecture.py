@@ -50,6 +50,7 @@ class AIXZeroConfig:
     use_prompt_pointer: bool = False
     pointer_temperature: float = 0.35
     use_key_ngram_conv: bool = False
+    use_vocab_copy_head: bool = False
     attention_window: Optional[int] = None
 
 
@@ -826,6 +827,59 @@ def evaluate_inflight_subexpr(
     return None
 
 
+class VocabCopyHead(nn.Module):
+    """Causal Pointer-Generator copy head blending LM distribution with input-token copying (#586)."""
+
+    def __init__(self, config: AIXZeroConfig, copy_dim: int = 64) -> None:
+        super().__init__()
+        self.copy_dim = int(copy_dim)
+        self.q_proj = nn.Linear(config.d_model, self.copy_dim, bias=False)
+        self.k_proj = nn.Linear(config.d_model, self.copy_dim, bias=False)
+        self.copy_gate = nn.Linear(config.d_model, 1, bias=True)
+        nn.init.constant_(self.copy_gate.bias, -1.5)
+
+    def forward(
+        self,
+        h_final: torch.Tensor,
+        h_enc: torch.Tensor,
+        input_ids: torch.Tensor,
+        lm_logits: torch.Tensor,
+        past_copy: Optional[Tuple[torch.Tensor, torch.Tensor]] = None,
+        return_cache: bool = False,
+    ):
+        B, T_q, _ = h_final.shape
+        q = self.q_proj(h_final)
+        k_new = self.k_proj(h_enc)
+        if past_copy is not None:
+            prev_k, prev_ids = past_copy
+            k = torch.cat([prev_k, k_new], dim=1)
+            all_ids = torch.cat([prev_ids, input_ids], dim=1)
+        else:
+            k = k_new
+            all_ids = input_ids
+        T_k = k.shape[1]
+
+        scores = torch.matmul(q, k.transpose(-2, -1)) * (self.copy_dim ** -0.5)
+        if T_q > 1 or T_k > T_q:
+            q_pos = torch.arange(T_k - T_q, T_k, device=h_final.device).unsqueeze(1)
+            k_pos = torch.arange(T_k, device=h_final.device).unsqueeze(0)
+            scores = scores.masked_fill((k_pos > q_pos).unsqueeze(0), float("-inf"))
+        scores = scores.masked_fill((all_ids == 0).unsqueeze(1), float("-inf"))
+
+        alpha = torch.nan_to_num(F.softmax(scores, dim=-1), nan=0.0)
+        p_lm = F.softmax(lm_logits, dim=-1)
+        p_copy = torch.zeros_like(p_lm)
+        p_copy.scatter_add_(2, all_ids.unsqueeze(1).expand(B, T_q, T_k), alpha)
+
+        g_copy = torch.sigmoid(self.copy_gate(h_final))
+        p_final = (1.0 - g_copy) * p_lm + g_copy * p_copy
+        log_probs = torch.log(p_final.clamp_min(1e-9))
+
+        if return_cache:
+            return log_probs, (k, all_ids)
+        return log_probs
+
+
 class AIXZeroModel(nn.Module):
     """Complete From-Scratch AIX-Zero v4 Latent-Recurrent Verifiable Model."""
 
@@ -843,6 +897,7 @@ class AIXZeroModel(nn.Module):
         self.final_norm = RMSNorm(config.d_model, config.rms_eps)
         self.lm_head = nn.Linear(config.d_model, config.vocab_size, bias=False)
         self.value_head = ValueVerificationHead(config)
+        self.vocab_copy_head = VocabCopyHead(config) if config.use_vocab_copy_head else None
 
         self.apply(self._init_weights)
         nn.init.constant_(self.latent_reasoning_core.halt_gate.bias, -0.5)
@@ -850,6 +905,8 @@ class AIXZeroModel(nn.Module):
             nn.init.constant_(self.latent_reasoning_core.memory_bank.gate.bias, -2.0)
         if config.use_prompt_pointer:
             nn.init.constant_(self.latent_reasoning_core.prompt_pointer.copy_gate.bias, -1.0)
+        if self.vocab_copy_head is not None:
+            nn.init.constant_(self.vocab_copy_head.copy_gate.bias, -1.5)
 
     def _init_weights(self, module: nn.Module) -> None:
         if isinstance(module, nn.Linear):
@@ -913,6 +970,7 @@ class AIXZeroModel(nn.Module):
         h = self.token_emb(input_ids)
         for layer in self.encoder_layers:
             h, _ = layer(h)
+        h_enc = h
 
         h, ponder_depth, moe_aux_loss = self.latent_reasoning_core(h)
 
@@ -921,6 +979,8 @@ class AIXZeroModel(nn.Module):
 
         h_norm = self.final_norm(h)
         logits = self.lm_head(h_norm)
+        if self.vocab_copy_head is not None:
+            logits = self.vocab_copy_head(h_norm, h_enc, input_ids, logits)
         value_pred = self.value_head(h)
 
         out: Dict[str, torch.Tensor] = {
@@ -1010,6 +1070,7 @@ class AIXZeroModel(nn.Module):
                 h, past_kv=(past_enc[idx] if past_enc is not None else None), return_kv=True
             )
             enc_caches.append(layer_kv)
+        h_enc = h
 
         past_rec = past_key_values["recurrent"] if past_key_values is not None else None
         h, ponder_depth, moe_aux_loss, rec_cache = self.latent_reasoning_core(
@@ -1026,8 +1087,19 @@ class AIXZeroModel(nn.Module):
 
         h_norm = self.final_norm(h)
         logits = self.lm_head(h_norm)
+        copy_cache = None
+        if self.vocab_copy_head is not None:
+            past_copy = past_key_values.get("copy") if past_key_values is not None else None
+            logits, copy_cache = self.vocab_copy_head(
+                h_norm, h_enc, input_ids, logits, past_copy=past_copy, return_cache=True
+            )
         value_pred = self.value_head(h_norm)
-        present_kv = {"encoder": enc_caches, "recurrent": rec_cache, "decoder": dec_caches}
+        present_kv = {
+            "encoder": enc_caches,
+            "recurrent": rec_cache,
+            "decoder": dec_caches,
+            "copy": copy_cache,
+        }
         return {
             "logits": logits,
             "value_pred": value_pred,

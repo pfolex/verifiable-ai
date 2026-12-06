@@ -57,6 +57,31 @@ class ReasoningBudgetTests(unittest.TestCase):
         self.assertIn("answer", sc)
         self.assertEqual(len(sc["candidates"]), 3)
 
+    def test_vocab_copy_head_parity_and_backward(self) -> None:
+        torch.manual_seed(0)
+        cfg = AIXZeroConfig(
+            vocab_size=64,
+            d_model=32,
+            n_heads=4,
+            n_kv_heads=2,
+            d_ff=64,
+            max_seq_len=32,
+            use_vocab_copy_head=True,
+        )
+        m = AIXZeroModel(cfg)
+        m.eval()
+        x = torch.tensor([[1, 5, 12, 7, 5, 19, 2]])
+        out_full = m(x, labels=x, token_weights=torch.ones_like(x, dtype=torch.float32))
+        self.assertTrue(torch.isfinite(out_full["loss"]).item())
+        _, kv = m.forward_step_cached(x[:, :-1])
+        res_step, _ = m.forward_step_cached(x[:, -1:], past_key_values=kv)
+        diff = (out_full["logits"][:, -1, :] - res_step["logits"][:, -1, :]).abs().max().item()
+        self.assertLess(diff, 1e-4)
+        m.train()
+        out_tr = m(x, labels=x, token_weights=torch.ones_like(x, dtype=torch.float32))
+        out_tr["loss"].backward()
+        self.assertIsNotNone(m.vocab_copy_head.copy_gate.weight.grad)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -72,6 +72,7 @@ Measured on `8m` (`lr=2.5e-3, batch_size=16, curriculum_schedule=True`):
 | `fp32` | 300 / 30 | `881.05 MB` | `0.9667` | `0.3667` (`after_alu: 0.3333`) | `kind_2=1.0`, `kind_5=1.0`, `kind_7=1.0`, `kind_8=0.3333` | `584.13s` |
 | `fp32` | 800 / 50 | `—` | `0.9800` | `0.3200` (`after_alu: 0.3200`) | `kind_2=0.80`, `kind_5=1.00`, `kind_7=1.00`, `kind_8=0.40` | `2099.48s` |
 | `fp32` (`payload_weight=2.5` + `self_consistency_k=3`, `#583`–`#585`) | 800 / 50 | `—` | `0.9800` | `0.3600` (`greedy: 0.3200`, `after_alu: 0.3400`, `final_loss: 0.486321`) | `kind_2=0.60`, `kind_5=1.00`, `kind_7=1.00`, `kind_8=1.00` | `1795.09s` |
+| `fp32` (`VocabCopyHead` + `payload_weight=2.5` + `rlvr_steps=60`, `#586`–`#588`) | 800+60 / 50 | `—` | `0.9400` | **`0.5000`** (`after_alu: 25/50`, `sc_k3: 0.4200`, `greedy: 0.3000`, `final_loss: 0.179848`) | `kind_0=1.00`, `kind_1=0.40`, `kind_2=1.00`, `kind_3=0.80`, `kind_4=0.80`, `kind_7=1.00` | `2769.58s` |
 | `int4-LoRA` (367,664 trainable) | 300 / 30 | `703.84 MB` | `0.8333` | `0.0000` | Freezing random `int4` weights limits from-scratch learning; use `int4-LoRA` only on pretrained checkpoints | `975.41s` |
 
 ## 8. NTK Context-Length Scaling: Full Attention vs. Sliding Window (`W=512`) (`#575`, `#579`, `#582`)
