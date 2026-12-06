@@ -63,7 +63,16 @@ Measured in isolated fresh Python processes per tier:
 | `37m` | `3,912.35 ms` | `361.51 MB` | `6.93x` | `20.14 MB` |
 | `100m_moe` | `6,962.55 ms` | `606.31 MB` | `7.00x` | `47.46 MB` |
 
-## 7. Fast Core CI Suite (33 tests via `aix_ctl.py doctor-ci`)
+## 7. 10-Kind Deduction Curriculum (`kind_0..kind_9`) — `fp32` vs. Random-Init `int4-LoRA` (`#573`)
+
+Measured on `8m` (`steps=300, lr=2.5e-3, batch_size=16, train_count=1000, eval_count=30, curriculum_schedule=True`):
+
+| Mode | Peak RSS | Format Rate | Held-out Acc | Per-Kind Highlights | Elapsed |
+|---|---:|---:|---:|---|---:|
+| `fp32` | `881.05 MB` | `0.9667` | `0.3667` (`after_alu: 0.3333`) | `kind_2=1.0`, `kind_5=1.0`, `kind_7=1.0`, `kind_8=0.3333` | `584.13s` |
+| `int4-LoRA` (367,664 trainable) | `703.84 MB` | `0.8333` | `0.0000` | Freezing random `int4` weights limits from-scratch learning; use `int4-LoRA` only on pretrained checkpoints | `975.41s` |
+
+## 8. Fast Core CI Suite (34 tests via `aix_ctl.py doctor-ci`)
 
 ```sh
 .venv-training/bin/python -m aix_zero.aix_ctl doctor-ci
