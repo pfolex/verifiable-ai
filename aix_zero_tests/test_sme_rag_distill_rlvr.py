@@ -235,6 +235,9 @@ class SMERagDistillRLVRTests(unittest.TestCase):
             hi = ret.query("trust fact", top_k=5, shard_filter="VERIFIED_MEMORY", min_confidence=0.8)
             self.assertEqual(len(hi), 1)
             self.assertIn("ans2", hi[0]["body"])
+            st = ret.stats()
+            self.assertEqual(st["shards"]["CUSTOM"], 1)
+            self.assertEqual(st["shards"]["VERIFIED_MEMORY"], 2)
 
 
 if __name__ == "__main__":

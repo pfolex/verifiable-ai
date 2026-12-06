@@ -132,11 +132,26 @@ class ContextDeductionTests(unittest.TestCase):
                 resume=True,
                 curriculum_schedule=True,
                 use_int4_lora=True,
+                activation_checkpointing=True,
             )
             self.assertEqual(resumed["resumed_from"], rep["checkpoint_path"])
             self.assertTrue(resumed["curriculum_schedule"]["enabled"])
+            self.assertTrue(resumed["activation_checkpointing"])
             self.assertEqual(resumed["grad_accum_steps"], 2)
             self.assertIsNotNone(resumed["int4_lora"])
+
+            # Verify merged int4-LoRA checkpoint is directly reloadable via resume=True (#568)
+            resumed2 = run_context_deduction_study(
+                output_dir=Path(tmp),
+                tier="8m",
+                steps=1,
+                batch_size=4,
+                train_count=12,
+                eval_count=4,
+                seed=7,
+                resume=True,
+            )
+            self.assertEqual(resumed2["resumed_from"], resumed["checkpoint_path"])
 
 
 if __name__ == "__main__":

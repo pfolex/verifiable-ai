@@ -110,6 +110,30 @@ def set_int4_weight_cache(model: nn.Module, enabled: bool = True) -> int:
     return count
 
 
+def set_int4_weight_cache_budget(model: nn.Module, *, max_cache_mb: float = 256.0) -> Dict[str, Any]:
+    """Selectively enable dequantized weight caching up to `max_cache_mb` (#570)."""
+    budget_bytes = max(0, int(float(max_cache_mb) * 1024.0 * 1024.0))
+    used_bytes = 0
+    cached_layers = 0
+    skipped_layers = 0
+    for mod in model.modules():
+        if isinstance(mod, QuantizedInt4Linear):
+            w_bytes = int(mod.out_features) * int(mod.in_features) * 4
+            if used_bytes + w_bytes <= budget_bytes:
+                mod.set_weight_cache(True)
+                used_bytes += w_bytes
+                cached_layers += 1
+            else:
+                mod.set_weight_cache(False)
+                skipped_layers += 1
+    return {
+        "max_cache_mb": float(max_cache_mb),
+        "cached_mb": round(used_bytes / (1024.0 * 1024.0), 3),
+        "cached_layers": cached_layers,
+        "skipped_layers": skipped_layers,
+    }
+
+
 def quantize_aix_model_int4(
     model: nn.Module,
     *,
@@ -226,6 +250,33 @@ class QuantizedInt4LoRALinear(nn.Module):
         out = self.base(x)
         delta = F.linear(F.linear(x.to(torch.float32), self.lora_A), self.lora_B) * self.scaling
         return out + delta.to(dtype=out.dtype)
+
+    def to_merged_linear(self) -> nn.Linear:
+        """Fold LoRA delta into dequantized base weights as a standard `nn.Linear` (#568)."""
+        lin = nn.Linear(self.base.in_features, self.base.out_features, bias=(self.base.bias is not None))
+        with torch.no_grad():
+            w = self.base.dequantize_weight() + (self.lora_B.detach().to(torch.float32) @ self.lora_A.detach().to(torch.float32)) * self.scaling
+            lin.weight.copy_(w)
+            if self.base.bias is not None and lin.bias is not None:
+                lin.bias.copy_(self.base.bias.detach().to(torch.float32))
+        return lin.to(self.lora_A.device)
+
+
+def merge_int4_lora_to_linear(model: nn.Module) -> int:
+    """Replace all `QuantizedInt4LoRALinear` modules in-place with merged `nn.Linear` layers (#568)."""
+    merged = 0
+
+    def _recurse(parent: nn.Module) -> None:
+        nonlocal merged
+        for name, child in list(parent.named_children()):
+            if isinstance(child, QuantizedInt4LoRALinear):
+                setattr(parent, name, child.to_merged_linear())
+                merged += 1
+            else:
+                _recurse(child)
+
+    _recurse(model)
+    return merged
 
 
 def apply_int4_lora(

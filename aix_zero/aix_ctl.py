@@ -270,6 +270,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_ds.add_argument("--lr", type=float, default=1e-3)
     p_ds.add_argument("--grad-accum", type=int, default=1)
     p_ds.add_argument("--int4-lora", action="store_true")
+    p_ds.add_argument("--activation-checkpointing", action="store_true")
+    p_ds.add_argument("--curriculum", action="store_true")
     p_ds.add_argument("--resume", action="store_true")
 
     p_qb = sub.add_parser("quant-bench", help="Benchmark fp32 vs int4 + native int4-LoRA across tiers (#525)")
@@ -298,6 +300,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_ri.add_argument("--jsonl", type=Path, required=True)
     p_ri.add_argument("--db", type=Path, default=Path("aix_zero/autopilot_state/sme_shards.sqlite3"))
     p_ri.add_argument("--shard-id", default=None)
+
+    p_rs = sub.add_parser("rag-stats", help="Inspect SME shard counts and SQLite DB size (#571)")
+    p_rs.add_argument("--db", type=Path, default=Path("aix_zero/autopilot_state/sme_shards.sqlite3"))
 
     sub.add_parser("doctor-ci", help="Run the fast core AIX CI unit test suite (#558)")
 
@@ -1243,6 +1248,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             lr=float(args.lr),
             grad_accum_steps=int(args.grad_accum),
             use_int4_lora=bool(args.int4_lora),
+            activation_checkpointing=bool(args.activation_checkpointing),
+            curriculum_schedule=bool(args.curriculum),
             resume=bool(args.resume),
         )
         print(json.dumps(rep, indent=2))
@@ -1360,6 +1367,12 @@ def main(argv: Optional[List[str]] = None) -> int:
         ret = SMEShardRetriever(Path(args.db))
         inserted = ret.import_jsonl(Path(args.jsonl), shard_id=args.shard_id)
         print(json.dumps({"db": str(args.db), "jsonl": str(args.jsonl), "inserted": inserted}, indent=2))
+        return 0
+
+    if args.command == "rag-stats":
+        from aix_zero.sme_shard_retriever import SMEShardRetriever
+        ret = SMEShardRetriever(Path(args.db))
+        print(json.dumps(ret.stats(), indent=2))
         return 0
 
     if args.command == "doctor-ci":

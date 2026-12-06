@@ -18,8 +18,10 @@ from aix_zero.int4_quantization import (
     benchmark_int4_vs_fp32,
     check_quantization_capabilities,
     load_safetensors_as_int4,
+    merge_int4_lora_to_linear,
     quantize_aix_model_int4,
     set_int4_weight_cache,
+    set_int4_weight_cache_budget,
 )
 from aix_zero.scaled_pretraining import build_scaled_100m_moe_config, run_scaled_30m_pretraining
 
@@ -107,6 +109,15 @@ class Int4QuantizationTests(unittest.TestCase):
         self.assertGreater(len(non_none), 0)
         self.assertTrue(all(torch.isfinite(g).all() for g in non_none))
 
+        # #568: merge int4-LoRA back to nn.Linear preserving output parity
+        with torch.no_grad():
+            pre_merge = m(ids)["logits"].flatten()
+        merged_count = merge_int4_lora_to_linear(m)
+        self.assertGreater(merged_count, 0)
+        with torch.no_grad():
+            post_merge = m(ids)["logits"].flatten()
+        self.assertTrue(torch.allclose(pre_merge, post_merge, atol=1e-5))
+
     def test_streaming_mmap_safetensors_int4_load_542(self) -> None:
         from safetensors.torch import save_file
 
@@ -145,6 +156,10 @@ class Int4QuantizationTests(unittest.TestCase):
                 c_logits = dst(ids)["logits"].flatten()
             self.assertTrue(torch.allclose(q_logits, c_logits))
             set_int4_weight_cache(dst, False)
+
+            bud = set_int4_weight_cache_budget(dst, max_cache_mb=0.05)
+            self.assertGreaterEqual(bud["cached_layers"], 1)
+            self.assertLessEqual(bud["cached_mb"], 0.05)
 
 
 if __name__ == "__main__":

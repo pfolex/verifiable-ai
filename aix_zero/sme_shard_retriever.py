@@ -293,6 +293,22 @@ class SMEShardRetriever:
             )
         return self.add_records(records)
 
+    def stats(self) -> Dict[str, Any]:
+        """Return per-shard record counts, FTS5 status, and SQLite DB size (#571)."""
+        db_bytes = self.db_path.stat().st_size if self.db_path.exists() else 0
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT shard_id, COUNT(*) FROM sme_records GROUP BY shard_id ORDER BY COUNT(*) DESC"
+            ).fetchall()
+        shards = {str(r[0]): int(r[1]) for r in rows}
+        return {
+            "db_path": str(self.db_path),
+            "db_bytes": db_bytes,
+            "fts5_enabled": self._fts5_enabled,
+            "total_records": sum(shards.values()),
+            "shards": shards,
+        }
+
     def compact(self, *, max_records: Optional[int] = None) -> Dict[str, Any]:
         """Deduplicate, optionally cap record count, rebuild FTS5, and VACUUM (#544)."""
         bytes_before = self.db_path.stat().st_size if self.db_path.exists() else 0

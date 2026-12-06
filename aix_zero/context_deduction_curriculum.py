@@ -474,6 +474,7 @@ def run_context_deduction_study(
     curriculum_schedule: bool = False,
     use_int4_lora: bool = False,
     bucket_by_length: bool = True,
+    activation_checkpointing: bool = False,
 ) -> Dict[str, Any]:
     """Train a single-digit BPE model on Context-Grounded Deduction and measure held-out accuracy (#532, #547, #550)."""
     t0 = time.perf_counter()
@@ -597,7 +598,11 @@ def run_context_deduction_study(
             w = max(len(x) for x, _ in batch)
             xb = torch.tensor([x + [0] * (w - len(x)) for x, _ in batch], dtype=torch.long)
             yb = torch.tensor([y + [0] * (w - len(y)) for _, y in batch], dtype=torch.long)
-            loss = model(xb, labels=yb)["loss"] / float(accum)
+            if activation_checkpointing:
+                from aix_zero.training_efficiency import forward_with_activation_checkpointing
+                loss = forward_with_activation_checkpointing(model, xb, labels=yb)["loss"] / float(accum)
+            else:
+                loss = model(xb, labels=yb)["loss"] / float(accum)
             loss.backward()
             step_loss += float(loss.detach().item())
         torch.nn.utils.clip_grad_norm_(trainable_params, 1.0)
@@ -610,7 +615,14 @@ def run_context_deduction_study(
     eval_after_alu = evaluate_context_deduction(model, tok, eval_rows, inflight_alu=True)
 
     from safetensors.torch import save_file
-    state = {k: v.detach().cpu().contiguous() for k, v in model.state_dict().items()}
+    if use_int4_lora:
+        import copy
+        from aix_zero.int4_quantization import merge_int4_lora_to_linear
+        save_model = copy.deepcopy(model)
+        merge_int4_lora_to_linear(save_model)
+        state = {k: v.detach().cpu().contiguous() for k, v in save_model.state_dict().items()}
+    else:
+        state = {k: v.detach().cpu().contiguous() for k, v in model.state_dict().items()}
     meta = {
         "tokenizer_vocab_size": str(tok.vocab_size),
         "max_seq_len": str(cfg.max_seq_len),
@@ -644,6 +656,7 @@ def run_context_deduction_study(
         "curriculum_schedule": {"enabled": bool(curriculum_schedule), "stage2_unlock_step": stage2_unlock_step},
         "grad_accum_steps": accum,
         "bucket_by_length": bool(bucket_by_length),
+        "activation_checkpointing": bool(activation_checkpointing),
         "int4_lora": int4_lora_rep,
         "tier": tier_l,
         "physical_parameters": model.count_parameters()["total_parameters"],
