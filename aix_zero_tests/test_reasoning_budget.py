@@ -129,6 +129,37 @@ class ReasoningBudgetTests(unittest.TestCase):
         self.assertEqual(rr["n_samples"], 4)
         self.assertIn("ast_ok", rr["candidates"][0])
 
+    def test_int8_kv_and_windowed_kv_truncation(self) -> None:
+        torch.manual_seed(0)
+        cfg = AIXZeroConfig(
+            vocab_size=64,
+            d_model=32,
+            n_heads=4,
+            n_kv_heads=2,
+            d_ff=64,
+            max_seq_len=128,
+            attention_window=8,
+            use_vocab_copy_head=True,
+        )
+        m = AIXZeroModel(cfg)
+        m.eval()
+        prompt = [1, 5, 11, 19, 23, 31, 7, 9, 13, 17, 29, 41]
+        fp_seq, _, _ = m.generate_verified(
+            prompt, eos_id=2, max_new_tokens=6, temperature=0.0, use_cache=True, use_int8_kv=False
+        )
+        q8_seq, _, _ = m.generate_verified(
+            prompt, eos_id=2, max_new_tokens=6, temperature=0.0, use_cache=True, use_int8_kv=True
+        )
+        self.assertEqual(fp_seq, q8_seq)
+        # Verify O(W) KV cache truncation bounds cached KV length to attention_window=8
+        _, kv = m.forward_step_cached(torch.tensor([prompt], dtype=torch.long))
+        self.assertEqual(kv["encoder"][0][0].shape[2], 8)
+        self.assertEqual(kv["encoder"][0][2], len(prompt))
+        bat_q8 = m.generate_batched_candidates(
+            prompt, eos_id=2, n_samples=3, max_new_tokens=6, temperature=0.35, use_int8_kv=True
+        )
+        self.assertEqual(bat_q8[0], fp_seq)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -340,20 +340,33 @@ class SMEShardRetriever:
             "bytes_after": bytes_after,
         }
 
+    def list_shards(self) -> List[str]:
+        """Return distinct `shard_id` bins currently indexed in the SQLite store (#607)."""
+        with self._connect() as conn:
+            rows = conn.execute("SELECT DISTINCT shard_id FROM sme_records ORDER BY shard_id").fetchall()
+        return [str(r[0]) for r in rows]
+
     def query(
         self,
         query_text: str,
         *,
         top_k: int = 3,
         shard_filter: Optional[str] = None,
+        shard_filters: Optional[Sequence[str]] = None,
         rerank: bool = True,
         candidate_multiplier: int = 3,
         min_confidence: Optional[float] = None,
     ) -> List[Dict[str, Any]]:
-        """Query disk-backed SME shards using FTS5 BM25 + optional char-ngram cosine reranker (#541)."""
+        """Query disk-backed SME shards using FTS5 BM25 + optional char-ngram cosine reranker (#541, #607)."""
         tokens = _tokenize(query_text)
         if not tokens or int(top_k) <= 0:
             return []
+
+        active_filters: List[str] = []
+        if shard_filter:
+            active_filters.append(str(shard_filter))
+        if shard_filters:
+            active_filters.extend(str(s) for s in shard_filters if str(s))
 
         fetch_k = int(top_k) * max(1, int(candidate_multiplier)) if rerank else int(top_k)
         candidates: List[Dict[str, Any]] = []
@@ -366,9 +379,10 @@ class SMEShardRetriever:
                 "WHERE sme_fts MATCH ?"
             )
             params: List[Any] = [fts_query]
-            if shard_filter:
-                sql += " AND r.shard_id = ?"
-                params.append(str(shard_filter))
+            if active_filters:
+                placeholders = ",".join("?" for _ in active_filters)
+                sql += f" AND r.shard_id IN ({placeholders})"
+                params.extend(active_filters)
             sql += " ORDER BY rank LIMIT ?"
             params.append(fetch_k)
             try:
@@ -392,10 +406,11 @@ class SMEShardRetriever:
         if not candidates:
             # Pure-Python BM25 fallback
             with self._connect() as conn:
-                if shard_filter:
+                if active_filters:
+                    placeholders = ",".join("?" for _ in active_filters)
                     all_rows = conn.execute(
-                        "SELECT shard_id, record_id, title, body, source FROM sme_records WHERE shard_id = ?",
-                        (str(shard_filter),),
+                        f"SELECT shard_id, record_id, title, body, source FROM sme_records WHERE shard_id IN ({placeholders})",
+                        active_filters,
                     ).fetchall()
                 else:
                     all_rows = conn.execute(
@@ -451,6 +466,62 @@ class SMEShardRetriever:
             candidates.sort(key=lambda x: x["rerank_score"], reverse=True)
 
         return candidates[: int(top_k)]
+
+    def query_routed(
+        self,
+        query_text: str,
+        *,
+        top_k: int = 3,
+        rerank: bool = True,
+        min_confidence: Optional[float] = None,
+    ) -> Dict[str, Any]:
+        """Route `query_text` to matching domain bins first; fall back to all shards if empty (#607)."""
+        available = self.list_shards()
+        routed_bins = route_query_to_bins(query_text, available)
+        hits = self.query(
+            query_text,
+            top_k=int(top_k),
+            shard_filters=(routed_bins if routed_bins else None),
+            rerank=rerank,
+            min_confidence=min_confidence,
+        )
+        if not hits and routed_bins:
+            hits = self.query(
+                query_text,
+                top_k=int(top_k),
+                rerank=rerank,
+                min_confidence=min_confidence,
+            )
+            routed_bins = []
+        return {"routed_bins": routed_bins, "hits": hits}
+
+
+_DOMAIN_BIN_KEYWORDS: Tuple[Tuple[Tuple[str, ...], Tuple[str, ...]], ...] = (
+    (("python", "ast", "code", "bug", "syntax", "repair", "def", "function", "operator"), ("code", "py", "ast")),
+    (("sql", "table", "sum", "max", "min", "count", "where", "having", "join"), ("sql", "data")),
+    (("physics", "newton", "force", "power", "watt", "volt", "ohm", "velocity", "mass", "energy", "momentum"), ("physics", "phys")),
+    (("finance", "profit", "margin", "cost", "price", "revenue", "tax", "roi", "burn", "break_even"), ("finance", "fin")),
+    (("dag", "depend", "ready", "blocked", "rate", "quorum", "sla", "disk", "port", "replica"), ("dag", "systems")),
+    (("json", "csv", "yaml", "parse", "header", "log", "extract"), ("json", "parse", "structured")),
+    (("complexity", "big-o", "algorithm", "sort", "bfs", "bst", "hash", "log"), ("complexity", "algo")),
+    (("regex", "pattern", "match", "acl", "allow", "deny", "token", "security", "cidr"), ("regex", "sec")),
+)
+
+
+def route_query_to_bins(query_text: str, available_shards: Sequence[str]) -> List[str]:
+    """Select matching `shard_id` bins for `query_text` from `available_shards` (#607)."""
+    q_low = str(query_text).lower()
+    q_toks = set(_tokenize(q_low))
+    shard_tokens: List[str] = []
+    for kw_group, shard_substrings in _DOMAIN_BIN_KEYWORDS:
+        if any((kw in q_toks or kw in q_low) for kw in kw_group):
+            shard_tokens.extend(shard_substrings)
+    if not shard_tokens:
+        return []
+    matched = [
+        s for s in available_shards if any(sub in str(s).lower() for sub in shard_tokens)
+    ]
+    return sorted(dict.fromkeys(matched))
 
 
 def format_retrieved_context(hits: Sequence[Dict[str, Any]], *, max_chars: int = 800) -> str:

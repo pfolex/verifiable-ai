@@ -348,6 +348,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_chat.add_argument("--auto-cache-mb", type=float, default=512.0)
     p_chat.add_argument("--max-seq-len", type=int, default=2048)
     p_chat.add_argument("--self-consistency", type=int, default=1)
+    p_chat.add_argument("--routed-bins", action="store_true", help="Route RAG queries to matching domain bins (#607)")
+    p_chat.add_argument("--int8-kv", action="store_true", help="Use 3.76x compressed int8 KV-cache during decoding (#608)")
 
     p_rc = sub.add_parser("rag-compact", help="Deduplicate, cap, and VACUUM SME shard SQLite DB (#544)")
     p_rc.add_argument("--db", type=Path, default=Path("aix_zero/autopilot_state/sme_shards.sqlite3"))
@@ -1444,7 +1446,16 @@ def main(argv: Optional[List[str]] = None) -> int:
         )
 
         def _answer_one(user_q: str) -> Dict[str, Any]:
-            hits = retriever.query(user_q, top_k=int(args.top_k)) if retriever is not None else []
+            routed_bins: List[str] = []
+            if retriever is not None:
+                if bool(args.routed_bins):
+                    r_res = retriever.query_routed(user_q, top_k=int(args.top_k))
+                    hits = r_res["hits"]
+                    routed_bins = r_res["routed_bins"]
+                else:
+                    hits = retriever.query(user_q, top_k=int(args.top_k))
+            else:
+                hits = []
             max_prompt_toks = max(16, int(adapter.model.config.max_seq_len) - int(args.max_new_tokens) - 4)
             ctx_lines: List[str] = []
             for h in hits:
@@ -1467,12 +1478,27 @@ def main(argv: Optional[List[str]] = None) -> int:
                     inflight_alu=not bool(args.no_alu),
                 )
                 out = {"completion": sc["completion"], "votes": sc["votes"]}
+            elif bool(args.int8_kv):
+                p_ids = adapter.tokenizer.encode(full_prompt, add_bos=True, add_eos=False)
+                g_ids, _, _ = adapter.model.generate_verified(
+                    p_ids,
+                    adapter.tokenizer.eos_id,
+                    max_new_tokens=int(args.max_new_tokens),
+                    temperature=0.0,
+                    tokenizer=adapter.tokenizer,
+                    inflight_alu=not bool(args.no_alu),
+                    use_cache=True,
+                    use_int8_kv=True,
+                )
+                out = {"completion": adapter.tokenizer.decode(g_ids[len(p_ids) :], skip_special=False)}
             else:
                 out = adapter.generate(
                     full_prompt,
                     max_new_tokens=int(args.max_new_tokens),
                     inflight_alu=not bool(args.no_alu),
                 )
+            if routed_bins:
+                out["routed_bins"] = routed_bins
             mem_id = None
             if args.save_memory and retriever is not None and out.get("completion"):
                 mem_id = retriever.record_verified_memory(

@@ -15,7 +15,7 @@ from aix_zero.expertise_atlas import (
     build_expertise_atlas_rows,
     seed_expertise_atlas_shards,
 )
-from aix_zero.sme_shard_retriever import SMEShardRetriever
+from aix_zero.sme_shard_retriever import SMEShardRetriever, route_query_to_bins
 
 
 class ExpertiseAtlasTests(unittest.TestCase):
@@ -38,6 +38,12 @@ class ExpertiseAtlasTests(unittest.TestCase):
             store = SMEShardRetriever(db_path)
             hits = store.query("physics_engineering newton_force", top_k=3)
             self.assertGreaterEqual(len(hits), 1)
+            # #607: Bin-scoped routing isolates domain shards
+            bins_py = route_query_to_bins("Fix python AST operator bug", store.list_shards())
+            self.assertEqual(bins_py, ["atlas_code_ast"])
+            routed_res = store.query_routed("Compute physics force from mass", top_k=3)
+            self.assertEqual(routed_res["routed_bins"], ["atlas_physics_engineering"])
+            self.assertTrue(all(h["shard_id"] == "atlas_physics_engineering" for h in routed_res["hits"]))
 
     def test_expertise_atlas_cli_smoke(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

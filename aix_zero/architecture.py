@@ -155,7 +155,10 @@ class GroupedQueryAttention(nn.Module):
         return_kv: bool = False,
     ):
         B, T, _ = x.shape
-        past_len = int(past_kv[0].shape[2]) if past_kv is not None else 0
+        if past_kv is not None:
+            past_len = int(past_kv[2]) if len(past_kv) >= 3 else int(past_kv[0].shape[2])
+        else:
+            past_len = 0
         q = self.q_proj(x).view(B, T, self.n_heads, self.head_dim).transpose(1, 2)
         k = self.k_proj(x).view(B, T, self.n_kv_heads, self.head_dim).transpose(1, 2)
         v = self.v_proj(x).view(B, T, self.n_kv_heads, self.head_dim).transpose(1, 2)
@@ -166,11 +169,15 @@ class GroupedQueryAttention(nn.Module):
         if past_kv is not None:
             k = torch.cat([past_kv[0], k], dim=2)
             v = torch.cat([past_kv[1], v], dim=2)
-        present_kv = (k, v)
+        win = getattr(self, "attention_window", None)
+        if win is not None and int(win) > 0 and k.shape[2] > int(win):
+            w_keep = int(win)
+            present_kv = (k[:, :, -w_keep:, :], v[:, :, -w_keep:, :], past_len + T)
+        else:
+            present_kv = (k, v)
 
         k_attn = k.repeat_interleave(self.num_queries_per_kv, dim=1) if self.num_queries_per_kv > 1 else k
         v_attn = v.repeat_interleave(self.num_queries_per_kv, dim=1) if self.num_queries_per_kv > 1 else v
-        win = getattr(self, "attention_window", None)
 
         if win is not None and int(win) > 0:
             w = int(win)
@@ -1139,8 +1146,11 @@ class AIXZeroModel(nn.Module):
         tokenizer=None,
         inflight_alu: bool = False,
         use_cache: bool = True,
+        use_int8_kv: bool = False,
     ) -> Tuple[List[int], float, float]:
-        """Generates reasoning trace + answer with optional In-Flight ALU Interception & KV-cache."""
+        """Generates reasoning trace + answer with optional In-Flight ALU, KV-cache, and int8 KV (#608)."""
+        if use_int8_kv:
+            from aix_zero.decoding_stages import dequantize_past_kv_int8, quantize_past_kv_int8
         self.eval()
         device = next(self.parameters()).device
         best_ids: List[int] = []
@@ -1158,7 +1168,10 @@ class AIXZeroModel(nn.Module):
             while steps_taken < max_new_tokens and seq.shape[1] < self.config.max_seq_len:
                 if use_cache:
                     step_in = seq if past_kv is None else seq[:, -1:]
-                    res, past_kv = self.forward_step_cached(step_in, past_key_values=past_kv)
+                    kv_in = dequantize_past_kv_int8(past_kv) if (use_int8_kv and past_kv is not None) else past_kv
+                    res, past_kv = self.forward_step_cached(step_in, past_key_values=kv_in)
+                    if use_int8_kv:
+                        past_kv = quantize_past_kv_int8(past_kv)
                 else:
                     res = self.forward(seq)
                 last_res = res
@@ -1237,8 +1250,9 @@ class AIXZeroModel(nn.Module):
         n_samples: int = 3,
         max_new_tokens: int = 80,
         temperature: float = 0.35,
+        use_int8_kv: bool = False,
     ) -> List[List[int]]:
-        """Prefill prompt once and decode K candidates in parallel via shared prefix KV-cache (#594)."""
+        """Prefill prompt once and decode K candidates in parallel via shared prefix KV-cache (#594, #608)."""
         self.eval()
         k = max(1, int(n_samples))
         device = next(self.parameters()).device
@@ -1246,8 +1260,13 @@ class AIXZeroModel(nn.Module):
         if prompt_t.shape[1] >= self.config.max_seq_len or int(max_new_tokens) <= 0:
             return [list(prompt_ids) for _ in range(k)]
 
+        if use_int8_kv:
+            from aix_zero.decoding_stages import dequantize_past_kv_int8, quantize_past_kv_int8
+
         res, past_kv = self.forward_step_cached(prompt_t)
         past_kv = self._expand_kv_cache(past_kv, k)
+        if use_int8_kv:
+            past_kv = quantize_past_kv_int8(past_kv)
         first_logits = res["logits"][:, -1, :].expand(k, -1)
 
         def _sample_row(logits_row: torch.Tensor, row_idx: int) -> int:
@@ -1268,7 +1287,10 @@ class AIXZeroModel(nn.Module):
         cur_len = len(prompt_ids) + 1
         while steps_taken < int(max_new_tokens) and cur_len < self.config.max_seq_len and not all(finished):
             step_in = torch.tensor([[tid] for tid in next_ids], dtype=torch.long, device=device)
-            res, past_kv = self.forward_step_cached(step_in, past_key_values=past_kv)
+            kv_in = dequantize_past_kv_int8(past_kv) if use_int8_kv else past_kv
+            res, past_kv = self.forward_step_cached(step_in, past_key_values=kv_in)
+            if use_int8_kv:
+                past_kv = quantize_past_kv_int8(past_kv)
             step_logits = res["logits"][:, -1, :]
             new_next: List[int] = []
             for i in range(k):
