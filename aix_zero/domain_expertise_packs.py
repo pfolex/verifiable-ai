@@ -38,6 +38,8 @@ DOMAIN_NAMES: Tuple[str, ...] = (
     "code_repair",
     "json_extract",
     "complexity_big_o",
+    "regex_match",
+    "finance_margin",
 )
 
 
@@ -92,6 +94,20 @@ def seed_domain_expertise_shards(db_path: Path) -> int:
             "record_id": "big_o_rules",
             "title": "Algorithm Time Complexity",
             "body": "Halving search => O(log n); nested loops => O(n^2); single loop => O(n); dict lookup => O(1).",
+            "source": "domain_expertise_packs",
+        },
+        {
+            "shard_id": "domain_regex",
+            "record_id": "regex_rules",
+            "title": "Pattern Validation",
+            "body": "Check prefix and exact 2-digit suffix for ^prefix-[0-9]{2}$; return MATCH or NO_MATCH.",
+            "source": "domain_expertise_packs",
+        },
+        {
+            "shard_id": "domain_finance",
+            "record_id": "finance_margin_rules",
+            "title": "Operating Profit Formula",
+            "body": "profit = price * qty - cost (verify revenue before subtracting fixed cost).",
             "source": "domain_expertise_packs",
         },
     ]
@@ -218,7 +234,7 @@ def build_domain_expertise_rows(
             prompt = f"{ctx}\nQ:JSON: Extract port for {k1}?"
             comp = f"<think>{k1}.port={v1}</think><ans>{v1}</ans>"
             gold = str(v1)
-        else:
+        elif dom == "complexity_big_o":
             # complexity_big_o: classify algorithm time complexity
             a, b = _pick_tags(2)
             pat_idx = (idx // len(DOMAIN_NAMES)) % 4
@@ -242,6 +258,41 @@ def build_domain_expertise_rows(
             prompt = f"{ctx}\nQ:Complexity: Big-O time?"
             comp = f"<think>pattern={pat}</think><ans>{bigo}</ans>"
             gold = bigo
+        elif dom == "regex_match":
+            pref, other_pref = _pick_tags(2)
+            digits = rng.randint(10, 99)
+            is_match = (idx % 2 == 0)
+            if is_match:
+                cand = f"{pref}-{digits}"
+                reason = f"{pref}=={pref}&2digits"
+                ans = "MATCH"
+            else:
+                cand = f"{other_pref}-{digits}" if (idx % 4 == 1) else f"{pref}-{digits}x"
+                reason = f"mismatch:{cand}"
+                ans = "NO_MATCH"
+            ctx = (
+                f"[SME_SHARD_CONTEXT]\n"
+                f"- (PATTERN): ^{pref}-[0-9]{{2}}$\n"
+                f"- (INPUT): {cand}\n"
+                f"[/SME_SHARD_CONTEXT]"
+            )
+            prompt = f"{ctx}\nQ:Regex: Does input match?"
+            comp = f"<think>{reason}</think><ans>{ans}</ans>"
+            gold = ans
+        else:
+            # finance_margin: profit = price * qty - cost
+            price = rng.randint(10, 30)
+            qty = rng.randint(3, 12)
+            cost = rng.randint(5, price * qty - 1)
+            ans = price * qty - cost
+            ctx = (
+                f"[SME_SHARD_CONTEXT]\n"
+                f"- (FINANCE): price={price}; qty={qty}; cost={cost}; profit=price*qty-cost\n"
+                f"[/SME_SHARD_CONTEXT]"
+            )
+            prompt = f"{ctx}\nQ:Finance: Compute profit?"
+            comp = f"<think>{price}*{qty}-{cost}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
 
         rows.append({"prompt": prompt, "completion": comp, "gold": gold, "domain": dom})
     return rows

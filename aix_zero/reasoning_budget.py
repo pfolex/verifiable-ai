@@ -295,7 +295,7 @@ def generate_verified_reranked(
                 ast_ok = False
 
         score = (
-            (0.6 if i == 0 else 0.0)
+            (1.8 if i == 0 else 0.0)
             + (1.5 if has_fmt else 0.2)
             + (1.0 if type_ok else -0.8)
             + (1.2 if alu_ok else 0.0)
