@@ -320,6 +320,15 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_dom.add_argument("--pretrained-tokenizer", type=Path, default=None)
     p_dom.add_argument("--output-dir", type=Path, default=None)
 
+    p_atlas = sub.add_parser("expertise-atlas", help="Train & evaluate 80-skill Multi-Domain Expertise Atlas (#605, #606)")
+    p_atlas.add_argument("--tier", choices=["8m", "37m", "100m_moe"], default="8m")
+    p_atlas.add_argument("--steps", type=int, default=400)
+    p_atlas.add_argument("--lr", type=float, default=2e-3)
+    p_atlas.add_argument("--batch-size", type=int, default=12)
+    p_atlas.add_argument("--train-count", type=int, default=800)
+    p_atlas.add_argument("--eval-count", type=int, default=80)
+    p_atlas.add_argument("--output-dir", type=Path, default=None)
+
     p_qb = sub.add_parser("quant-bench", help="Benchmark fp32 vs int4 + native int4-LoRA across tiers (#525)")
     p_qb.add_argument("--tier", choices=["8m", "37m", "100m_moe"], default="8m")
     p_qb.add_argument("--group-size", type=int, default=32)
@@ -1367,6 +1376,21 @@ def main(argv: Optional[List[str]] = None) -> int:
             use_int4_lora=bool(args.int4_lora),
             pretrained_checkpoint=args.pretrained_checkpoint,
             pretrained_tokenizer=args.pretrained_tokenizer,
+        )
+        print(json.dumps(rep, indent=2))
+        return 0
+
+    if args.command == "expertise-atlas":
+        from aix_zero.expertise_atlas import run_expertise_atlas_study
+        out_dir = args.output_dir if args.output_dir is not None else (ctrl.state_dir / "expertise_atlas")
+        rep = run_expertise_atlas_study(
+            output_dir=Path(out_dir),
+            tier=str(args.tier),
+            steps=int(args.steps),
+            lr=float(args.lr),
+            batch_size=int(args.batch_size),
+            train_count=int(args.train_count),
+            eval_count=int(args.eval_count),
         )
         print(json.dumps(rep, indent=2))
         return 0

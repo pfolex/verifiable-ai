@@ -1,0 +1,76 @@
+"""Unit and CLI tests for the 80-skill Multi-Domain Expertise Atlas (#605, #606)."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+from aix_zero.expertise_atlas import (
+    ALL_ATLAS_SKILLS,
+    DISCIPLINES,
+    build_expertise_atlas_rows,
+    seed_expertise_atlas_shards,
+)
+from aix_zero.sme_shard_retriever import SMEShardRetriever
+
+
+class ExpertiseAtlasTests(unittest.TestCase):
+    def test_eighty_skills_and_disjoint_splits(self) -> None:
+        self.assertEqual(len(DISCIPLINES), 8)
+        self.assertEqual(len(ALL_ATLAS_SKILLS), 80)
+        train_rows = build_expertise_atlas_rows("train", count=160, seed=202)
+        eval_rows = build_expertise_atlas_rows("heldout_eval", count=80, seed=8888)
+        self.assertEqual({(r["discipline"], r["skill"]) for r in eval_rows}, set(ALL_ATLAS_SKILLS))
+        train_text = " ".join(r["prompt"] + " " + r["completion"] for r in train_rows)
+        for tag in ("alpha", "omega", "delta", "kappa", "sigma", "gamma", "zeta", "theta", "lambda", "tau"):
+            self.assertNotIn(f"={tag}", train_text)
+            self.assertNotIn(f'"{tag}"', train_text)
+
+    def test_seed_eighty_atlas_shards(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db_path = Path(tmp) / "atlas.sqlite3"
+            inserted = seed_expertise_atlas_shards(db_path)
+            self.assertEqual(inserted, 80)
+            store = SMEShardRetriever(db_path)
+            hits = store.query("physics_engineering newton_force", top_k=3)
+            self.assertGreaterEqual(len(hits), 1)
+
+    def test_expertise_atlas_cli_smoke(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = Path(tmp) / "atlas"
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "aix_zero.aix_ctl",
+                    "expertise-atlas",
+                    "--tier",
+                    "8m",
+                    "--steps",
+                    "2",
+                    "--batch-size",
+                    "4",
+                    "--train-count",
+                    "80",
+                    "--eval-count",
+                    "8",
+                    "--output-dir",
+                    str(out_dir),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=150,
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+            rep = json.loads(proc.stdout)
+            self.assertEqual(rep["skills_count"], 80)
+            self.assertEqual(set(rep["eval_after_alu"]["per_discipline"].keys()), set(DISCIPLINES))
+            self.assertTrue(Path(rep["checkpoint_path"]).exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

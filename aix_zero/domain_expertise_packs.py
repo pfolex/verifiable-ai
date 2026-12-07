@@ -280,18 +280,19 @@ def build_domain_expertise_rows(
             comp = f"<think>{reason}</think><ans>{ans}</ans>"
             gold = ans
         else:
-            # finance_margin: profit = price * qty - cost
+            # finance_margin: profit = price * qty - cost (2-step ';' trace for In-Flight ALU)
             price = rng.randint(10, 30)
             qty = rng.randint(3, 12)
-            cost = rng.randint(5, price * qty - 1)
-            ans = price * qty - cost
+            rev = price * qty
+            cost = rng.randint(5, rev - 1)
+            ans = rev - cost
             ctx = (
                 f"[SME_SHARD_CONTEXT]\n"
                 f"- (FINANCE): price={price}; qty={qty}; cost={cost}; profit=price*qty-cost\n"
                 f"[/SME_SHARD_CONTEXT]"
             )
             prompt = f"{ctx}\nQ:Finance: Compute profit?"
-            comp = f"<think>{price}*{qty}-{cost}={ans}</think><ans>{ans}</ans>"
+            comp = f"<think>{price}*{qty}={rev};{rev}-{cost}={ans}</think><ans>{ans}</ans>"
             gold = str(ans)
 
         rows.append({"prompt": prompt, "completion": comp, "gold": gold, "domain": dom})
