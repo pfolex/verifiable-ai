@@ -220,22 +220,45 @@ def generate_verified_reranked(
     n_samples: int = 8,
     temperature: float = 0.35,
     verifier_mode: str = "auto",
+    inflight_alu: bool = True,
 ) -> Dict[str, Any]:
-    """Batched prefix-KV candidate generation + symbolic ALU/AST/type reranking (#597)."""
+    """Batched prefix-KV candidate generation + symbolic ALU/AST/type reranking (#597, #601)."""
     import ast
     from collections import defaultdict
     from aix_zero.architecture import evaluate_inflight_subexpr
+    from aix_zero.context_deduction_curriculum import _sample_rollout
 
     model.eval()
     p_ids = tokenizer.encode(prompt, add_bos=True, add_eos=False)
     k = max(1, int(n_samples))
-    raw_seqs = model.generate_batched_candidates(
-        p_ids,
-        tokenizer.eos_id,
-        n_samples=k,
-        max_new_tokens=int(max_new_tokens),
-        temperature=float(temperature),
-    )
+    if inflight_alu:
+        alu_greedy = _sample_rollout(
+            model,
+            tokenizer,
+            p_ids,
+            max_new_tokens=int(max_new_tokens),
+            temperature=0.0,
+            inflight_alu=True,
+        )
+        if k > 1:
+            sampled = model.generate_batched_candidates(
+                p_ids,
+                tokenizer.eos_id,
+                n_samples=k - 1,
+                max_new_tokens=int(max_new_tokens),
+                temperature=float(temperature),
+            )
+            raw_seqs = [alu_greedy] + sampled
+        else:
+            raw_seqs = [alu_greedy]
+    else:
+        raw_seqs = model.generate_batched_candidates(
+            p_ids,
+            tokenizer.eos_id,
+            n_samples=k,
+            max_new_tokens=int(max_new_tokens),
+            temperature=float(temperature),
+        )
 
     expected_type = _infer_expected_answer_type(prompt)
     is_code = str(verifier_mode).lower() == "ast" or "Q:Code:" in str(prompt)

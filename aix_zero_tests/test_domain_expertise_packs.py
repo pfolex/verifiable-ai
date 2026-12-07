@@ -35,7 +35,7 @@ class DomainExpertisePacksTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             db_path = Path(tmp) / "domain_shards.sqlite3"
             inserted = seed_domain_expertise_shards(db_path)
-            self.assertEqual(inserted, 5)
+            self.assertEqual(inserted, 7)
             store = SMEShardRetriever(db_path)
             hits = store.query("Newton Second Law Force mass", top_k=2)
             self.assertGreaterEqual(len(hits), 1)
@@ -62,9 +62,9 @@ class DomainExpertisePacksTests(unittest.TestCase):
                     "--batch-size",
                     "4",
                     "--train-count",
-                    "16",
+                    "24",
                     "--eval-count",
-                    "8",
+                    "12",
                     "--rerank-k",
                     "2",
                     "--output-dir",

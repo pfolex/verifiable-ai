@@ -31,7 +31,14 @@ from aix_zero.scaled_pretraining import (
 from aix_zero.sme_shard_retriever import SMEShardRetriever
 
 
-DOMAIN_NAMES: Tuple[str, ...] = ("physics_units", "sql_agg", "dag_deps", "code_repair")
+DOMAIN_NAMES: Tuple[str, ...] = (
+    "physics_units",
+    "sql_agg",
+    "dag_deps",
+    "code_repair",
+    "json_extract",
+    "complexity_big_o",
+)
 
 
 def seed_domain_expertise_shards(db_path: Path) -> int:
@@ -71,6 +78,20 @@ def seed_domain_expertise_shards(db_path: Path) -> int:
             "record_id": "code_repair_rules",
             "title": "AST Expression Repair",
             "body": "Repair operator bugs (+, -, *) to satisfy the stated Python specification.",
+            "source": "domain_expertise_packs",
+        },
+        {
+            "shard_id": "domain_json",
+            "record_id": "json_extract_rules",
+            "title": "Structured JSON Field Extraction",
+            "body": "Match the exact record id in JSON shards and extract its numeric or string field without mixing noise rows.",
+            "source": "domain_expertise_packs",
+        },
+        {
+            "shard_id": "domain_complexity",
+            "record_id": "big_o_rules",
+            "title": "Algorithm Time Complexity",
+            "body": "Halving search => O(log n); nested loops => O(n^2); single loop => O(n); dict lookup => O(1).",
             "source": "domain_expertise_packs",
         },
     ]
@@ -161,7 +182,7 @@ def build_domain_expertise_rows(
                 comp = f"<think>{c}=PENDING</think><ans>BLOCKED</ans>"
                 gold = "BLOCKED"
             prompt = f"{ctx}\nQ:DAG: Status of {a}?"
-        else:
+        elif dom == "code_repair":
             # code_repair: fix wrong operator in Python expression
             var_name = _pick_tags(1)[0]
             c = rng.randint(2, 25)
@@ -185,6 +206,42 @@ def build_domain_expertise_rows(
             prompt = f"{ctx}\nQ:CodeRepair: Fix expression?"
             comp = f"<think>{think}</think><ans>{fixed}</ans>"
             gold = fixed
+        elif dom == "json_extract":
+            k1, k2, k3 = _pick_tags(3)
+            v1, v2 = rng.randint(1000, 9999), rng.randint(1000, 9999)
+            ctx = (
+                f"[SME_SHARD_CONTEXT]\n"
+                f'- (JSON): {{"id": "{k1}", "port": {v1}, "env": "{k2}"}}\n'
+                f'- (NOISE): {{"id": "{k3}", "port": {v2}}}\n'
+                f"[/SME_SHARD_CONTEXT]"
+            )
+            prompt = f"{ctx}\nQ:JSON: Extract port for {k1}?"
+            comp = f"<think>{k1}.port={v1}</think><ans>{v1}</ans>"
+            gold = str(v1)
+        else:
+            # complexity_big_o: classify algorithm time complexity
+            a, b = _pick_tags(2)
+            pat_idx = (idx // len(DOMAIN_NAMES)) % 4
+            if pat_idx == 0:
+                code = f"while {a}<={b}: {a}=({a}+{b})//2"
+                pat, bigo = "halving", "O(log n)"
+            elif pat_idx == 1:
+                code = f"for i in {a}: for j in {b}: s+=1"
+                pat, bigo = "nested_loop", "O(n^2)"
+            elif pat_idx == 2:
+                code = f"for x in {a}: total+=x"
+                pat, bigo = "single_loop", "O(n)"
+            else:
+                code = f"return {a}.get({b}, 0)"
+                pat, bigo = "hash_get", "O(1)"
+            ctx = (
+                f"[SME_SHARD_CONTEXT]\n"
+                f"- (CODE): {code}\n"
+                f"[/SME_SHARD_CONTEXT]"
+            )
+            prompt = f"{ctx}\nQ:Complexity: Big-O time?"
+            comp = f"<think>pattern={pat}</think><ans>{bigo}</ans>"
+            gold = bigo
 
         rows.append({"prompt": prompt, "completion": comp, "gold": gold, "domain": dom})
     return rows
@@ -230,6 +287,7 @@ def evaluate_domain_expertise(
                 max_new_tokens=int(max_new_tokens),
                 n_samples=int(rerank_k),
                 verifier_mode=("ast" if dom == "code_repair" else "auto"),
+                inflight_alu=bool(inflight_alu),
             )
             comp = str(rr["completion"])
             pred = str(rr["answer"])
@@ -401,7 +459,7 @@ def run_domain_expertise_study(
 
     eval_after_alu = evaluate_domain_expertise(model, tok, eval_rows, inflight_alu=True, rerank_k=1)
     eval_after_rerank = (
-        evaluate_domain_expertise(model, tok, eval_rows, inflight_alu=False, rerank_k=int(rerank_k))
+        evaluate_domain_expertise(model, tok, eval_rows, inflight_alu=True, rerank_k=int(rerank_k))
         if int(rerank_k) > 1
         else None
     )
