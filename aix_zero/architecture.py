@@ -830,13 +830,18 @@ def evaluate_inflight_subexpr(
 
 
 class VocabCopyHead(nn.Module):
-    """Causal Pointer-Generator copy head blending LM distribution with input-token copying (#586)."""
+    """4-head Causal Induction Pointer-Generator copy head (#586, #593)."""
 
-    def __init__(self, config: AIXZeroConfig, copy_dim: int = 64) -> None:
+    def __init__(self, config: AIXZeroConfig, copy_dim: int = 64, n_copy_heads: int = 4) -> None:
         super().__init__()
         self.copy_dim = int(copy_dim)
-        self.q_proj = nn.Linear(config.d_model, self.copy_dim, bias=False)
-        self.k_proj = nn.Linear(config.d_model, self.copy_dim, bias=False)
+        self.n_copy_heads = int(n_copy_heads)
+        self.head_dim = max(1, self.copy_dim // self.n_copy_heads)
+        proj_dim = self.n_copy_heads * self.head_dim
+        self.q_proj = nn.Linear(config.d_model, proj_dim, bias=False)
+        self.k_proj = nn.Linear(config.d_model, proj_dim, bias=False)
+        self.prev_k_proj = nn.Linear(config.d_model, proj_dim, bias=False)
+        self.head_mixer = nn.Linear(config.d_model, self.n_copy_heads, bias=True)
         self.copy_gate = nn.Linear(config.d_model, 1, bias=True)
         nn.init.constant_(self.copy_gate.bias, -1.5)
 
@@ -846,29 +851,39 @@ class VocabCopyHead(nn.Module):
         h_enc: torch.Tensor,
         input_ids: torch.Tensor,
         lm_logits: torch.Tensor,
-        past_copy: Optional[Tuple[torch.Tensor, torch.Tensor]] = None,
+        past_copy: Optional[Tuple[torch.Tensor, torch.Tensor, torch.Tensor]] = None,
         return_cache: bool = False,
     ):
         B, T_q, _ = h_final.shape
-        q = self.q_proj(h_final)
-        k_new = self.k_proj(h_enc)
         if past_copy is not None:
-            prev_k, prev_ids = past_copy
-            k = torch.cat([prev_k, k_new], dim=1)
+            prev_k, prev_ids, last_h_enc = past_copy
+            h_enc_prev = torch.cat([last_h_enc, h_enc[:, :-1, :]], dim=1)
+        else:
+            prev_k, prev_ids = None, None
+            h_enc_prev = F.pad(h_enc[:, :-1, :], (0, 0, 1, 0))
+
+        q = self.q_proj(h_final).view(B, T_q, self.n_copy_heads, self.head_dim).transpose(1, 2)
+        k_new = self.k_proj(h_enc) + self.prev_k_proj(h_enc_prev)
+        if prev_k is not None and prev_ids is not None:
+            k_all = torch.cat([prev_k, k_new], dim=1)
             all_ids = torch.cat([prev_ids, input_ids], dim=1)
         else:
-            k = k_new
+            k_all = k_new
             all_ids = input_ids
-        T_k = k.shape[1]
+        T_k = k_all.shape[1]
+        k = k_all.view(B, T_k, self.n_copy_heads, self.head_dim).transpose(1, 2)
 
-        scores = torch.matmul(q, k.transpose(-2, -1)) * (self.copy_dim ** -0.5)
+        scores = torch.matmul(q, k.transpose(-2, -1)) * (self.head_dim ** -0.5)
         if T_q > 1 or T_k > T_q:
             q_pos = torch.arange(T_k - T_q, T_k, device=h_final.device).unsqueeze(1)
             k_pos = torch.arange(T_k, device=h_final.device).unsqueeze(0)
-            scores = scores.masked_fill((k_pos > q_pos).unsqueeze(0), float("-inf"))
-        scores = scores.masked_fill((all_ids == 0).unsqueeze(1), float("-inf"))
+            scores = scores.masked_fill((k_pos > q_pos).view(1, 1, T_q, T_k), float("-inf"))
+        scores = scores.masked_fill((all_ids == 0).view(B, 1, 1, T_k), float("-inf"))
 
-        alpha = torch.nan_to_num(F.softmax(scores, dim=-1), nan=0.0)
+        alpha_heads = torch.nan_to_num(F.softmax(scores, dim=-1), nan=0.0)
+        head_w = F.softmax(self.head_mixer(h_final), dim=-1).transpose(1, 2).unsqueeze(-1)
+        alpha = (alpha_heads * head_w).sum(dim=1)
+
         p_lm = F.softmax(lm_logits, dim=-1)
         p_copy = torch.zeros_like(p_lm)
         p_copy.scatter_add_(2, all_ids.unsqueeze(1).expand(B, T_q, T_k), alpha)
@@ -878,7 +893,7 @@ class VocabCopyHead(nn.Module):
         log_probs = torch.log(p_final.clamp_min(1e-9))
 
         if return_cache:
-            return log_probs, (k, all_ids)
+            return log_probs, (k_all, all_ids, h_enc[:, -1:, :])
         return log_probs
 
 
