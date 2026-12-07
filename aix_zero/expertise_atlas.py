@@ -277,7 +277,7 @@ def build_expertise_atlas_rows(
             ans = rev - c
             ctx = f"[SME_SHARD_CONTEXT]\n- (FIN): price={p}; qty={q}; cost={c}; net=price*qty-cost\n[/SME_SHARD_CONTEXT]"
             prompt = f"{ctx}\nQ:Finance({skill}): Compute net?"
-            comp = f"<think>{p}*{q}={rev};{rev}-{c}={ans}</think><ans>{ans}</ans>"
+            comp = f"<think>fin:{p}*{q}={rev};{rev}-{c}={ans}</think><ans>{ans}</ans>"
             gold = str(ans)
 
         rows.append({"prompt": prompt, "completion": comp, "gold": gold, "discipline": disc, "skill": skill})

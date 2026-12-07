@@ -1186,7 +1186,8 @@ class AIXZeroModel(nn.Module):
                 seq = torch.cat([seq, next_token], dim=1)
                 steps_taken += 1
                 tok_id = int(next_token.item())
-                if tok_id == eos_id:
+                end_ans_id = getattr(tokenizer, "end_ans_id", None) if tokenizer is not None else None
+                if tok_id == eos_id or (end_ans_id is not None and tok_id == int(end_ans_id)):
                     break
 
                 if inflight_alu and tokenizer is not None:
