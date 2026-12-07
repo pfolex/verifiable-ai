@@ -282,6 +282,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_ds.add_argument("--curriculum", action="store_true")
     p_ds.add_argument("--max-seq-len", type=int, default=512)
     p_ds.add_argument("--distractor-shards", type=int, default=0)
+    p_ds.add_argument("--pretrained-checkpoint", type=Path, default=None)
+    p_ds.add_argument("--pretrained-tokenizer", type=Path, default=None)
+    p_ds.add_argument("--device", choices=["auto", "cpu", "mps", "cuda"], default="cpu")
     p_ds.add_argument("--resume", action="store_true")
 
     p_diag = sub.add_parser("diagnose-reasoning", help="Run per-kind failure-mode diagnostics on a deduction checkpoint (#589-#592)")
@@ -292,6 +295,17 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_diag.add_argument("--self-consistency", type=int, default=1)
     p_diag.add_argument("--no-copy-head", action="store_true")
     p_diag.add_argument("--no-alu", action="store_true")
+
+    p_srl = sub.add_parser("surgical-rlvr", help="Diagnose weak kinds and run targeted RLVR burst (#598)")
+    p_srl.add_argument("--checkpoint", type=Path, required=True)
+    p_srl.add_argument("--tokenizer", type=Path, required=True)
+    p_srl.add_argument("--output-dir", type=Path, default=None)
+    p_srl.add_argument("--tier", choices=["8m", "37m", "100m_moe"], default="8m")
+    p_srl.add_argument("--eval-count", type=int, default=50)
+    p_srl.add_argument("--train-count", type=int, default=400)
+    p_srl.add_argument("--rlvr-steps", type=int, default=60)
+    p_srl.add_argument("--weak-threshold", type=float, default=0.75)
+    p_srl.add_argument("--no-copy-head", action="store_true")
 
     p_qb = sub.add_parser("quant-bench", help="Benchmark fp32 vs int4 + native int4-LoRA across tiers (#525)")
     p_qb.add_argument("--tier", choices=["8m", "37m", "100m_moe"], default="8m")
@@ -1286,6 +1300,9 @@ def main(argv: Optional[List[str]] = None) -> int:
             curriculum_schedule=bool(args.curriculum),
             max_seq_len=int(args.max_seq_len),
             distractor_shards=int(args.distractor_shards),
+            pretrained_checkpoint=args.pretrained_checkpoint,
+            pretrained_tokenizer=args.pretrained_tokenizer,
+            device=str(args.device),
             resume=bool(args.resume),
         )
         print(json.dumps(rep, indent=2))
@@ -1301,6 +1318,23 @@ def main(argv: Optional[List[str]] = None) -> int:
             use_vocab_copy_head=not bool(args.no_copy_head),
             inflight_alu=not bool(args.no_alu),
             self_consistency_k=int(args.self_consistency),
+        )
+        print(json.dumps(rep, indent=2))
+        return 0
+
+    if args.command == "surgical-rlvr":
+        from aix_zero.reasoning_diagnostics import run_targeted_rlvr_from_diagnostics
+        out_dir = args.output_dir if args.output_dir is not None else (ctrl.state_dir / "surgical_rlvr")
+        rep = run_targeted_rlvr_from_diagnostics(
+            checkpoint_path=Path(args.checkpoint),
+            tokenizer_path=Path(args.tokenizer),
+            output_dir=Path(out_dir),
+            tier=str(args.tier),
+            eval_count=int(args.eval_count),
+            train_count=int(args.train_count),
+            rlvr_steps=int(args.rlvr_steps),
+            weak_threshold=float(args.weak_threshold),
+            use_vocab_copy_head=not bool(args.no_copy_head),
         )
         print(json.dumps(rep, indent=2))
         return 0

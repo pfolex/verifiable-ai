@@ -104,6 +104,56 @@ class AixCtlReasoningTests(unittest.TestCase):
             self.assertIn("failure_counts", diag)
             self.assertIn("recommendations", diag)
 
+            # #595 + #596: Pretrained backbone adaptation with int4-LoRA + device='auto'
+            adapt_dir = Path(tmp) / "adapt_int4"
+            adapt_rep = run_context_deduction_study(
+                output_dir=adapt_dir,
+                tier="8m",
+                steps=2,
+                batch_size=4,
+                train_count=12,
+                eval_count=5,
+                use_int4_lora=True,
+                use_vocab_copy_head=True,
+                pretrained_checkpoint=ckpt,
+                pretrained_tokenizer=tok_path,
+                device="auto",
+            )
+            self.assertEqual(adapt_rep["resumed_from"], str(ckpt))
+            self.assertIsNotNone(adapt_rep["int4_lora"])
+
+            # #598: Surgical RLVR CLI from diagnostics
+            srl_dir = Path(tmp) / "surgical"
+            proc_srl = subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "aix_zero.aix_ctl",
+                    "surgical-rlvr",
+                    "--checkpoint",
+                    str(ckpt),
+                    "--tokenizer",
+                    str(tok_path),
+                    "--output-dir",
+                    str(srl_dir),
+                    "--tier",
+                    "8m",
+                    "--eval-count",
+                    "5",
+                    "--train-count",
+                    "20",
+                    "--rlvr-steps",
+                    "2",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
+            self.assertEqual(proc_srl.returncode, 0, msg=proc_srl.stderr)
+            srl = json.loads(proc_srl.stdout)
+            self.assertIn("weak_kinds_targeted", srl)
+            self.assertTrue(Path(srl["checkpoint_path"]).exists())
+
     def test_char_identifiers_preserves_eval_keys_across_splits(self) -> None:
         train_rows = build_context_deduction_rows("train", count=40, seed=42)
         tok = AIXSubwordTokenizer.train_from_texts(

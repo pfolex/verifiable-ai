@@ -528,12 +528,18 @@ def run_context_deduction_study(
     recurrent_warmup: bool = False,
     num_workers: int = 1,
     hard_oversample: bool = False,
+    pretrained_checkpoint: Optional[Path] = None,
+    pretrained_tokenizer: Optional[Path] = None,
+    device: str = "cpu",
 ) -> Dict[str, Any]:
     """Train a single-digit BPE model on Context-Grounded Deduction and measure held-out accuracy (#532, #547, #550)."""
+    from aix_zero.scaled_pretraining import select_training_device
+
     t0 = time.perf_counter()
     out_dir = Path(output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     torch.manual_seed(int(seed))
+    target_device = select_training_device(str(device))
 
     train_rows = build_context_deduction_rows("train", count=int(train_count), seed=int(seed), distractor_shards=int(distractor_shards))
     eval_rows = build_context_deduction_rows("heldout_eval", count=int(eval_count), seed=9999, distractor_shards=int(distractor_shards))
@@ -543,7 +549,10 @@ def run_context_deduction_study(
     best_ckpt_path = out_dir / "aix_zero_best_eval.safetensors"
     opt_path = out_dir / "optimizer_state.pt"
 
-    if resume and tok_path.exists():
+    if pretrained_tokenizer is not None and Path(pretrained_tokenizer).exists():
+        tok = AIXSubwordTokenizer.load(Path(pretrained_tokenizer))
+        tok.save(tok_path)
+    elif resume and tok_path.exists():
         tok = AIXSubwordTokenizer.load(tok_path)
     else:
         tok = AIXSubwordTokenizer.train_from_texts(
@@ -567,10 +576,19 @@ def run_context_deduction_study(
     model = AIXZeroModel(cfg)
     model.set_expert_dispatch(str(dispatch_mode))
     resumed_from = None
-    if resume and ckpt_path.exists():
+    if pretrained_checkpoint is not None and Path(pretrained_checkpoint).exists():
         from safetensors.torch import load_file
-        model.load_state_dict(load_file(str(ckpt_path)))
+        model.load_state_dict(load_file(str(pretrained_checkpoint)), strict=False)
+        resumed_from = str(pretrained_checkpoint)
+    elif resume and ckpt_path.exists():
+        from safetensors.torch import load_file
+        model.load_state_dict(load_file(str(ckpt_path)), strict=False)
         resumed_from = str(ckpt_path)
+
+    if target_device.type != "cpu" and not cfg.use_moe:
+        model.to(target_device)
+    else:
+        target_device = torch.device("cpu")
 
     eval_before = evaluate_context_deduction(model, tok, eval_rows)
 
@@ -703,9 +721,9 @@ def run_context_deduction_study(
                     batch = easy_batches[e_idx]
                     e_idx += 1
                 w = max(len(x) for x, _, _ in batch)
-                xb = torch.tensor([x + [0] * (w - len(x)) for x, _, _ in batch], dtype=torch.long)
-                yb = torch.tensor([y + [0] * (w - len(y)) for _, y, _ in batch], dtype=torch.long)
-                wb = torch.tensor([tw + [0.0] * (w - len(tw)) for _, _, tw in batch], dtype=torch.float32)
+                xb = torch.tensor([x + [0] * (w - len(x)) for x, _, _ in batch], dtype=torch.long, device=target_device)
+                yb = torch.tensor([y + [0] * (w - len(y)) for _, y, _ in batch], dtype=torch.long, device=target_device)
+                wb = torch.tensor([tw + [0.0] * (w - len(tw)) for _, _, tw in batch], dtype=torch.float32, device=target_device)
                 micro_batches.append((xb, yb, wb))
 
             if dp_trainer is not None:

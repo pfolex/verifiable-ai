@@ -234,3 +234,103 @@ def run_reasoning_diagnostics(
     rep["inflight_alu"] = bool(inflight_alu)
     rep["self_consistency_k"] = int(self_consistency_k)
     return rep
+
+
+def run_targeted_rlvr_from_diagnostics(
+    checkpoint_path: Path,
+    tokenizer_path: Path,
+    output_dir: Path,
+    *,
+    tier: str = "8m",
+    eval_count: int = 50,
+    train_count: int = 400,
+    rlvr_steps: int = 60,
+    weak_threshold: float = 0.75,
+    use_vocab_copy_head: bool = True,
+    seed: int = 42,
+) -> Dict[str, Any]:
+    """Diagnose weak kinds, run surgical stratified RLVR with 20% anchor retention, and re-evaluate (#598)."""
+    import random
+    from safetensors.torch import load_file, save_file
+    from aix_zero.architecture import AIXZeroModel
+    from aix_zero.bpe_tokenizer import AIXSubwordTokenizer
+    from aix_zero.context_deduction_curriculum import (
+        build_context_deduction_rows,
+        run_context_deduction_rlvr,
+    )
+    from aix_zero.scaled_pretraining import (
+        build_scaled_8m_cpu_config,
+        build_scaled_30m_config,
+        build_scaled_100m_moe_config,
+    )
+
+    out_dir = Path(output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    before = run_reasoning_diagnostics(
+        checkpoint_path,
+        tokenizer_path,
+        tier=tier,
+        eval_count=int(eval_count),
+        use_vocab_copy_head=bool(use_vocab_copy_head),
+        inflight_alu=True,
+    )
+    weak_kinds = sorted(
+        k for k, v in before["per_kind"].items() if float(v.get("accuracy", 0.0)) < float(weak_threshold)
+    )
+
+    tok = AIXSubwordTokenizer.load(Path(tokenizer_path))
+    tier_l = str(tier).lower()
+    if tier_l == "100m_moe":
+        cfg = build_scaled_100m_moe_config(tok.vocab_size, max_seq_len=512)
+    elif tier_l == "37m":
+        cfg = build_scaled_30m_config(tok.vocab_size, max_seq_len=512)
+    else:
+        cfg = build_scaled_8m_cpu_config(tok.vocab_size, max_seq_len=512)
+    cfg.use_vocab_copy_head = bool(use_vocab_copy_head)
+
+    model = AIXZeroModel(cfg)
+    model.load_state_dict(load_file(str(checkpoint_path)), strict=False)
+
+    all_train = build_context_deduction_rows("train", count=int(train_count), seed=int(seed))
+    rng = random.Random(int(seed))
+    if weak_kinds:
+        weak_set = set(weak_kinds)
+        weak_rows = [r for r in all_train if r["kind"] in weak_set]
+        strong_rows = [r for r in all_train if r["kind"] not in weak_set]
+        anchor_n = max(1, int(0.25 * len(weak_rows))) if strong_rows else 0
+        anchor_rows = rng.sample(strong_rows, min(anchor_n, len(strong_rows))) if anchor_n > 0 else []
+        targeted_rows = weak_rows + anchor_rows
+    else:
+        targeted_rows = all_train
+
+    rlvr_rep = run_context_deduction_rlvr(
+        model,
+        tok,
+        targeted_rows,
+        rlvr_steps=int(rlvr_steps),
+    )
+
+    out_ckpt = out_dir / "aix_zero_surgical_rlvr.safetensors"
+    out_tok = out_dir / "bpe_tokenizer.json"
+    save_file({k: v.detach().cpu().contiguous() for k, v in model.state_dict().items()}, str(out_ckpt))
+    tok.save(out_tok)
+
+    after = run_reasoning_diagnostics(
+        out_ckpt,
+        out_tok,
+        tier=tier,
+        eval_count=int(eval_count),
+        use_vocab_copy_head=bool(use_vocab_copy_head),
+        inflight_alu=True,
+    )
+    return {
+        "weak_kinds_targeted": weak_kinds,
+        "targeted_train_rows": len(targeted_rows),
+        "rlvr": rlvr_rep,
+        "accuracy_before": before["accuracy"],
+        "accuracy_after": after["accuracy"],
+        "before_per_kind": before["per_kind"],
+        "after_per_kind": after["per_kind"],
+        "checkpoint_path": str(out_ckpt),
+        "tokenizer_path": str(out_tok),
+    }

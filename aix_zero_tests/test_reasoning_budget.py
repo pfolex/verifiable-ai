@@ -12,6 +12,7 @@ from aix_zero.context_deduction_curriculum import build_context_deduction_rows
 from aix_zero.reasoning_budget import (
     evaluate_budget_pareto,
     generate_self_consistent,
+    generate_verified_reranked,
     route_reasoning_budget,
 )
 
@@ -103,6 +104,30 @@ class ReasoningBudgetTests(unittest.TestCase):
         )
         self.assertEqual(len(batched), 4)
         self.assertEqual(batched[0], greedy_seq)
+        tok_ast = AIXSubwordTokenizer.train_from_texts(
+            ["Q:Code: Linear: x+1<ans>x+1</ans>"], target_vocab_size=140
+        )
+        m_ast = AIXZeroModel(
+            AIXZeroConfig(
+                vocab_size=tok_ast.vocab_size,
+                d_model=32,
+                n_heads=4,
+                n_kv_heads=2,
+                d_ff=64,
+                max_seq_len=64,
+                use_vocab_copy_head=True,
+            )
+        )
+        rr = generate_verified_reranked(
+            m_ast,
+            tok_ast,
+            "Q:Code: Linear: x+1<ans>",
+            n_samples=4,
+            max_new_tokens=10,
+            verifier_mode="ast",
+        )
+        self.assertEqual(rr["n_samples"], 4)
+        self.assertIn("ast_ok", rr["candidates"][0])
 
 
 if __name__ == "__main__":

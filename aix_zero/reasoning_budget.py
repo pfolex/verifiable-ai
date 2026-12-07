@@ -211,6 +211,96 @@ def generate_self_consistent(
     }
 
 
+def generate_verified_reranked(
+    model: AIXZeroModel,
+    tokenizer,
+    prompt: str,
+    *,
+    max_new_tokens: int = 64,
+    n_samples: int = 8,
+    temperature: float = 0.35,
+    verifier_mode: str = "auto",
+) -> Dict[str, Any]:
+    """Batched prefix-KV candidate generation + symbolic ALU/AST/type reranking (#597)."""
+    import ast
+    from collections import defaultdict
+    from aix_zero.architecture import evaluate_inflight_subexpr
+
+    model.eval()
+    p_ids = tokenizer.encode(prompt, add_bos=True, add_eos=False)
+    k = max(1, int(n_samples))
+    raw_seqs = model.generate_batched_candidates(
+        p_ids,
+        tokenizer.eos_id,
+        n_samples=k,
+        max_new_tokens=int(max_new_tokens),
+        temperature=float(temperature),
+    )
+
+    expected_type = _infer_expected_answer_type(prompt)
+    is_code = str(verifier_mode).lower() == "ast" or "Q:Code:" in str(prompt)
+    votes: Dict[str, float] = defaultdict(float)
+    best_by_ans: Dict[str, str] = {}
+    candidates: List[Dict[str, Any]] = []
+
+    for i, g_ids in enumerate(raw_seqs):
+        comp = tokenizer.decode(g_ids[len(p_ids) :], skip_special=False)
+        has_fmt = "<think>" in comp and "</think>" in comp and "<ans>" in comp and "</ans>" in comp
+        ans = (
+            comp.split("<ans>", 1)[1].split("</ans>", 1)[0].strip()
+            if "<ans>" in comp and "</ans>" in comp
+            else comp.strip()
+        )
+        type_ok = _matches_expected_type(ans, expected_type)
+
+        alu_ok = False
+        if "<think>" in comp and "</think>" in comp:
+            think_body = comp.split("<think>", 1)[1].split("</think>", 1)[0]
+            if "=" in think_body:
+                lhs = think_body.split("=", 1)[0] + "="
+                rhs = think_body.split("=", 1)[1].strip()
+                alu_chk = evaluate_inflight_subexpr(f"<think>{lhs}", None)
+                if alu_chk is not None and str(alu_chk[1]) == rhs:
+                    alu_ok = True
+
+        ast_ok: Optional[bool] = None
+        if is_code:
+            try:
+                ast.parse(ans, mode="eval")
+                ast_ok = bool(ans)
+            except Exception:
+                ast_ok = False
+
+        score = (
+            (0.6 if i == 0 else 0.0)
+            + (1.5 if has_fmt else 0.2)
+            + (1.0 if type_ok else -0.8)
+            + (1.2 if alu_ok else 0.0)
+            + ((1.5 if ast_ok else -1.0) if ast_ok is not None else 0.0)
+        )
+        weight = max(0.05, score)
+        votes[ans] += weight
+        best_by_ans.setdefault(ans, comp)
+        candidates.append({
+            "sample": i,
+            "ans": ans,
+            "format_ok": has_fmt,
+            "type_ok": type_ok,
+            "alu_ok": alu_ok,
+            "ast_ok": ast_ok,
+            "weight": round(weight, 3),
+        })
+
+    chosen_ans = max(votes.items(), key=lambda kv: kv[1])[0]
+    return {
+        "answer": chosen_ans,
+        "completion": best_by_ans[chosen_ans],
+        "n_samples": k,
+        "votes": dict(votes),
+        "candidates": candidates,
+    }
+
+
 def evaluate_budget_pareto(
     model: AIXZeroModel,
     tokenizer,
