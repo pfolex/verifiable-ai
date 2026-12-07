@@ -1,5 +1,5 @@
 import unittest
-from aix_zero.train_ai_coding import curriculum, interpret, correct
+from aix_zero.train_ai_coding import curriculum, interpret, correct, run_scaled_ai_coding_study
 
 
 class CodingTests(unittest.TestCase):
@@ -19,6 +19,11 @@ class CodingTests(unittest.TestCase):
         for source in ('__import__("os")', 'x.__class__', '[x for x in []]',
                        '2**100000', '1/0', '1e999', 'True', 'unknown', 'x'*129):
             self.assertFalse(correct(source, 'x'))
+
+    def test_scaled_ai_coding_study_smoke(self):
+        rep = run_scaled_ai_coding_study(steps=2, batch_size=4)
+        self.assertEqual(rep['total'], 12)
+        self.assertEqual(rep['steps'], 2)
 
 
 if __name__ == '__main__':

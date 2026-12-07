@@ -878,7 +878,8 @@ class VocabCopyHead(nn.Module):
             q_pos = torch.arange(T_k - T_q, T_k, device=h_final.device).unsqueeze(1)
             k_pos = torch.arange(T_k, device=h_final.device).unsqueeze(0)
             scores = scores.masked_fill((k_pos > q_pos).view(1, 1, T_q, T_k), float("-inf"))
-        scores = scores.masked_fill((all_ids == 0).view(B, 1, 1, T_k), float("-inf"))
+        # Never copy <pad> (0) or <bos> (1) tokens into generated outputs
+        scores = scores.masked_fill((all_ids <= 1).view(B, 1, 1, T_k), float("-inf"))
 
         alpha_heads = torch.nan_to_num(F.softmax(scores, dim=-1), nan=0.0)
         head_w = F.softmax(self.head_mixer(h_final), dim=-1).transpose(1, 2).unsqueeze(-1)

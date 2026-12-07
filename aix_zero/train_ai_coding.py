@@ -160,5 +160,112 @@ def main():
     print('Report:', args.output/'report.json')
 
 
+def run_scaled_ai_coding_study(
+    *,
+    steps: int = 240,
+    lr: float = 2e-3,
+    batch_size: int = 16,
+    digit_weight: float = 2.0,
+    use_vocab_copy_head: bool = True,
+    seed: int = 42,
+):
+    """Train 8m + 4-head Induction VocabCopyHead on disjoint coding templates (#490)."""
+    import torch
+    from aix_zero.architecture import AIXZeroModel
+    from aix_zero.bpe_tokenizer import AIXSubwordTokenizer
+    from aix_zero.scaled_pretraining import build_scaled_8m_cpu_config
+
+    torch.manual_seed(int(seed))
+    dev = curriculum('development')
+    k_pool = [k for k in range(1, 9) for _ in range(2)] + list(range(13, 33))
+    train = []
+    for idx, k in enumerate(k_pool):
+        for skill, question, answer in (
+            ('sgd', f'SGD: w minus {k} times lr times g.', f'w-{k}*lr*g'),
+            ('linear', f'Linear: {k} times x plus b.', f'{k}*x+b'),
+            ('lora', f'LoRA: base plus {k}/r times a times b.', f'base+{k}/r*a*b'),
+        ):
+            train.append(
+                dict(
+                    id=f'aug-{idx}-{skill}-{k}',
+                    skill=skill,
+                    prompt='Q:Code:' + question + ' Python expression:<ans>',
+                    answer=answer,
+                )
+            )
+
+    tok = AIXSubwordTokenizer.train_from_texts(
+        [r['prompt'] + r['answer'] + '</ans>' for r in train],
+        target_vocab_size=220,
+        split_digits=True,
+    )
+    cfg = build_scaled_8m_cpu_config(tok.vocab_size, max_seq_len=128)
+    cfg.use_vocab_copy_head = bool(use_vocab_copy_head)
+    model = AIXZeroModel(cfg)
+    model.set_expert_dispatch('sparse')
+
+    digit_ids = {tok.token_to_id[str(d)] for d in range(10) if str(d) in tok.token_to_id}
+    enc = []
+    for row in train:
+        p = tok.encode(row['prompt'], add_bos=True, add_eos=False)
+        t = tok.encode(row['answer'] + '</ans>', add_bos=False, add_eos=True)
+        tw = [float(digit_weight) if tid in digit_ids else 1.0 for tid in t]
+        enc.append((p + t, [0] * len(p) + t, [0.0] * len(p) + tw))
+
+    total_steps = max(1, int(steps))
+    warmup = max(1, int(0.10 * total_steps))
+    min_lr = float(lr) * 0.05
+    opt = torch.optim.AdamW(model.parameters(), lr=float(lr), weight_decay=0.01)
+    model.train()
+    mb = max(1, min(int(batch_size), len(enc)))
+    last_loss = 0.0
+    for step_idx in range(total_steps):
+        if step_idx < warmup:
+            cur_lr = float(lr) * float(step_idx + 1) / float(warmup)
+        else:
+            prog = float(step_idx - warmup) / float(max(1, total_steps - warmup))
+            cur_lr = min_lr + 0.5 * (float(lr) - min_lr) * (1.0 + math.cos(math.pi * prog))
+        for pg in opt.param_groups:
+            pg['lr'] = cur_lr
+        idx = torch.randperm(len(enc))[:mb].tolist()
+        batch = [enc[i] for i in idx]
+        w = max(len(x) for x, _, _ in batch)
+        xb = torch.tensor([x + [0] * (w - len(x)) for x, _, _ in batch], dtype=torch.long)
+        yb = torch.tensor([y + [0] * (w - len(y)) for _, y, _ in batch], dtype=torch.long)
+        wb = torch.tensor([tw + [0.0] * (w - len(tw)) for _, _, tw in batch], dtype=torch.float32)
+        opt.zero_grad(set_to_none=True)
+        loss = model(xb, labels=yb, token_weights=wb)['loss']
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        opt.step()
+        last_loss = float(loss.detach())
+
+    model.eval()
+    rows = []
+    with torch.no_grad():
+        for row in dev:
+            ids = tok.encode(row['prompt'], add_bos=True, add_eos=False)
+            gen = []
+            past_kv = None
+            for _ in range(24):
+                step_in = torch.tensor([ids]) if past_kv is None else torch.tensor([[ids[-1]]])
+                res, past_kv = model.forward_step_cached(step_in, past_key_values=past_kv)
+                tok_id = int(res['logits'][0, -1].argmax())
+                ids.append(tok_id)
+                if tok_id in (tok.end_ans_id, tok.eos_id):
+                    break
+                gen.append(tok_id)
+            ans = tok.decode(gen)
+            rows.append(dict(id=row['id'], skill=row['skill'], output=ans, correct=correct(ans, row['answer'])))
+
+    return {
+        'steps': total_steps,
+        'final_loss': round(last_loss, 6),
+        'correct': sum(1 for r in rows if r['correct']),
+        'total': len(rows),
+        'rows': rows,
+    }
+
+
 if __name__ == '__main__':
     main()
