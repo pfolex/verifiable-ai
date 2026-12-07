@@ -307,6 +307,19 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_srl.add_argument("--weak-threshold", type=float, default=0.75)
     p_srl.add_argument("--no-copy-head", action="store_true")
 
+    p_dom = sub.add_parser("domain-expertise", help="Train/adapt & evaluate 4-domain SME expertise packs (#599, #600)")
+    p_dom.add_argument("--tier", choices=["8m", "37m", "100m_moe"], default="8m")
+    p_dom.add_argument("--steps", type=int, default=200)
+    p_dom.add_argument("--lr", type=float, default=2e-3)
+    p_dom.add_argument("--batch-size", type=int, default=12)
+    p_dom.add_argument("--train-count", type=int, default=400)
+    p_dom.add_argument("--eval-count", type=int, default=40)
+    p_dom.add_argument("--rerank-k", type=int, default=4)
+    p_dom.add_argument("--int4-lora", action="store_true")
+    p_dom.add_argument("--pretrained-checkpoint", type=Path, default=None)
+    p_dom.add_argument("--pretrained-tokenizer", type=Path, default=None)
+    p_dom.add_argument("--output-dir", type=Path, default=None)
+
     p_qb = sub.add_parser("quant-bench", help="Benchmark fp32 vs int4 + native int4-LoRA across tiers (#525)")
     p_qb.add_argument("--tier", choices=["8m", "37m", "100m_moe"], default="8m")
     p_qb.add_argument("--group-size", type=int, default=32)
@@ -1335,6 +1348,25 @@ def main(argv: Optional[List[str]] = None) -> int:
             rlvr_steps=int(args.rlvr_steps),
             weak_threshold=float(args.weak_threshold),
             use_vocab_copy_head=not bool(args.no_copy_head),
+        )
+        print(json.dumps(rep, indent=2))
+        return 0
+
+    if args.command == "domain-expertise":
+        from aix_zero.domain_expertise_packs import run_domain_expertise_study
+        out_dir = args.output_dir if args.output_dir is not None else (ctrl.state_dir / "domain_expertise")
+        rep = run_domain_expertise_study(
+            output_dir=Path(out_dir),
+            tier=str(args.tier),
+            steps=int(args.steps),
+            lr=float(args.lr),
+            batch_size=int(args.batch_size),
+            train_count=int(args.train_count),
+            eval_count=int(args.eval_count),
+            rerank_k=int(args.rerank_k),
+            use_int4_lora=bool(args.int4_lora),
+            pretrained_checkpoint=args.pretrained_checkpoint,
+            pretrained_tokenizer=args.pretrained_tokenizer,
         )
         print(json.dumps(rep, indent=2))
         return 0
