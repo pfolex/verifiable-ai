@@ -152,8 +152,9 @@ def generate_self_consistent(
     n_samples: int = 3,
     temperature: float = 0.35,
     inflight_alu: bool = True,
+    batched: bool = True,
 ) -> Dict[str, Any]:
-    """Sample `n_samples` ALU-verified traces and type-aware majority-vote `<ans>` (#584, #590)."""
+    """Sample `n_samples` ALU-verified traces and type-aware majority-vote `<ans>` (#584, #590, #594)."""
     from collections import defaultdict
     from aix_zero.context_deduction_curriculum import _sample_rollout
 
@@ -165,16 +166,28 @@ def generate_self_consistent(
     best_by_ans: Dict[str, str] = {}
     candidates: List[Dict[str, Any]] = []
 
-    for i in range(k):
-        t = 0.0 if i == 0 else float(temperature)
-        g_ids = _sample_rollout(
-            model,
-            tokenizer,
+    if batched and not inflight_alu and k > 1:
+        raw_seqs = model.generate_batched_candidates(
             p_ids,
+            tokenizer.eos_id,
+            n_samples=k,
             max_new_tokens=int(max_new_tokens),
-            temperature=t,
-            inflight_alu=bool(inflight_alu),
+            temperature=float(temperature),
         )
+    else:
+        raw_seqs = [
+            _sample_rollout(
+                model,
+                tokenizer,
+                p_ids,
+                max_new_tokens=int(max_new_tokens),
+                temperature=(0.0 if i == 0 else float(temperature)),
+                inflight_alu=bool(inflight_alu),
+            )
+            for i in range(k)
+        ]
+
+    for i, g_ids in enumerate(raw_seqs):
         comp = tokenizer.decode(g_ids[len(p_ids) :], skip_special=False)
         has_fmt = "<think>" in comp and "</think>" in comp and "<ans>" in comp and "</ans>" in comp
         ans = comp.split("<ans>", 1)[1].split("</ans>", 1)[0].strip() if "<ans>" in comp and "</ans>" in comp else comp.strip()

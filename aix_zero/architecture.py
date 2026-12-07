@@ -1214,6 +1214,78 @@ class AIXZeroModel(nn.Module):
 
         return best_ids, best_value, best_ponder
 
+    @staticmethod
+    def _expand_kv_cache(obj: Any, k: int) -> Any:
+        if obj is None:
+            return None
+        if isinstance(obj, torch.Tensor):
+            return obj.expand(k, *obj.shape[1:]).contiguous()
+        if isinstance(obj, tuple):
+            return tuple(AIXZeroModel._expand_kv_cache(x, k) for x in obj)
+        if isinstance(obj, list):
+            return [AIXZeroModel._expand_kv_cache(x, k) for x in obj]
+        if isinstance(obj, dict):
+            return {key: AIXZeroModel._expand_kv_cache(val, k) for key, val in obj.items()}
+        return obj
+
+    @torch.no_grad()
+    def generate_batched_candidates(
+        self,
+        prompt_ids: List[int],
+        eos_id: int,
+        *,
+        n_samples: int = 3,
+        max_new_tokens: int = 80,
+        temperature: float = 0.35,
+    ) -> List[List[int]]:
+        """Prefill prompt once and decode K candidates in parallel via shared prefix KV-cache (#594)."""
+        self.eval()
+        k = max(1, int(n_samples))
+        device = next(self.parameters()).device
+        prompt_t = torch.tensor([list(prompt_ids)], dtype=torch.long, device=device)
+        if prompt_t.shape[1] >= self.config.max_seq_len or int(max_new_tokens) <= 0:
+            return [list(prompt_ids) for _ in range(k)]
+
+        res, past_kv = self.forward_step_cached(prompt_t)
+        past_kv = self._expand_kv_cache(past_kv, k)
+        first_logits = res["logits"][:, -1, :].expand(k, -1)
+
+        def _sample_row(logits_row: torch.Tensor, row_idx: int) -> int:
+            if row_idx == 0 or float(temperature) <= 0.0:
+                return int(torch.argmax(logits_row).item())
+            probs = F.softmax(logits_row / float(temperature), dim=-1)
+            return int(torch.multinomial(probs, num_samples=1).item())
+
+        seqs: List[List[int]] = [list(prompt_ids) for _ in range(k)]
+        finished = [False] * k
+        next_ids = [_sample_row(first_logits[i], i) for i in range(k)]
+        for i, tid in enumerate(next_ids):
+            seqs[i].append(tid)
+            if tid == int(eos_id):
+                finished[i] = True
+
+        steps_taken = 1
+        cur_len = len(prompt_ids) + 1
+        while steps_taken < int(max_new_tokens) and cur_len < self.config.max_seq_len and not all(finished):
+            step_in = torch.tensor([[tid] for tid in next_ids], dtype=torch.long, device=device)
+            res, past_kv = self.forward_step_cached(step_in, past_key_values=past_kv)
+            step_logits = res["logits"][:, -1, :]
+            new_next: List[int] = []
+            for i in range(k):
+                if finished[i]:
+                    new_next.append(int(eos_id))
+                    continue
+                tid = _sample_row(step_logits[i], i)
+                seqs[i].append(tid)
+                if tid == int(eos_id):
+                    finished[i] = True
+                new_next.append(tid)
+            next_ids = new_next
+            steps_taken += 1
+            cur_len += 1
+
+        return seqs
+
 
 @torch.no_grad()
 def profile_moe_dispatch_breakdown(

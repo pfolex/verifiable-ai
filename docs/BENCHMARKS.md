@@ -89,6 +89,9 @@ Measured on `8m` (`aix_ctl.py context-bench --tier 8m`):
 | `8,192` | `24,988.68 ms` | `506.28 MB` | `20,549.49 ms` | `496.73 MB` | **`1.22x` faster** |
 | `16,384` | `79,659.14 ms` | `760.77 MB` | `49,445.71 ms` | `756.82 MB` | **`1.61x` faster** |
 
+- **Batched Prefix-KV Self-Consistency (`8m`, `K=16`, `prompt=256`, `max_new_tokens=32`, `#594`):** Sequential KV-cached `24.016s` → Batched prefix-KV **`5.585s`** (**`4.30x` faster** with exact greedy parity).
+- **`int4` Cached Generation (`8m`, `prompt=256`, `max_new_tokens=64`):** Uncached `24.117s` → Weight-cached + KV-cached **`2.969s`** (**`8.12x` faster**).
+
 ## 9. Fast Core CI Suite (35+ tests via `aix_ctl.py doctor-ci`)
 
 ```sh

@@ -82,6 +82,28 @@ class ReasoningBudgetTests(unittest.TestCase):
         out_tr["loss"].backward()
         self.assertIsNotNone(m.vocab_copy_head.copy_gate.weight.grad)
 
+    def test_batched_prefix_kv_candidates_matches_greedy(self) -> None:
+        torch.manual_seed(0)
+        cfg = AIXZeroConfig(
+            vocab_size=64,
+            d_model=32,
+            n_heads=4,
+            n_kv_heads=2,
+            d_ff=64,
+            max_seq_len=64,
+            use_vocab_copy_head=True,
+        )
+        m = AIXZeroModel(cfg)
+        prompt = [1, 7, 15, 22, 9]
+        greedy_seq, _, _ = m.generate_verified(
+            prompt, eos_id=2, max_new_tokens=12, num_candidates=1, temperature=0.0, use_cache=True
+        )
+        batched = m.generate_batched_candidates(
+            prompt, eos_id=2, n_samples=4, max_new_tokens=12, temperature=0.35
+        )
+        self.assertEqual(len(batched), 4)
+        self.assertEqual(batched[0], greedy_seq)
+
 
 if __name__ == "__main__":
     unittest.main()
