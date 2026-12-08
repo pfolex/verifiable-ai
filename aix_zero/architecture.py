@@ -243,6 +243,7 @@ class PromptPointerAttention(nn.Module):
         self.head_dim = config.d_model // config.n_heads
         self.temperature = config.pointer_temperature
         self.use_key_ngram_conv = config.use_key_ngram_conv
+        self.attention_window = config.attention_window
         self.norm_q = RMSNorm(config.d_model, config.rms_eps)
         self.norm_kv = RMSNorm(config.d_model, config.rms_eps)
         if self.use_key_ngram_conv:
@@ -277,7 +278,10 @@ class PromptPointerAttention(nn.Module):
         return_kv: bool = False,
     ):
         B, T, D = h.shape
-        past_len = int(past_kv[0].shape[2]) if past_kv is not None else 0
+        if past_kv is not None:
+            past_len = int(past_kv[3]) if len(past_kv) >= 4 else int(past_kv[0].shape[2])
+        else:
+            past_len = 0
         q = self.q_proj(self.norm_q(h)).view(B, T, self.n_heads, self.head_dim).transpose(1, 2)
         kv_in = self.norm_kv(h_anchor)
         if self.use_key_ngram_conv:
@@ -305,7 +309,12 @@ class PromptPointerAttention(nn.Module):
         if past_kv is not None:
             k = torch.cat([past_kv[0], k], dim=2)
             v = torch.cat([past_kv[1], v], dim=2)
-        present_kv = (k, v, new_tail)
+        win = getattr(self, "attention_window", None)
+        if win is not None and int(win) > 0 and k.shape[2] > int(win):
+            w_keep = int(win)
+            present_kv = (k[:, :, -w_keep:, :], v[:, :, -w_keep:, :], new_tail, past_len + T)
+        else:
+            present_kv = (k, v, new_tail)
 
         if past_len == 0:
             copied = F.scaled_dot_product_attention(q, k, v, is_causal=True)
@@ -313,8 +322,9 @@ class PromptPointerAttention(nn.Module):
             copied = F.scaled_dot_product_attention(q, k, v, is_causal=False)
         else:
             total_k = k.shape[2]
+            past_k_len = total_k - T
             mask = torch.ones((T, total_k), dtype=torch.bool, device=q.device)
-            mask[:, past_len:] = torch.tril(torch.ones((T, T), dtype=torch.bool, device=q.device))
+            mask[:, past_k_len:] = torch.tril(torch.ones((T, T), dtype=torch.bool, device=q.device))
             copied = F.scaled_dot_product_attention(q, k, v, attn_mask=mask)
 
         copied = copied.transpose(1, 2).contiguous().view(B, T, D)
@@ -409,6 +419,12 @@ class MixtureOfReasoningExperts(nn.Module):
         """
         flat_x = x.reshape(-1, x.shape[-1])
         assignments = top_idx.reshape(-1, self.top_k)
+        if not torch.is_grad_enabled() and flat_x.shape[0] == 1:
+            weights_flat = top_vals.reshape(-1, self.top_k)[0]
+            out_1 = x.new_zeros((1, x.shape[-1]))
+            for r, e_idx in enumerate(assignments[0].tolist()):
+                out_1 = out_1 + weights_flat[r] * self.experts[e_idx](flat_x)
+            return out_1.reshape_as(x)
         selected = x.new_zeros((flat_x.shape[0] * self.top_k, x.shape[-1]))
         unused_dependency = x.new_zeros(())
         for index, expert in enumerate(self.experts):
@@ -1197,11 +1213,16 @@ class AIXZeroModel(nn.Module):
 
             while steps_taken < max_new_tokens and seq.shape[1] < self.config.max_seq_len:
                 if use_cache:
-                    step_in = seq if past_kv is None else seq[:, -1:]
-                    kv_in = dequantize_past_kv_int8(past_kv) if (use_int8_kv and past_kv is not None) else past_kv
-                    res, past_kv = self.forward_step_cached(step_in, past_key_values=kv_in)
-                    if use_int8_kv:
-                        past_kv = quantize_past_kv_int8(past_kv)
+                    if past_kv is None and seq.shape[1] > 512:
+                        res, past_kv = self.chunked_prefill_cached(
+                            seq[0].tolist(), chunk_size=512, use_int8_kv=use_int8_kv
+                        )
+                    else:
+                        step_in = seq if past_kv is None else seq[:, -1:]
+                        kv_in = dequantize_past_kv_int8(past_kv) if (use_int8_kv and past_kv is not None) else past_kv
+                        res, past_kv = self.forward_step_cached(step_in, past_key_values=kv_in)
+                        if use_int8_kv:
+                            past_kv = quantize_past_kv_int8(past_kv)
                 else:
                     res = self.forward(seq)
                 last_res = res

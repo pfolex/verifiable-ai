@@ -139,6 +139,7 @@ class ReasoningBudgetTests(unittest.TestCase):
             d_ff=64,
             max_seq_len=128,
             attention_window=8,
+            use_prompt_pointer=True,
             use_vocab_copy_head=True,
         )
         m = AIXZeroModel(cfg)
@@ -159,8 +160,9 @@ class ReasoningBudgetTests(unittest.TestCase):
             prompt, eos_id=2, n_samples=3, max_new_tokens=6, temperature=0.35, use_int8_kv=True
         )
         self.assertEqual(bat_q8[0], fp_seq)
-        # #612: Verify O(W) VocabCopyHead bound and chunked_prefill_cached parity
+        # #612, #615: Verify O(W) VocabCopyHead & PromptPointerAttention bounds and chunked_prefill_cached parity
         self.assertEqual(kv["copy"][0].shape[1], 8)
+        self.assertEqual(kv["recurrent"]["pointer"][0][0].shape[2], 8)
         cfg_unwin = AIXZeroConfig(
             vocab_size=64,
             d_model=32,
@@ -169,6 +171,7 @@ class ReasoningBudgetTests(unittest.TestCase):
             d_ff=64,
             max_seq_len=128,
             attention_window=None,
+            use_prompt_pointer=True,
             use_vocab_copy_head=True,
         )
         m_unwin = AIXZeroModel(cfg_unwin)
