@@ -161,6 +161,29 @@ class Int4QuantizationTests(unittest.TestCase):
             self.assertGreaterEqual(bud["cached_layers"], 1)
             self.assertLessEqual(bud["cached_mb"], 0.05)
 
+            # #611: Hot-swappable per-bin int4-LoRA adapter bank
+            from aix_zero.int4_quantization import BinLoRAAdapterBank, extract_int4_lora_state
+            apply_int4_lora(dst, group_size=32, rank=4, alpha=8.0)
+            for mod in dst.modules():
+                if hasattr(mod, "lora_B"):
+                    with torch.no_grad():
+                        mod.lora_B.fill_(0.05)
+            state_py = extract_int4_lora_state(dst)
+            bank = BinLoRAAdapterBank()
+            n_bytes = bank.register_bin("python", state_py)
+            self.assertGreater(n_bytes, 0)
+            bank.save_bin("python", Path(tmp) / "python_lora.safetensors")
+            bank.activate_bin(dst, None)
+            with torch.no_grad():
+                base_out = dst(ids)["logits"].flatten()
+            bank2 = BinLoRAAdapterBank()
+            bank2.load_bin("python", Path(tmp) / "python_lora.safetensors")
+            act = bank2.activate_bin(dst, "python")
+            self.assertEqual(act["active_bin"], "python")
+            with torch.no_grad():
+                py_out = dst(ids)["logits"].flatten()
+            self.assertGreater((py_out - base_out).abs().max().item(), 1e-3)
+
 
 if __name__ == "__main__":
     unittest.main()

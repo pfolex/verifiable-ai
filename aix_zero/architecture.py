@@ -843,6 +843,7 @@ class VocabCopyHead(nn.Module):
         super().__init__()
         self.copy_dim = int(copy_dim)
         self.n_copy_heads = int(n_copy_heads)
+        self.copy_window = config.attention_window
         self.head_dim = max(1, self.copy_dim // self.n_copy_heads)
         proj_dim = self.n_copy_heads * self.head_dim
         self.q_proj = nn.Linear(config.d_model, proj_dim, bias=False)
@@ -901,6 +902,9 @@ class VocabCopyHead(nn.Module):
         log_probs = torch.log(p_final.clamp_min(1e-9))
 
         if return_cache:
+            if self.copy_window is not None and int(self.copy_window) > 0 and k_all.shape[1] > int(self.copy_window):
+                cw = int(self.copy_window)
+                return log_probs, (k_all[:, -cw:, :], all_ids[:, -cw:], h_enc[:, -1:, :])
             return log_probs, (k_all, all_ids, h_enc[:, -1:, :])
         return log_probs
 
@@ -1134,6 +1138,32 @@ class AIXZeroModel(nn.Module):
             "ponder_depth": ponder_depth,
             "moe_aux_loss": moe_aux_loss,
         }, present_kv
+
+    @torch.no_grad()
+    def chunked_prefill_cached(
+        self,
+        prompt_ids: List[int],
+        *,
+        chunk_size: int = 512,
+        use_int8_kv: bool = False,
+    ) -> Tuple[Dict[str, torch.Tensor], Any]:
+        """Prefill long prompts in `chunk_size` slices to bound peak activation memory (#612)."""
+        self.eval()
+        device = next(self.parameters()).device
+        c_sz = max(1, int(chunk_size))
+        if use_int8_kv:
+            from aix_zero.decoding_stages import dequantize_past_kv_int8, quantize_past_kv_int8
+
+        past_kv: Any = None
+        last_res: Optional[Dict[str, torch.Tensor]] = None
+        for start in range(0, len(prompt_ids), c_sz):
+            chunk = torch.tensor([prompt_ids[start : start + c_sz]], dtype=torch.long, device=device)
+            kv_in = dequantize_past_kv_int8(past_kv) if (use_int8_kv and past_kv is not None) else past_kv
+            last_res, past_kv = self.forward_step_cached(chunk, past_key_values=kv_in)
+            if use_int8_kv:
+                past_kv = quantize_past_kv_int8(past_kv)
+        assert last_res is not None
+        return last_res, past_kv
 
     @torch.no_grad()
     def generate_verified(

@@ -159,6 +159,25 @@ class ReasoningBudgetTests(unittest.TestCase):
             prompt, eos_id=2, n_samples=3, max_new_tokens=6, temperature=0.35, use_int8_kv=True
         )
         self.assertEqual(bat_q8[0], fp_seq)
+        # #612: Verify O(W) VocabCopyHead bound and chunked_prefill_cached parity
+        self.assertEqual(kv["copy"][0].shape[1], 8)
+        cfg_unwin = AIXZeroConfig(
+            vocab_size=64,
+            d_model=32,
+            n_heads=4,
+            n_kv_heads=2,
+            d_ff=64,
+            max_seq_len=128,
+            attention_window=None,
+            use_vocab_copy_head=True,
+        )
+        m_unwin = AIXZeroModel(cfg_unwin)
+        m_unwin.load_state_dict(m.state_dict())
+        m_unwin.eval()
+        res_full, _ = m_unwin.forward_step_cached(torch.tensor([prompt], dtype=torch.long))
+        res_chunk, _ = m_unwin.chunked_prefill_cached(prompt, chunk_size=5, use_int8_kv=False)
+        diff = (res_full["logits"][:, -1, :] - res_chunk["logits"][:, -1, :]).abs().max().item()
+        self.assertLess(diff, 1e-4)
 
 
 if __name__ == "__main__":

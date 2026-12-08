@@ -355,6 +355,14 @@ def apply_int4_lora(
                     + b_bytes
                 )
                 layers_adapted += 1
+            elif isinstance(child, QuantizedInt4Linear):
+                if any(s in full_name for s in skip_names):
+                    continue
+                q_lora = QuantizedInt4LoRALinear(child, rank=rank, alpha=alpha)
+                setattr(parent, name, q_lora)
+                fp32_bytes += child.out_features * child.in_features * 4
+                int4_bytes += child.packed_weight.numel() + child.scales.numel() * 2
+                layers_adapted += 1
             else:
                 _recurse(child, full_name)
 
@@ -507,3 +515,74 @@ def load_safetensors_as_int4(
         "int4_linear_bytes": int4_bytes,
         "compression_ratio": round(fp32_bytes / max(1, int4_bytes), 2),
     }
+
+
+def extract_int4_lora_state(model: nn.Module) -> Dict[str, torch.Tensor]:
+    """Extract only trainable LoRA A/B matrices from a QuantizedInt4LoRALinear model (#611)."""
+    state: Dict[str, torch.Tensor] = {}
+    for name, mod in model.named_modules():
+        if isinstance(mod, QuantizedInt4LoRALinear):
+            state[f"{name}.lora_A"] = mod.lora_A.detach().cpu().clone()
+            state[f"{name}.lora_B"] = mod.lora_B.detach().cpu().clone()
+    return state
+
+
+def load_int4_lora_state(
+    model: nn.Module,
+    lora_state: Dict[str, torch.Tensor],
+    *,
+    zero_missing: bool = True,
+) -> Dict[str, Any]:
+    """Hot-swap LoRA A/B matrices onto a resident int4-LoRA model without touching base weights (#611)."""
+    loaded = 0
+    zeroed = 0
+    with torch.no_grad():
+        for name, mod in model.named_modules():
+            if not isinstance(mod, QuantizedInt4LoRALinear):
+                continue
+            k_a = f"{name}.lora_A"
+            k_b = f"{name}.lora_B"
+            if k_a in lora_state and k_b in lora_state:
+                mod.lora_A.copy_(lora_state[k_a].to(device=mod.lora_A.device, dtype=mod.lora_A.dtype))
+                mod.lora_B.copy_(lora_state[k_b].to(device=mod.lora_B.device, dtype=mod.lora_B.dtype))
+                loaded += 1
+            elif zero_missing:
+                mod.lora_B.zero_()
+                zeroed += 1
+    return {"layers_loaded": loaded, "layers_zeroed": zeroed}
+
+
+class BinLoRAAdapterBank:
+    """In-memory / safetensors bank of hot-swappable per-domain int4-LoRA adapters (#611)."""
+
+    def __init__(self) -> None:
+        self._bins: Dict[str, Dict[str, torch.Tensor]] = {}
+
+    def register_bin(self, bin_name: str, lora_state: Dict[str, torch.Tensor]) -> int:
+        copied = {k: v.detach().cpu().clone() for k, v in lora_state.items()}
+        self._bins[str(bin_name)] = copied
+        return sum(t.numel() * t.element_size() for t in copied.values())
+
+    def save_bin(self, bin_name: str, path: Path) -> Path:
+        from safetensors.torch import save_file
+        out_path = Path(path)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        save_file(self._bins[str(bin_name)], str(out_path))
+        return out_path
+
+    def load_bin(self, bin_name: str, path: Path) -> int:
+        from safetensors.torch import load_file
+        state = load_file(str(path))
+        return self.register_bin(bin_name, state)
+
+    def activate_bin(self, model: nn.Module, bin_name: Optional[str]) -> Dict[str, Any]:
+        if bin_name is None or str(bin_name) not in self._bins:
+            res = load_int4_lora_state(model, {}, zero_missing=True)
+            res["active_bin"] = None
+            return res
+        res = load_int4_lora_state(model, self._bins[str(bin_name)], zero_missing=True)
+        res["active_bin"] = str(bin_name)
+        return res
+
+    def list_bins(self) -> List[str]:
+        return sorted(self._bins.keys())
