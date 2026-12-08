@@ -45,6 +45,41 @@ class ExpertiseAtlasTests(unittest.TestCase):
             self.assertEqual(routed_res["routed_bins"], ["atlas_physics_engineering"])
             self.assertTrue(all(h["shard_id"] == "atlas_physics_engineering" for h in routed_res["hits"]))
 
+            # #614: Verify --routed-bins + --lora-bin-dir hot-swaps matching bin adapter in chat CLI
+            from aix_zero.benchmark_baseline import load_v11
+            from aix_zero.int4_quantization import BinLoRAAdapterBank, apply_int4_lora, extract_int4_lora_state
+            base_m, _ = load_v11(Path("aix_zero/checkpoints/aix_zero_v11_kip.safetensors"))
+            apply_int4_lora(base_m, group_size=32, rank=8, alpha=16.0)
+            bank = BinLoRAAdapterBank()
+            bank.register_bin("atlas_physics_engineering", extract_int4_lora_state(base_m))
+            bin_dir = Path(tmp) / "lora_bins"
+            bank.save_bin("atlas_physics_engineering", bin_dir / "atlas_physics_engineering.safetensors")
+            proc_chat = subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "aix_zero.aix_ctl",
+                    "chat",
+                    "--prompt",
+                    "Q:Physics: Compute force from mass?",
+                    "--int4",
+                    "--routed-bins",
+                    "--lora-bin-dir",
+                    str(bin_dir),
+                    "--rag-db",
+                    str(db_path),
+                    "--max-new-tokens",
+                    "12",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
+            self.assertEqual(proc_chat.returncode, 0, msg=proc_chat.stderr)
+            chat_out = json.loads(proc_chat.stdout)
+            self.assertEqual(chat_out["routed_bins"], ["atlas_physics_engineering"])
+            self.assertEqual(chat_out["active_lora_bin"], "atlas_physics_engineering")
+
     def test_expertise_atlas_cli_smoke(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             out_dir = Path(tmp) / "atlas"

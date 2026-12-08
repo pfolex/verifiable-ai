@@ -82,6 +82,14 @@ class ReasoningBudgetTests(unittest.TestCase):
         out_tr = m(x, labels=x, token_weights=torch.ones_like(x, dtype=torch.float32))
         out_tr["loss"].backward()
         self.assertIsNotNone(m.vocab_copy_head.copy_gate.weight.grad)
+        # #613: Verify auxiliary copy-alignment loss when payload weights > 1.0 and tokens repeat
+        tw_hi = torch.full_like(x, 2.5, dtype=torch.float32)
+        m.zero_grad(set_to_none=True)
+        out_aux = m(x, labels=x, token_weights=tw_hi)
+        self.assertIn("copy_aux_loss", out_aux)
+        self.assertTrue(torch.isfinite(out_aux["copy_aux_loss"]).item())
+        out_aux["loss"].backward()
+        self.assertIsNotNone(m.vocab_copy_head.q_proj.weight.grad)
 
     def test_batched_prefix_kv_candidates_matches_greedy(self) -> None:
         torch.manual_seed(0)

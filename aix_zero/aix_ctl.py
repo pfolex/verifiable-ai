@@ -350,6 +350,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_chat.add_argument("--self-consistency", type=int, default=1)
     p_chat.add_argument("--routed-bins", action="store_true", help="Route RAG queries to matching domain bins (#607)")
     p_chat.add_argument("--int8-kv", action="store_true", help="Use 3.76x compressed int8 KV-cache during decoding (#608)")
+    p_chat.add_argument("--lora-bin-dir", type=Path, default=None, help="Directory of per-bin int4-LoRA .safetensors cartridges (#614)")
 
     p_rc = sub.add_parser("rag-compact", help="Deduplicate, cap, and VACUUM SME shard SQLite DB (#544)")
     p_rc.add_argument("--db", type=Path, default=Path("aix_zero/autopilot_state/sme_shards.sqlite3"))
@@ -1444,9 +1445,17 @@ def main(argv: Optional[List[str]] = None) -> int:
             auto_cache_mb=float(args.auto_cache_mb),
             max_seq_len=int(args.max_seq_len) if args.max_seq_len is not None else None,
         )
+        lora_bank = None
+        if args.lora_bin_dir is not None and Path(args.lora_bin_dir).is_dir():
+            from aix_zero.int4_quantization import BinLoRAAdapterBank, apply_int4_lora
+            apply_int4_lora(adapter.model, group_size=32, rank=8, alpha=16.0)
+            lora_bank = BinLoRAAdapterBank()
+            for p_bin in sorted(Path(args.lora_bin_dir).glob("*.safetensors")):
+                lora_bank.load_bin(p_bin.stem, p_bin)
 
         def _answer_one(user_q: str) -> Dict[str, Any]:
             routed_bins: List[str] = []
+            active_lora_bin: Optional[str] = None
             if retriever is not None:
                 if bool(args.routed_bins):
                     r_res = retriever.query_routed(user_q, top_k=int(args.top_k))
@@ -1456,6 +1465,10 @@ def main(argv: Optional[List[str]] = None) -> int:
                     hits = retriever.query(user_q, top_k=int(args.top_k))
             else:
                 hits = []
+            if lora_bank is not None:
+                target_bin = next((b for b in routed_bins if b in lora_bank.list_bins()), None)
+                act = lora_bank.activate_bin(adapter.model, target_bin)
+                active_lora_bin = act.get("active_bin")
             max_prompt_toks = max(16, int(adapter.model.config.max_seq_len) - int(args.max_new_tokens) - 4)
             ctx_lines: List[str] = []
             for h in hits:
@@ -1499,6 +1512,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                 )
             if routed_bins:
                 out["routed_bins"] = routed_bins
+            if active_lora_bin is not None:
+                out["active_lora_bin"] = active_lora_bin
             mem_id = None
             if args.save_memory and retriever is not None and out.get("completion"):
                 mem_id = retriever.record_verified_memory(
@@ -1510,7 +1525,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 )
                 if int(args.max_memory_records) > 0:
                     retriever.compact(max_records=int(args.max_memory_records))
-            return {
+            res = {
                 "prompt": user_q,
                 "retrieved_hits": len(hits),
                 "int4": bool(args.int4),
@@ -1518,6 +1533,11 @@ def main(argv: Optional[List[str]] = None) -> int:
                 "completion": out.get("completion", ""),
                 "verified_memory_id": mem_id,
             }
+            if routed_bins:
+                res["routed_bins"] = routed_bins
+            if active_lora_bin is not None:
+                res["active_lora_bin"] = active_lora_bin
+            return res
 
         if args.prompt is not None:
             print(json.dumps(_answer_one(str(args.prompt)), indent=2))

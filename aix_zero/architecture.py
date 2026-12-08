@@ -912,6 +912,10 @@ class VocabCopyHead(nn.Module):
         p_lm = F.softmax(lm_logits, dim=-1)
         p_copy = torch.zeros_like(p_lm)
         p_copy.scatter_add_(2, all_ids.unsqueeze(1).expand(B, T_q, T_k), alpha)
+        if not return_cache and self.training:
+            self._last_p_copy = p_copy
+        else:
+            self._last_p_copy = None
 
         g_copy = torch.sigmoid(self.copy_gate(h_final))
         p_final = (1.0 - g_copy) * p_lm + g_copy * p_copy
@@ -1063,6 +1067,30 @@ class AIXZeroModel(nn.Module):
             total_loss = ce_loss + 0.02 * moe_aux_loss
             out["ce_loss"] = ce_loss
 
+            if (
+                self.vocab_copy_head is not None
+                and getattr(self.vocab_copy_head, "_last_p_copy", None) is not None
+                and input_ids.shape[1] > 1
+            ):
+                p_copy_last = self.vocab_copy_head._last_p_copy
+                self.vocab_copy_head._last_p_copy = None
+                shift_p_copy = p_copy_last[:, :-1, :]
+                target_copy_prob = torch.gather(shift_p_copy, -1, shift_labels.unsqueeze(-1)).squeeze(-1)
+                t_len = input_ids.shape[1]
+                causal = torch.tril(
+                    torch.ones((t_len - 1, t_len), dtype=torch.bool, device=input_ids.device),
+                    diagonal=0,
+                ).unsqueeze(0)
+                prefix_has_tok = ((input_ids.unsqueeze(1) == shift_labels.unsqueeze(2)) & causal).any(dim=-1)
+                copy_mask = (shift_labels > 1) & prefix_has_tok
+                if token_weights is not None:
+                    copy_mask = copy_mask & (shift_weights > 1.0)
+                if copy_mask.any():
+                    c_mask_f = copy_mask.float()
+                    copy_aux = (-torch.log(target_copy_prob.clamp_min(1e-6)) * c_mask_f).sum() / c_mask_f.sum().clamp(min=1.0)
+                    total_loss = total_loss + 0.15 * copy_aux
+                    out["copy_aux_loss"] = copy_aux
+
             if verify_targets is not None:
                 v_loss = F.binary_cross_entropy(value_pred, verify_targets.float())
                 total_loss = total_loss + 0.25 * v_loss
@@ -1207,6 +1235,8 @@ class AIXZeroModel(nn.Module):
             seq = torch.tensor([prompt_ids], dtype=torch.long, device=device)
             ponder_last = 0.0
             last_alu_result: Optional[str] = None
+            alu_guard_steps = 0
+            end_think_id = tokenizer.token_to_id.get("</think>") if (tokenizer is not None and hasattr(tokenizer, "token_to_id")) else None
             steps_taken = 0
             past_kv: Optional[Dict[str, Any]] = None
             last_res: Optional[Dict[str, Any]] = None
@@ -1227,6 +1257,10 @@ class AIXZeroModel(nn.Module):
                     res = self.forward(seq)
                 last_res = res
                 next_logits = res["logits"][:, -1, :]
+                if alu_guard_steps > 0 and end_think_id is not None:
+                    next_logits = next_logits.clone()
+                    next_logits[:, int(end_think_id)] = -1e9
+                    alu_guard_steps -= 1
                 ponder_last = float(res["ponder_depth"].item())
                 if temperature <= 0.0 or c_idx == 0:
                     next_token = torch.argmax(next_logits, dim=-1, keepdim=True)
@@ -1265,7 +1299,9 @@ class AIXZeroModel(nn.Module):
                                 seq = torch.tensor([new_ids], dtype=torch.long, device=device)
                                 past_kv = None
                                 if is_final:
+                                    alu_guard_steps = 0
                                     break
+                                alu_guard_steps = 2
 
             if use_cache and past_kv is not None and last_res is not None:
                 val_score = float(last_res["value_pred"][0].item())
