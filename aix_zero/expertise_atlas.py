@@ -239,6 +239,13 @@ ALL_ATLAS_SKILLS: Tuple[Tuple[str, str], ...] = tuple(
     (disc, skill) for disc in DISCIPLINES for skill in ATLAS_SKILLS[disc]
 )
 
+ALL_ATLAS_SKILLS_STRATIFIED: Tuple[Tuple[str, str], ...] = tuple(
+    (disc, ATLAS_SKILLS[disc][k])
+    for k in range(max(len(v) for v in ATLAS_SKILLS.values()))
+    for disc in DISCIPLINES
+    if k < len(ATLAS_SKILLS[disc])
+)
+
 
 def seed_expertise_atlas_shards(db_path: Path) -> int:
     """Seed all 80 skill reference shards into SQLite SMEShardRetriever (#605)."""
@@ -300,7 +307,7 @@ def build_expertise_atlas_rows(
     rows: List[Dict[str, str]] = []
 
     for idx in range(int(count)):
-        disc, skill = ALL_ATLAS_SKILLS[idx % len(ALL_ATLAS_SKILLS)]
+        disc, skill = ALL_ATLAS_SKILLS_STRATIFIED[idx % len(ALL_ATLAS_SKILLS_STRATIFIED)]
         t1, t2, t3 = _pick_tags(rng, split, 3)
 
         if disc == "physics_engineering":
@@ -838,6 +845,42 @@ def build_expertise_atlas_rows(
     return rows
 
 
+def verify_atlas_candidate(prompt: str, completion: str, discipline: str) -> float:
+    """Score candidate completion on format, operand grounding, AST syntax, and ALU consistency."""
+    import ast
+    import re
+
+    score = 0.0
+    if "<think>" in completion and "</think>" in completion and "<ans>" in completion and "</ans>" in completion:
+        score += 1.0
+    pred = _extract_ans(completion)
+    if not pred:
+        return score
+    score += 0.5
+
+    think_part = ""
+    if "<think>" in completion and "</think>" in completion:
+        think_part = completion.split("<think>", 1)[1].split("</think>", 1)[0]
+
+    # Operand grounding: check if numbers on LHS of '=' in <think> appear in prompt
+    ctx_nums = set(re.findall(r"\d+", prompt))
+    if "=" in think_part:
+        lhs, rhs = think_part.rsplit("=", 1)
+        lhs_nums = re.findall(r"\d+", lhs)
+        if lhs_nums and all(n in ctx_nums for n in lhs_nums):
+            score += 1.5
+        if rhs.strip() == pred.strip():
+            score += 1.0
+
+    if discipline == "code_ast":
+        try:
+            ast.parse(pred, mode="eval")
+            score += 1.5
+        except SyntaxError:
+            score -= 1.0
+    return score
+
+
 def evaluate_expertise_atlas(
     model: AIXZeroModel,
     tokenizer: AIXSubwordTokenizer,
@@ -845,26 +888,44 @@ def evaluate_expertise_atlas(
     *,
     max_new_tokens: int = 44,
     inflight_alu: bool = True,
+    best_of_k: int = 1,
 ) -> Dict[str, Any]:
-    """Evaluate overall & per-discipline held-out accuracy across the 80-skill Atlas (#605, #606)."""
+    """Evaluate overall & per-discipline held-out accuracy across the Atlas (#605, #606)."""
     model.eval()
     correct = 0
     format_ok = 0
     per_disc: Dict[str, Dict[str, Any]] = {d: {"correct": 0, "total": 0} for d in DISCIPLINES}
     samples: List[Dict[str, Any]] = []
+    k_samples = max(1, int(best_of_k))
 
     for row in rows:
         disc = str(row["discipline"])
         p_ids = tokenizer.encode(row["prompt"], add_bos=True, add_eos=False)
-        g_ids = _sample_rollout(
-            model,
-            tokenizer,
-            p_ids,
-            max_new_tokens=int(max_new_tokens),
-            temperature=0.0,
-            inflight_alu=bool(inflight_alu),
-        )
-        comp = tokenizer.decode(g_ids[len(p_ids) :], skip_special=False)
+        if k_samples > 1:
+            scored = []
+            for c_i in range(k_samples):
+                g_ids = _sample_rollout(
+                    model,
+                    tokenizer,
+                    p_ids,
+                    max_new_tokens=int(max_new_tokens),
+                    temperature=(0.0 if c_i == 0 else 0.35),
+                    inflight_alu=bool(inflight_alu),
+                )
+                txt = tokenizer.decode(g_ids[len(p_ids) :], skip_special=False)
+                scored.append((verify_atlas_candidate(row["prompt"], txt, disc), -c_i, txt))
+            scored.sort(key=lambda x: (x[0], x[1]), reverse=True)
+            comp = scored[0][2]
+        else:
+            g_ids = _sample_rollout(
+                model,
+                tokenizer,
+                p_ids,
+                max_new_tokens=int(max_new_tokens),
+                temperature=0.0,
+                inflight_alu=bool(inflight_alu),
+            )
+            comp = tokenizer.decode(g_ids[len(p_ids) :], skip_special=False)
         pred = _extract_ans(comp)
         if "<think>" in comp and "</think>" in comp and "<ans>" in comp and "</ans>" in comp:
             format_ok += 1
@@ -1032,3 +1093,61 @@ def run_expertise_atlas_study(
         "tokenizer_path": str(tok_path),
         "elapsed_seconds": round(time.perf_counter() - t0, 2),
     }
+
+
+def train_atlas_bin_loras(
+    model: AIXZeroModel,
+    tokenizer: AIXSubwordTokenizer,
+    disciplines: Sequence[str],
+    *,
+    steps_per_bin: int = 8,
+    lr: float = 2e-3,
+    rank: int = 4,
+    alpha: float = 8.0,
+    seed: int = 202,
+) -> Dict[str, Any]:
+    """Train compact fp16 per-discipline int4-LoRA specialist cartridges into a BinLoRAAdapterBank."""
+    from aix_zero.int4_quantization import (
+        BinLoRAAdapterBank,
+        apply_int4_lora,
+        compact_int4_lora_state,
+        extract_int4_lora_state,
+        freeze_base_for_lora,
+        quantize_aix_model_int4,
+    )
+
+    quantize_aix_model_int4(model, group_size=32)
+    apply_int4_lora(model, group_size=32, rank=int(rank), alpha=float(alpha))
+    freeze_base_for_lora(model)
+
+    bank = BinLoRAAdapterBank()
+    all_rows = build_expertise_atlas_rows("train", count=len(ALL_ATLAS_SKILLS) * 2, seed=int(seed))
+    trainable_params = [p for p in model.parameters() if p.requires_grad]
+
+    for disc in disciplines:
+        # Reset LoRA B to zero before training each specialist cartridge
+        for name, p in model.named_parameters():
+            if "lora_B" in name:
+                with torch.no_grad():
+                    p.zero_()
+        disc_rows = [r for r in all_rows if r["discipline"] == disc]
+        if not disc_rows:
+            continue
+        opt = torch.optim.AdamW(trainable_params, lr=float(lr))
+        model.train()
+        for step_i in range(max(1, int(steps_per_bin))):
+            r = disc_rows[step_i % len(disc_rows)]
+            p_ids = tokenizer.encode(r["prompt"], add_bos=True, add_eos=False)
+            c_ids = tokenizer.encode(r["completion"], add_bos=False, add_eos=True)
+            full = p_ids + c_ids
+            xb = torch.tensor([full], dtype=torch.long)
+            yb = torch.tensor([[0] * len(p_ids) + c_ids], dtype=torch.long)
+            opt.zero_grad(set_to_none=True)
+            loss = model(xb, labels=yb)["loss"]
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(trainable_params, 1.0)
+            opt.step()
+        state = compact_int4_lora_state(extract_int4_lora_state(model))
+        bank.register_bin(f"atlas_{disc}", state, dtype="fp16")
+
+    return {"bank": bank, "bins": bank.list_bins()}

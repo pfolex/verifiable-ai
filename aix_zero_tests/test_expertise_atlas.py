@@ -25,6 +25,14 @@ class ExpertiseAtlasTests(unittest.TestCase):
         train_rows = build_expertise_atlas_rows("train", count=800, seed=202)
         eval_rows = build_expertise_atlas_rows("heldout_eval", count=400, seed=8888)
         self.assertEqual({(r["discipline"], r["skill"]) for r in eval_rows}, set(ALL_ATLAS_SKILLS))
+        # Stratified eval_count=40 covers all 40 disciplines evenly
+        eval_40 = build_expertise_atlas_rows("heldout_eval", count=40, seed=8888)
+        self.assertEqual(len({r["discipline"] for r in eval_40}), 40)
+        from aix_zero.expertise_atlas import verify_atlas_candidate
+        self.assertGreater(
+            verify_atlas_candidate("m=6; a=4", "<think>6*4=24</think><ans>24</ans>", "physics_engineering"),
+            verify_atlas_candidate("m=6; a=4", "<think>99*99=9801</think><ans>9801</ans>", "physics_engineering"),
+        )
         train_text = " ".join(r["prompt"] + " " + r["completion"] for r in train_rows)
         for tag in ("alpha", "omega", "delta", "kappa", "sigma", "gamma", "zeta", "theta", "lambda", "tau"):
             self.assertNotIn(f"={tag}", train_text)
