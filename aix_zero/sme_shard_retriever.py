@@ -231,11 +231,15 @@ class SMEShardRetriever:
 
         with self._connect() as conn:
             existing = conn.execute(
-                "SELECT 1 FROM sme_records WHERE shard_id = ? AND record_id = ? LIMIT 1",
+                "SELECT body FROM sme_records WHERE shard_id = ? AND record_id = ? LIMIT 1",
                 (shard_s, rec_id),
             ).fetchone()
             if existing is not None:
-                return rec_id
+                # Confidence-weighted dedup (#624): keep/upgrade if new confidence >= old.
+                old_conf = _extract_confidence(existing[0])
+                new_conf = round(max(0.0, min(1.0, float(confidence))), 4)
+                if old_conf is not None and new_conf <= old_conf:
+                    return rec_id
             if supersede_conflicts:
                 cur = conn.execute(
                     "DELETE FROM sme_records WHERE shard_id = ? AND record_id LIKE ? AND record_id != ?",
@@ -339,6 +343,44 @@ class SMEShardRetriever:
             "bytes_before": bytes_before,
             "bytes_after": bytes_after,
         }
+
+    def prune_stale_memory(
+        self,
+        *,
+        min_confidence: float = 0.5,
+        shard_id: str = "VERIFIED_MEMORY",
+    ) -> int:
+        """Delete verified-memory entries below `min_confidence` or duplicate normalized titles (#624)."""
+        thresh = float(min_confidence)
+        removed_ids: List[int] = []
+        seen_norm_titles: Dict[str, Tuple[int, float]] = {}
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT id, title, body FROM sme_records WHERE shard_id = ? ORDER BY id DESC",
+                (str(shard_id),),
+            ).fetchall()
+            for row_id, title, body in rows:
+                conf = _extract_confidence(body)
+                if conf is not None and conf < thresh:
+                    removed_ids.append(int(row_id))
+                    continue
+                norm_title = " ".join(str(title or "").lower().split())
+                eff_conf = conf if conf is not None else 1.0
+                if norm_title in seen_norm_titles:
+                    prev_id, prev_conf = seen_norm_titles[norm_title]
+                    if eff_conf <= prev_conf:
+                        removed_ids.append(int(row_id))
+                    else:
+                        removed_ids.append(prev_id)
+                        seen_norm_titles[norm_title] = (int(row_id), eff_conf)
+                else:
+                    seen_norm_titles[norm_title] = (int(row_id), eff_conf)
+            if removed_ids:
+                placeholders = ",".join("?" for _ in removed_ids)
+                conn.execute(f"DELETE FROM sme_records WHERE id IN ({placeholders})", removed_ids)
+                if self._fts5_enabled:
+                    conn.execute("INSERT INTO sme_fts(sme_fts) VALUES('rebuild')")
+        return len(removed_ids)
 
     def list_shards(self) -> List[str]:
         """Return distinct `shard_id` bins currently indexed in the SQLite store (#607)."""
@@ -505,6 +547,10 @@ _DOMAIN_BIN_KEYWORDS: Tuple[Tuple[Tuple[str, ...], Tuple[str, ...]], ...] = (
     (("json", "csv", "yaml", "parse", "header", "log", "extract"), ("json", "parse", "structured")),
     (("complexity", "big-o", "algorithm", "sort", "bfs", "bst", "hash", "log"), ("complexity", "algo")),
     (("regex", "pattern", "match", "acl", "allow", "deny", "token", "security", "cidr"), ("regex", "sec")),
+    (("calculus", "derivative", "integral", "slope", "tangent", "gradient", "poly", "df/dx"), ("calc",)),
+    (("probability", "stats", "mean", "variance", "bayes", "expected", "odds", "median"), ("prob", "stat")),
+    (("http", "tcp", "dns", "tls", "mtu", "rtt", "bandwidth", "nat", "networking", "ttl"), ("net", "http")),
+    (("cli", "devops", "docker", "pod", "kubernetes", "cron", "git", "exit_code", "inode"), ("cli", "devops")),
 )
 
 
@@ -524,6 +570,20 @@ def route_query_to_bins(query_text: str, available_shards: Sequence[str]) -> Lis
     return sorted(dict.fromkeys(matched))
 
 
+def _extract_confidence(body: str) -> Optional[float]:
+    """Extract Provenance confidence float from a verified-memory record body, if present."""
+    marker = "Provenance:"
+    idx = str(body or "").rfind(marker)
+    if idx >= 0:
+        try:
+            data = json.loads(str(body)[idx + len(marker) :].strip())
+            if isinstance(data, dict) and "confidence" in data:
+                return float(data["confidence"])
+        except Exception:
+            pass
+    return None
+
+
 def format_retrieved_context(hits: Sequence[Dict[str, Any]], *, max_chars: int = 800) -> str:
     """Format top-k SME shard hits into a compact context block for prompt injection."""
     if not hits:
@@ -541,6 +601,62 @@ def format_retrieved_context(hits: Sequence[Dict[str, Any]], *, max_chars: int =
         used += len(entry) + 1
     parts.append("[/SME_SHARD_CONTEXT]")
     return "\n".join(parts)
+
+
+def pack_context_shards(
+    hits: Sequence[Dict[str, Any]],
+    tokenizer: Any,
+    *,
+    max_prompt_tokens: int,
+    query_text: str = "",
+) -> tuple[str, List[str]]:
+    """Priority-pack deduplicated SME hits within `max_prompt_tokens` (#622).
+
+    Ranks hits by `(confidence, -score_or_rank)`, drops near-duplicate bodies, and
+    packs as many entries as fit inside `max_prompt_tokens` alongside `query_text`.
+    Returns `(formatted_context_with_trailing_newline, packed_lines)`.
+    """
+    if not hits:
+        return "", []
+
+    def _priority(item: tuple[int, Dict[str, Any]]) -> tuple[float, float, int]:
+        idx, h = item
+        conf = _extract_confidence(str(h.get("body", "")))
+        eff_conf = conf if conf is not None else 1.0
+        score = float(h.get("score", 0.0) or 0.0)
+        return (-eff_conf, -score, idx)
+
+    ordered = [h for _, h in sorted(enumerate(hits), key=_priority)]
+    seen_bodies: set[str] = set()
+    ctx_lines: List[str] = []
+    budget = max(1, int(max_prompt_tokens))
+
+    for h in ordered:
+        body = " ".join(str(h.get("body", "")).split())
+        if not body:
+            continue
+        dedup_key = body[:100].lower()
+        if dedup_key in seen_bodies:
+            continue
+        seen_bodies.add(dedup_key)
+        cand_line = f"- ({h['shard_id']}): {body[:160]}"
+        cand_ctx = "[SME_SHARD_CONTEXT]\n" + "\n".join(ctx_lines + [cand_line]) + "\n[/SME_SHARD_CONTEXT]\n"
+        if len(tokenizer.encode(f"{cand_ctx}{query_text}")) <= budget:
+            ctx_lines.append(cand_line)
+        elif not ctx_lines:
+            # Fit a shorter excerpt if even the first hit exceeds budget
+            short_line = f"- ({h['shard_id']}): {body[:48]}"
+            short_ctx = f"[SME_SHARD_CONTEXT]\n{short_line}\n[/SME_SHARD_CONTEXT]\n"
+            if len(tokenizer.encode(f"{short_ctx}{query_text}")) <= budget:
+                ctx_lines.append(short_line)
+            break
+        else:
+            break
+
+    if not ctx_lines:
+        return "", []
+    ctx = "[SME_SHARD_CONTEXT]\n" + "\n".join(ctx_lines) + "\n[/SME_SHARD_CONTEXT]\n"
+    return ctx, ctx_lines
 
 
 def _default_http_fetch(url: str, *, timeout_sec: float = 15.0) -> bytes:

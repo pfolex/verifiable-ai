@@ -19,31 +19,60 @@ from aix_zero.sme_shard_retriever import SMEShardRetriever, route_query_to_bins
 
 
 class ExpertiseAtlasTests(unittest.TestCase):
-    def test_eighty_skills_and_disjoint_splits(self) -> None:
-        self.assertEqual(len(DISCIPLINES), 8)
-        self.assertEqual(len(ALL_ATLAS_SKILLS), 80)
-        train_rows = build_expertise_atlas_rows("train", count=160, seed=202)
-        eval_rows = build_expertise_atlas_rows("heldout_eval", count=80, seed=8888)
+    def test_one_twenty_skills_and_disjoint_splits(self) -> None:
+        self.assertEqual(len(DISCIPLINES), 12)
+        self.assertEqual(len(ALL_ATLAS_SKILLS), 120)
+        train_rows = build_expertise_atlas_rows("train", count=240, seed=202)
+        eval_rows = build_expertise_atlas_rows("heldout_eval", count=120, seed=8888)
         self.assertEqual({(r["discipline"], r["skill"]) for r in eval_rows}, set(ALL_ATLAS_SKILLS))
         train_text = " ".join(r["prompt"] + " " + r["completion"] for r in train_rows)
         for tag in ("alpha", "omega", "delta", "kappa", "sigma", "gamma", "zeta", "theta", "lambda", "tau"):
             self.assertNotIn(f"={tag}", train_text)
             self.assertNotIn(f'"{tag}"', train_text)
 
-    def test_seed_eighty_atlas_shards(self) -> None:
+    def test_seed_one_twenty_atlas_shards_and_memory_tools(self) -> None:
+        from aix_zero.sme_shard_retriever import pack_context_shards
+        from aix_zero.bpe_tokenizer import AIXSubwordTokenizer
+
         with tempfile.TemporaryDirectory() as tmp:
             db_path = Path(tmp) / "atlas.sqlite3"
             inserted = seed_expertise_atlas_shards(db_path)
-            self.assertEqual(inserted, 80)
+            self.assertEqual(inserted, 120)
             store = SMEShardRetriever(db_path)
             hits = store.query("physics_engineering newton_force", top_k=3)
             self.assertGreaterEqual(len(hits), 1)
-            # #607: Bin-scoped routing isolates domain shards
-            bins_py = route_query_to_bins("Fix python AST operator bug", store.list_shards())
-            self.assertEqual(bins_py, ["atlas_code_ast"])
+            # #607, #623: Bin-scoped routing isolates domain shards across all 12 disciplines
+            self.assertEqual(route_query_to_bins("Fix python AST operator bug", store.list_shards()), ["atlas_code_ast"])
+            self.assertEqual(route_query_to_bins("Compute calculus derivative df/dx", store.list_shards()), ["atlas_math_calculus"])
+            self.assertEqual(route_query_to_bins("Check http tls rtt latency", store.list_shards()), ["atlas_networking_http"])
             routed_res = store.query_routed("Compute physics force from mass", top_k=3)
             self.assertEqual(routed_res["routed_bins"], ["atlas_physics_engineering"])
             self.assertTrue(all(h["shard_id"] == "atlas_physics_engineering" for h in routed_res["hits"]))
+
+            # #622: Priority shard packing respects token budget and deduplicates
+            tok = AIXSubwordTokenizer.train_from_texts(["physics force mass derivative net"])
+            packed_ctx, packed_lines = pack_context_shards(
+                [
+                    {"shard_id": "s1", "body": "low conf rule\nProvenance: {\"confidence\": 0.4}", "score": 1.0},
+                    {"shard_id": "s2", "body": "high conf rule\nProvenance: {\"confidence\": 0.95}", "score": 1.0},
+                    {"shard_id": "s2_dup", "body": "high conf rule\nProvenance: {\"confidence\": 0.95}", "score": 0.9},
+                ],
+                tok,
+                max_prompt_tokens=256,
+                query_text="Q?",
+            )
+            self.assertTrue(packed_ctx.startswith("[SME_SHARD_CONTEXT]"))
+            self.assertEqual(len(packed_lines), 2)
+            self.assertIn("high conf rule", packed_lines[0])
+
+            # #624: Confidence-weighted dedup & prune_stale_memory
+            store.record_verified_memory("q_stale", "ev", "ans1", confidence=0.3)
+            store.record_verified_memory("q_good", "ev", "ans2", confidence=0.9)
+            store.record_verified_memory("q_good", "ev", "ans2", confidence=0.95)
+            pruned = store.prune_stale_memory(min_confidence=0.5)
+            self.assertGreaterEqual(pruned, 1)
+            mem_hits = store.query("q_good", shard_filters=["VERIFIED_MEMORY"], top_k=5)
+            self.assertEqual(len(mem_hits), 1)
 
             # #614: Verify --routed-bins + --lora-bin-dir hot-swaps matching bin adapter in chat CLI
             from aix_zero.benchmark_baseline import load_v11
@@ -96,9 +125,9 @@ class ExpertiseAtlasTests(unittest.TestCase):
                     "--batch-size",
                     "4",
                     "--train-count",
-                    "80",
+                    "120",
                     "--eval-count",
-                    "8",
+                    "12",
                     "--output-dir",
                     str(out_dir),
                 ],
@@ -108,7 +137,7 @@ class ExpertiseAtlasTests(unittest.TestCase):
             )
             self.assertEqual(proc.returncode, 0, msg=proc.stderr)
             rep = json.loads(proc.stdout)
-            self.assertEqual(rep["skills_count"], 80)
+            self.assertEqual(rep["skills_count"], 120)
             self.assertEqual(set(rep["eval_after_alu"]["per_discipline"].keys()), set(DISCIPLINES))
             self.assertTrue(Path(rep["checkpoint_path"]).exists())
 

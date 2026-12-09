@@ -184,6 +184,20 @@ class Int4QuantizationTests(unittest.TestCase):
                 py_out = dst(ids)["logits"].flatten()
             self.assertGreater((py_out - base_out).abs().max().item(), 1e-3)
 
+            # #620: fp16 adapter storage is 2x smaller than fp32
+            n_fp32 = bank.register_bin("python_fp32", state_py, dtype="fp32")
+            self.assertEqual(n_bytes * 2, n_fp32)
+
+    def test_native_int4_kernel_parity(self) -> None:
+        from aix_zero.int4_native_kernel import native_kernel_available
+        lin = nn.Linear(128, 64)
+        q = QuantizedInt4Linear.from_linear(lin, group_size=32)
+        w_nat = q.dequantize_weight(use_native=True)
+        w_py = q.dequantize_weight(use_native=False)
+        self.assertTrue(torch.allclose(w_nat, w_py, atol=1e-6))
+        if native_kernel_available():
+            self.assertLess((w_nat - w_py).abs().max().item(), 1e-6)
+
 
 if __name__ == "__main__":
     unittest.main()

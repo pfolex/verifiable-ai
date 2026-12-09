@@ -208,8 +208,9 @@ class GroupedQueryAttention(nn.Module):
                 attn_out = F.scaled_dot_product_attention(q, k_attn, v_attn, attn_mask=c_mask)
             else:
                 total_k = k_attn.shape[2]
+                past_k_len = total_k - T
                 q_pos = torch.arange(T, device=q.device).unsqueeze(1) + past_len
-                k_pos = torch.arange(total_k, device=q.device).unsqueeze(0)
+                k_pos = torch.arange(total_k, device=q.device).unsqueeze(0) + (past_len - past_k_len)
                 mask = (k_pos <= q_pos) & (k_pos > q_pos - w)
                 attn_out = F.scaled_dot_product_attention(q, k_attn, v_attn, attn_mask=mask)
         elif past_len == 0:

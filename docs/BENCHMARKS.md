@@ -80,6 +80,7 @@ Measured on `8m` (`lr=2.5e-3, batch_size=16, curriculum_schedule=True`):
 | **8-Domain Expertise (`#603`–`#604`, `8m`, `domain-expertise`)** | 400 / 80 | `—` | `0.9750` | **`0.7000`** (`after_alu: 56/80`, `rerank_k4: 0.6875`, `final_loss: 0.190188`) | `physics_units=1.00`, `regex_match=1.00`, `dag_deps=0.90`, `complexity_big_o=0.80`, `code_repair=0.70`, `sql_agg=0.70`, `json_extract=0.50`, `finance_margin=0.00` | `918.74s` |
 | **Pretrained `int4-LoRA` 8-Domain (`#609`, `379,480` trainable, `6.67x` `int4`)** | 200 / 40 | `—` | `0.9500` | **`0.7750`** (`before: 0.5750`, `after_alu: 31/40`, `final_loss: 0.238998`) | `regex_match: 0.00 -> 1.00`, `json_extract: 0.60 -> 1.00`, `physics=1.00`, `dag_deps=1.00`, `sql=0.80`, `algo=0.80`, `code=0.60` | `608.74s` |
 | **80-Skill Expertise Atlas (`#605`–`#606`, `8m`, `expertise-atlas`)** | 400 / 80 | `—` | `0.9875` | **`0.6375`** (`after_alu: 51/80`, `final_loss: 0.178659`) | `10x` breadth (`80` skills, `80` shards): `physics=1.00`, `systems_dag=0.90`, `algorithms=0.90`, `sql_data=0.70`, `structured_parse=0.70`, `security_regex=0.60`, `code_ast=0.30` | `779.13s` |
+| **120-Skill Expertise Atlas (`#623`, `#625`, `8m`, `expertise-atlas`)** | 360 / 60 | `—` | **`1.0000`** | **`0.6833`** (`after_alu: 41/60`, `final_loss: 0.23903`) | `120` skills (`12` disciplines, `120` shards): `physics=1.00`, `algorithms=1.00`, `systems_dag=0.80`, `sql_data=0.60`, `structured_parse=0.40`, `code_ast=0.30` | `1043.43s` |
 | `int4-LoRA` (367,664 trainable) | 300 / 30 | `703.84 MB` | `0.8333` | `0.0000` | Freezing random `int4` weights limits from-scratch learning; use `int4-LoRA` only on pretrained checkpoints | `975.41s` |
 
 ## 8. NTK Context-Length Scaling: Full Attention vs. Sliding Window (`W=512`) (`#575`, `#579`, `#582`)
@@ -97,6 +98,8 @@ Measured on `8m` (`aix_ctl.py context-bench --tier 8m`):
 - **Batched Prefix-KV Self-Consistency (`8m`, `K=16`, `prompt=256`, `max_new_tokens=32`, `#594`):** Sequential KV-cached `24.016s` → Batched prefix-KV **`5.585s`** (**`4.30x` faster** with exact greedy parity).
 - **`int4` Cached Generation (`8m`, `prompt=256`, `max_new_tokens=64`):** Uncached `24.117s` → Weight-cached + KV-cached **`2.969s`** (**`8.12x` faster**).
 - **4K Context `O(W=512)` + `int8` KV-Cache (`8m`, `prompt=4,000`, `max_new_tokens=16`, `#608`, `#610`):** Full `fp32` KV `44.07 MB` → Windowed `W=512` + `int8` KV **`7.45 MB`** (**`5.91x` KV memory reduction**).
+- **32K NTK Context + Windowed `O(W)` + `int8` KV-Cache (`#621`):** Fixed windowed `k_pos` absolute offset alignment in `GroupedQueryAttention` for multi-chunk prefill; `extend_context(32768)` + `chunked_prefill_cached` + `int8` KV achieves `0.00041` max logit diff vs `fp32` KV.
+- **Parallel `doctor-ci --fast --jobs 4` (`#617`, `#618`):** `5/5` core suites passed in **`71.15s`** wall (`161.60s` cumulative, **`2.27x`** parallel speedup).
 
 ## 9. Fast Core CI Suite (35+ tests via `aix_ctl.py doctor-ci`)
 

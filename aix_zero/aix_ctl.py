@@ -369,7 +369,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_cb.add_argument("--seq-lengths", default="512,2048,4096")
     p_cb.add_argument("--attention-window", type=int, default=None)
 
-    sub.add_parser("doctor-ci", help="Run the fast core AIX CI unit test suite (#558)")
+    p_dc = sub.add_parser("doctor-ci", help="Run the core AIX CI unit test suite (#558, #617, #618)")
+    p_dc.add_argument("--jobs", "-j", type=int, default=min(4, os.cpu_count() or 1), help="Parallel worker processes")
+    p_dc.add_argument("--fast", action="store_true", help="Run fast smoke subset only (#618)")
+    p_dc.add_argument("--json-report", type=Path, default=None, help="Optional JSON timing report path")
 
     p_scratch = sub.add_parser("train-scratch", help="Run reproducible random-initialized reasoning baseline (#448 / Goal #5)")
     p_scratch.add_argument("--output-dir", type=Path, default=Path("aix_zero/autopilot_state/scratch_baseline"))
@@ -1470,15 +1473,13 @@ def main(argv: Optional[List[str]] = None) -> int:
                 act = lora_bank.activate_bin(adapter.model, target_bin)
                 active_lora_bin = act.get("active_bin")
             max_prompt_toks = max(16, int(adapter.model.config.max_seq_len) - int(args.max_new_tokens) - 4)
-            ctx_lines: List[str] = []
-            for h in hits:
-                cand_line = f"- ({h['shard_id']}): {h['body'][:120]}"
-                cand_ctx = "[SME_SHARD_CONTEXT]\n" + "\n".join(ctx_lines + [cand_line]) + "\n[/SME_SHARD_CONTEXT]\n"
-                if len(adapter.tokenizer.encode(f"{cand_ctx}{user_q}")) <= max_prompt_toks:
-                    ctx_lines.append(cand_line)
-                else:
-                    break
-            ctx = "[SME_SHARD_CONTEXT]\n" + "\n".join(ctx_lines) + "\n[/SME_SHARD_CONTEXT]\n" if ctx_lines else ""
+            from aix_zero.sme_shard_retriever import pack_context_shards
+            ctx, ctx_lines = pack_context_shards(
+                hits,
+                adapter.tokenizer,
+                max_prompt_tokens=max_prompt_toks,
+                query_text=user_q,
+            )
             full_prompt = f"{ctx}{user_q}"
             if int(args.self_consistency) > 1:
                 from aix_zero.reasoning_budget import generate_self_consistent
@@ -1599,8 +1600,11 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
 
     if args.command == "doctor-ci":
+        import concurrent.futures
         import subprocess
-        suites = [
+        import time
+
+        all_suites = [
             "aix_zero_tests/test_context_deduction.py",
             "aix_zero_tests/test_int4_quantization.py",
             "aix_zero_tests/test_decoding_stages.py",
@@ -1610,9 +1614,77 @@ def main(argv: Optional[List[str]] = None) -> int:
             "aix_zero_tests/test_sme_rag_distill_rlvr.py",
             "aix_zero_tests/test_sparse_dispatch.py",
             "aix_zero_tests/test_hf_integration.py",
+            "aix_zero_tests/test_expertise_atlas.py",
         ]
-        proc = subprocess.run([sys.executable, "-m", "unittest", *suites], check=False)
-        return int(proc.returncode)
+        fast_suites = [
+            "aix_zero_tests/test_int4_quantization.py",
+            "aix_zero_tests/test_decoding_stages.py",
+            "aix_zero_tests/test_resource_profiler.py",
+            "aix_zero_tests/test_reasoning_budget.py",
+            "aix_zero_tests/test_sparse_dispatch.py",
+        ]
+        suites = fast_suites if bool(args.fast) else all_suites
+        jobs = max(1, min(len(suites), int(args.jobs)))
+
+        def _run_suite(suite: str) -> Dict[str, Any]:
+            env = dict(os.environ)
+            if jobs > 1:
+                env["OMP_NUM_THREADS"] = "1"
+                env["MKL_NUM_THREADS"] = "1"
+            t0 = time.perf_counter()
+            proc = subprocess.run(
+                [sys.executable, "-m", "unittest", suite],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            dt = time.perf_counter() - t0
+            return {
+                "suite": suite,
+                "returncode": int(proc.returncode),
+                "elapsed_sec": round(dt, 3),
+                "stdout": proc.stdout,
+                "stderr": proc.stderr,
+            }
+
+        t_wall0 = time.perf_counter()
+        results: List[Dict[str, Any]] = []
+        with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
+            for res in pool.map(_run_suite, suites):
+                results.append(res)
+                tag = "PASS" if res["returncode"] == 0 else "FAIL"
+                print(f"[{tag}] {res['suite']} ({res['elapsed_sec']:.2f}s)", flush=True)
+        wall_sec = round(time.perf_counter() - t_wall0, 3)
+        cpu_sum = round(sum(r["elapsed_sec"] for r in results), 3)
+        failed = [r for r in results if r["returncode"] != 0]
+        for f in failed:
+            print(f"\n--- FAILED: {f['suite']} ---\n{f['stdout']}\n{f['stderr']}", file=sys.stderr)
+        speedup = round(cpu_sum / max(wall_sec, 1e-6), 2)
+        print(
+            f"\ndoctor-ci summary: {len(results) - len(failed)}/{len(results)} suites passed "
+            f"in {wall_sec:.2f}s wall ({cpu_sum:.2f}s cumulative, {speedup:.2f}x parallel speedup, jobs={jobs}, fast={bool(args.fast)})."
+        )
+        if args.json_report is not None:
+            Path(args.json_report).parent.mkdir(parents=True, exist_ok=True)
+            Path(args.json_report).write_text(
+                json.dumps(
+                    {
+                        "wall_sec": wall_sec,
+                        "cumulative_sec": cpu_sum,
+                        "speedup": speedup,
+                        "jobs": jobs,
+                        "fast": bool(args.fast),
+                        "suites": [
+                            {"suite": r["suite"], "returncode": r["returncode"], "elapsed_sec": r["elapsed_sec"]}
+                            for r in sorted(results, key=lambda x: x["elapsed_sec"], reverse=True)
+                        ],
+                    },
+                    indent=2,
+                ),
+                encoding="utf-8",
+            )
+        return 1 if failed else 0
 
     return 1
 

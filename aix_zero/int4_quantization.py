@@ -94,7 +94,19 @@ class QuantizedInt4Linear(nn.Module):
             qmod.scales.copy_(scales.squeeze(-1))
         return qmod.to(linear.weight.device)
 
-    def dequantize_weight(self) -> torch.Tensor:
+    def dequantize_weight(self, *, use_native: bool = True) -> torch.Tensor:
+        if use_native and self.packed_weight.device.type == "cpu":
+            from aix_zero.int4_native_kernel import dequantize_int4_native
+
+            native_w = dequantize_int4_native(
+                self.packed_weight,
+                self.scales,
+                in_features=self.in_features,
+                group_size=self.group_size,
+                dtype=torch.float32,
+            )
+            if native_w is not None:
+                return native_w
         lut = _get_nibble_pair_lut(self.packed_weight.device)
         unpacked = F.embedding(self.packed_weight.int(), lut).view(
             self.out_features, self.n_groups, self.group_size
@@ -558,22 +570,50 @@ class BinLoRAAdapterBank:
     def __init__(self) -> None:
         self._bins: Dict[str, Dict[str, torch.Tensor]] = {}
 
-    def register_bin(self, bin_name: str, lora_state: Dict[str, torch.Tensor]) -> int:
-        copied = {k: v.detach().cpu().clone() for k, v in lora_state.items()}
+    @staticmethod
+    def _resolve_storage_dtype(dtype: str) -> torch.dtype:
+        norm = str(dtype).strip().lower()
+        if norm in {"fp16", "float16", "half"}:
+            return torch.float16
+        if norm in {"bf16", "bfloat16"}:
+            return torch.bfloat16
+        if norm in {"fp32", "float32", "full"}:
+            return torch.float32
+        raise ValueError(f"Unsupported adapter storage dtype: {dtype!r}")
+
+    def register_bin(
+        self,
+        bin_name: str,
+        lora_state: Dict[str, torch.Tensor],
+        *,
+        dtype: str = "fp16",
+    ) -> int:
+        target_dtype = self._resolve_storage_dtype(dtype)
+        copied = {
+            k: v.detach().cpu().to(dtype=target_dtype if v.is_floating_point() else v.dtype).clone()
+            for k, v in lora_state.items()
+        }
         self._bins[str(bin_name)] = copied
         return sum(t.numel() * t.element_size() for t in copied.values())
 
-    def save_bin(self, bin_name: str, path: Path) -> Path:
+    def save_bin(self, bin_name: str, path: Path, *, dtype: Optional[str] = None) -> Path:
         from safetensors.torch import save_file
         out_path = Path(path)
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        save_file(self._bins[str(bin_name)], str(out_path))
+        tensors = self._bins[str(bin_name)]
+        if dtype is not None:
+            target_dtype = self._resolve_storage_dtype(dtype)
+            tensors = {
+                k: v.to(dtype=target_dtype) if v.is_floating_point() else v
+                for k, v in tensors.items()
+            }
+        save_file(tensors, str(out_path))
         return out_path
 
-    def load_bin(self, bin_name: str, path: Path) -> int:
+    def load_bin(self, bin_name: str, path: Path, *, dtype: str = "fp16") -> int:
         from safetensors.torch import load_file
         state = load_file(str(path))
-        return self.register_bin(bin_name, state)
+        return self.register_bin(bin_name, state, dtype=dtype)
 
     def activate_bin(self, model: nn.Module, bin_name: Optional[str]) -> Dict[str, Any]:
         if bin_name is None or str(bin_name) not in self._bins:

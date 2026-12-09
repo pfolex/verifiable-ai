@@ -36,6 +36,10 @@ DISCIPLINES: Tuple[str, ...] = (
     "algorithms",
     "security_regex",
     "finance_ops",
+    "math_calculus",
+    "probability_stats",
+    "networking_http",
+    "cli_devops",
 )
 
 # 10 distinct verifiable skills per discipline = 80 total skills (#605)
@@ -71,6 +75,22 @@ ATLAS_SKILLS: Dict[str, Tuple[str, ...]] = {
     "finance_ops": (
         "profit_2step", "gross_margin", "break_even", "burn_runway", "net_discount",
         "tax_total", "unit_cost_diff", "roi_net", "reorder_gap", "sla_credit",
+    ),
+    "math_calculus": (
+        "deriv_pow", "deriv_linear", "integral_rect", "slope_secant", "tangent_val",
+        "sum_arith", "geom_term", "poly_eval", "grad_step", "area_trap",
+    ),
+    "probability_stats": (
+        "mean_2", "weighted_avg", "expected_val", "variance_scale", "bayes_num",
+        "comb_2", "perm_2", "cond_count", "odds_diff", "z_offset",
+    ),
+    "networking_http": (
+        "http_status", "rtt_total", "bandwidth_mb", "mtu_chunks", "ttl_hops",
+        "tcp_window", "dns_ttl", "tls_handshake", "nat_port", "retry_delay",
+    ),
+    "cli_devops": (
+        "exit_code", "cpu_cores", "mem_limit", "pod_replicas", "cron_mins",
+        "git_ahead", "docker_layers", "uptime_pct", "inode_free", "log_rotate",
     ),
 }
 
@@ -267,6 +287,76 @@ def build_expertise_atlas_rows(
                 prompt = f"{ctx}\nQ:Security({skill}): Match?"
                 comp = f"<think>{cand}</think><ans>{ans}</ans>"
                 gold = ans
+
+        elif disc == "math_calculus":
+            a = rng.randint(2, 9)
+            x = rng.randint(2, 8)
+            b = rng.randint(1, 15)
+            # f(x) = a*x^2 + b -> f'(x) = 2*a*x or poly_eval
+            if skill in ("deriv_pow", "deriv_linear", "tangent_val", "grad_step"):
+                two_a = 2 * a
+                ans = two_a * x
+                ctx = f"[SME_SHARD_CONTEXT]\n- (CALC): f(x)={a}*x^2+{b}; x={x}; df_dx=2*a*x\n[/SME_SHARD_CONTEXT]"
+                prompt = f"{ctx}\nQ:Calc({skill}): Compute df/dx?"
+                comp = f"<think>calc:2*{a}={two_a};{two_a}*{x}={ans}</think><ans>{ans}</ans>"
+            else:
+                ax = a * x
+                ans = ax + b
+                ctx = f"[SME_SHARD_CONTEXT]\n- (CALC): g(x)={a}*x+{b}; x={x}\n[/SME_SHARD_CONTEXT]"
+                prompt = f"{ctx}\nQ:Calc({skill}): Compute g(x)?"
+                comp = f"<think>calc:{a}*{x}={ax};{ax}+{b}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "probability_stats":
+            n1 = rng.randint(4, 20)
+            w1 = rng.randint(2, 6)
+            n2 = rng.randint(4, 20)
+            p1 = n1 * w1
+            ans = p1 + n2
+            ctx = f"[SME_SHARD_CONTEXT]\n- (STATS): base={n1}; mult={w1}; offset={n2}; score=base*mult+offset\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:Stats({skill}): Compute score?"
+            comp = f"<think>stats:{n1}*{w1}={p1};{p1}+{n2}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "networking_http":
+            if skill == "http_status":
+                ok = idx % 2 == 0
+                code = 200 if ok else 503
+                ans = "OK" if ok else "RETRY"
+                ctx = f"[SME_SHARD_CONTEXT]\n- (NET): status={code}; rule=200->OK,5xx->RETRY\n[/SME_SHARD_CONTEXT]"
+                prompt = f"{ctx}\nQ:Net(http_status): Action?"
+                comp = f"<think>status={code}</think><ans>{ans}</ans>"
+                gold = ans
+            else:
+                hops = rng.randint(2, 8)
+                lat = rng.randint(5, 25)
+                overhead = rng.randint(2, 15)
+                base_ms = hops * lat
+                ans = base_ms + overhead
+                ctx = f"[SME_SHARD_CONTEXT]\n- (NET): hops={hops}; rtt_ms={lat}; overhead={overhead}; total=hops*rtt_ms+overhead\n[/SME_SHARD_CONTEXT]"
+                prompt = f"{ctx}\nQ:Net({skill}): Total ms?"
+                comp = f"<think>net:{hops}*{lat}={base_ms};{base_ms}+{overhead}={ans}</think><ans>{ans}</ans>"
+                gold = str(ans)
+
+        elif disc == "cli_devops":
+            if skill == "exit_code":
+                ok = idx % 2 == 0
+                ec = 0 if ok else 1
+                ans = "PASS" if ok else "FAIL"
+                ctx = f"[SME_SHARD_CONTEXT]\n- (CLI): exit_code={ec}; rule=0->PASS,nonzero->FAIL\n[/SME_SHARD_CONTEXT]"
+                prompt = f"{ctx}\nQ:CLI(exit_code): Status?"
+                comp = f"<think>exit_code={ec}</think><ans>{ans}</ans>"
+                gold = ans
+            else:
+                pods = rng.randint(2, 10)
+                cores = rng.randint(2, 8)
+                reserve = rng.randint(1, 4)
+                total_c = pods * cores
+                ans = total_c - reserve
+                ctx = f"[SME_SHARD_CONTEXT]\n- (CLI): pods={pods}; cores_per_pod={cores}; reserve={reserve}; avail=pods*cores_per_pod-reserve\n[/SME_SHARD_CONTEXT]"
+                prompt = f"{ctx}\nQ:CLI({skill}): Available cores?"
+                comp = f"<think>cli:{pods}*{cores}={total_c};{total_c}-{reserve}={ans}</think><ans>{ans}</ans>"
+                gold = str(ans)
 
         else:
             # finance_ops: 2-step ';' ALU traces
