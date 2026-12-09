@@ -560,13 +560,24 @@ def run_context_deduction_study(
     elif resume and tok_path.exists():
         tok = AIXSubwordTokenizer.load(tok_path)
     else:
-        tok = AIXSubwordTokenizer.train_from_texts(
-            [r["prompt"] + " " + r["completion"] for r in train_rows],
-            target_vocab_size=300,
-            split_digits=True,
-            char_identifiers=bool(char_identifiers),
-        )
-        tok.save(tok_path)
+        cache_tok = Path.home() / ".cache" / "aix_zero" / f"bpe_cd_tiny_300_{int(bool(char_identifiers))}.json"
+        if str(tier).lower() == "tiny" and cache_tok.is_file():
+            tok = AIXSubwordTokenizer.load(cache_tok)
+            tok.save(tok_path)
+        else:
+            tok = AIXSubwordTokenizer.train_from_texts(
+                [r["prompt"] + " " + r["completion"] for r in train_rows],
+                target_vocab_size=300,
+                split_digits=True,
+                char_identifiers=bool(char_identifiers),
+            )
+            tok.save(tok_path)
+            if str(tier).lower() == "tiny":
+                try:
+                    cache_tok.parent.mkdir(parents=True, exist_ok=True)
+                    tok.save(cache_tok)
+                except OSError:
+                    pass
 
     tier_l = str(tier).lower()
     msl = max(64, int(max_seq_len))

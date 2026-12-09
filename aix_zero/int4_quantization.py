@@ -668,6 +668,15 @@ def cast_model_fp16(model: nn.Module) -> int:
     return converted
 
 
+def release_int4_runtime_memory(model: nn.Module) -> int:
+    """Clear cached dequantized weight tensors and run GC to reclaim RAM (#697)."""
+    import gc
+
+    cleared = set_int4_weight_cache(model, False)
+    gc.collect()
+    return cleared
+
+
 class BinLoRAAdapterBank:
     """In-memory / safetensors bank of hot-swappable per-domain int4-LoRA adapters (#611, #620, #630)."""
 

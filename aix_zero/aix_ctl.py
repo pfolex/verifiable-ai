@@ -370,8 +370,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_cb.add_argument("--seq-lengths", default="512,2048,4096")
     p_cb.add_argument("--attention-window", type=int, default=None)
 
-    p_dc = sub.add_parser("doctor-ci", help="Run the core AIX CI unit test suite (#558, #617, #618, #645, #654)")
-    p_dc.add_argument("--jobs", "-j", type=int, default=min(4, os.cpu_count() or 1), help="Parallel worker processes")
+    p_dc = sub.add_parser("doctor-ci", help="Run the core AIX CI unit test suite (#558, #617, #618, #645, #654, #695)")
+    p_dc.add_argument("--jobs", "-j", type=int, default=min(6, os.cpu_count() or 1), help="Parallel worker processes")
     p_dc.add_argument("--fast", action="store_true", help="Run fast smoke subset only (#618)")
     p_dc.add_argument("--changed-only", action="store_true", help="Run only test suites affected by git diff (#645)")
     p_dc.add_argument("--fail-fast", action="store_true", help="Stop scheduling remaining suites on first failure (#654)")

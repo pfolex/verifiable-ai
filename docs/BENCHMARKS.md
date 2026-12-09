@@ -87,6 +87,7 @@ Measured on `8m` (`lr=2.5e-3, batch_size=16, curriculum_schedule=True`):
 | **280-Skill Expertise Atlas (`#670`, `#672`, `8m`, `expertise-atlas`)** | 360 / 80 | `—` | `0.8625` | **`0.4125`** (`after_alu: 33/80`, `final_loss: 0.388871`) | `280` skills (`28` disciplines, `280` shards): `physics=1.00`, `systems_dag=0.80`, `security_regex=0.50`, `algorithms=0.40` | `850.09s` |
 | **320-Skill Expertise Atlas (`#680`, `#682`, `8m`, `expertise-atlas`)** | 360 / 80 | `—` | `0.9000` | **`0.3000`** (`after_alu: 24/80`, `final_loss: 0.452246`) | `320` skills (`32` disciplines, `320` shards): `physics=0.90`, `security_regex=0.40`, `algorithms=0.30`, `finance_ops=0.10` | `987.63s` |
 | **360-Skill Expertise Atlas (`#690`, `#692`, `8m`, `expertise-atlas`)** | 360 / 80 | `—` | `0.8000` | **`0.3000`** (`after_alu: 24/80`, `final_loss: 0.456639`) | `360` skills (`36` disciplines, `360` shards): `physics=0.80`, `sql_data=0.50`, `security_regex=0.50`, `systems_dag=0.40` | `982.73s` |
+| **400-Skill Expertise Atlas (`#700`, `#702`, `8m`, `expertise-atlas`)** | 360 / 80 | `—` | `0.8875` | **`0.2375`** (`after_alu: 19/80`, `final_loss: 0.504707`) | `400` skills (`40` disciplines, `400` shards): `physics=0.90`, `algorithms=0.40`, `systems_dag=0.30`, `sql_data=0.20` | `935.44s` |
 | `int4-LoRA` (367,664 trainable) | 300 / 30 | `703.84 MB` | `0.8333` | `0.0000` | Freezing random `int4` weights limits from-scratch learning; use `int4-LoRA` only on pretrained checkpoints | `975.41s` |
 
 ## 8. NTK Context-Length Scaling: Full Attention vs. Sliding Window (`W=512`) (`#575`, `#579`, `#582`)
@@ -111,6 +112,8 @@ Measured on `8m` (`aix_ctl.py context-bench --tier 8m`):
 - **512K NTK Context + KV-Preserving `inflight_alu` Append (`#668`, `#669`):** `extend_context(524288)` + `chunked_prefill_cached` + `int8` KV verified with zero `NaN`s and incremental KV-cache append on `inflight_alu` injection.
 - **1M (`1,048,576`) NTK Context + Tunable `prefill_chunk_size` (`#678`, `#679`):** `extend_context(1048576)` + `generate_verified(..., prefill_chunk_size=...)` verified with `O(W)` bounded KV/pointer/copy caches.
 - **2M (`2,097,152`) NTK Context + `estimate_kv_cache_mb` + `sliding_window_kv_trim` (`#686`, `#688`, `#689`):** `extend_context(2097152)` + `O(W)` bounded KV/pointer/copy caches verified alongside explicit KV RAM budgeting and trimming helpers.
+- **4M (`4,194,304`) NTK Context + `measure_decode_tok_per_sec` (`#698`, `#699`):** `extend_context(4194304)` + `O(W)` bounded caches + decode throughput profiler verified.
+- **`batch=1` `Accelerate` `cblas_sgemv` `int4` Decode (`#696`):** `512->1024` single-token decode runs in `0.2032s` vs. `0.2288s` PyTorch (`1.13x`, `2.38e-07` max diff).
 - **Fused `Accelerate` `cblas_sgemm` `int4` Linear Kernel (`#629`):** Direct C++ `fp16` scale decoding + `cblas_sgemm` (`512->1024`, `batch=4x32`) runs in `0.2389s` vs. `0.4054s` PyTorch (**`1.70x` faster**, `1.55e-06` max diff).
 - **Parallel `doctor-ci --fast --jobs 4` (`#617`, `#618`):** `5/5` core suites passed in **`71.15s`** wall (`161.60s` cumulative, **`2.27x`** parallel speedup).
 - **Full `doctor-ci --jobs 4` with `tier="tiny"` + LPT (`#627`, `#628`, `#636`):** `10/10` suites passed in **`73.78s`** wall (`288.33s` cumulative, **`3.91x`** parallel speedup vs `177.22s` before `#627`/`#628`).

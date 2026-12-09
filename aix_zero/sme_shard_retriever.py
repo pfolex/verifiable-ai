@@ -663,6 +663,30 @@ class SMEShardRetriever:
             hits = self.query_routed(query_text, top_k=int(top_k))["hits"]
         return hits
 
+    def batch_query_routed(
+        self,
+        queries: Sequence[str],
+        *,
+        top_k: int = 3,
+        rerank: bool = True,
+    ) -> List[Dict[str, Any]]:
+        """Route and execute a batch of queries, caching `list_shards()` once (#701)."""
+        available = self.list_shards()
+        results: List[Dict[str, Any]] = []
+        for q_text in queries:
+            routed_bins = route_query_to_bins(q_text, available)
+            hits = self.query(
+                q_text,
+                top_k=int(top_k),
+                shard_filters=(routed_bins if routed_bins else None),
+                rerank=rerank,
+            )
+            if not hits and routed_bins:
+                hits = self.query(q_text, top_k=int(top_k), rerank=rerank)
+                routed_bins = []
+            results.append({"query": q_text, "routed_bins": routed_bins, "hits": hits})
+        return results
+
 
 _DOMAIN_BIN_KEYWORDS: Tuple[Tuple[Tuple[str, ...], Tuple[str, ...]], ...] = (
     (("python", "ast", "code", "bug", "syntax", "repair", "def", "function", "operator"), ("code", "py", "code_ast")),
@@ -701,6 +725,10 @@ _DOMAIN_BIN_KEYWORDS: Tuple[Tuple[Tuple[str, ...], Tuple[str, ...]], ...] = (
     (("stoich", "molar", "avogadro", "chemistry", "ph_val", "titration", "enthalpy"), ("chemistry_stoich",)),
     (("parsec", "luminosity", "redshift", "astronomy", "hubble", "magnitude", "perihelion"), ("astronomy_astro",)),
     (("gdp", "inflation", "macro", "elasticity", "cpi", "economics", "multiplier"), ("economics_macro",)),
+    (("seismic", "geology", "fault_slip", "magma", "aquifer", "strata"), ("geology_earth",)),
+    (("youngs_mod", "tensile", "alloy", "ductility", "materials_sci", "yield_stress"), ("materials_sci",)),
+    (("nash", "minimax", "game_theory", "pareto", "shapley", "payoff"), ("game_theory",)),
+    (("xor_gate", "nand_gate", "half_adder", "logic_boolean", "de_morgan", "truth_rows"), ("logic_boolean",)),
 )
 
 

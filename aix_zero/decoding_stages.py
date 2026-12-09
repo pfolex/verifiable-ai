@@ -348,6 +348,37 @@ def sliding_window_kv_trim(obj: Any, window_size: int) -> Any:
     return obj
 
 
+@torch.no_grad()
+def measure_decode_tok_per_sec(
+    model: AIXZeroModel,
+    prompt_ids: Sequence[int],
+    *,
+    max_new_tokens: int = 32,
+    use_int8_kv: bool = True,
+    eos_id: int = 2,
+) -> Dict[str, Any]:
+    """Measure greedy KV-cached decode throughput (tokens/sec) and KV footprint (#699)."""
+    model.eval()
+    t0 = time.perf_counter()
+    seq, _, _ = model.generate_verified(
+        list(prompt_ids),
+        eos_id=int(eos_id),
+        max_new_tokens=int(max_new_tokens),
+        temperature=0.0,
+        use_cache=True,
+        use_int8_kv=bool(use_int8_kv),
+    )
+    elapsed = max(1e-6, time.perf_counter() - t0)
+    gen_tokens = max(0, len(seq) - len(prompt_ids))
+    return {
+        "generated_tokens": gen_tokens,
+        "elapsed_sec": round(elapsed, 4),
+        "tokens_per_sec": round(gen_tokens / elapsed, 2),
+        "use_int8_kv": bool(use_int8_kv),
+        "est_kv_mb": estimate_kv_cache_mb(len(seq), model.config, use_int8_kv=bool(use_int8_kv)),
+    }
+
+
 def dequantize_past_kv_int8(obj: Any) -> Any:
     """Reconstruct float KV-cache tensors from `quantize_past_kv_int8` payloads (#538)."""
     if isinstance(obj, dict) and obj.get("__int8_kv__"):

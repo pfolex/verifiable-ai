@@ -117,22 +117,39 @@ int int4_linear_f32(
             n_groups
         );
         // y[:, r0:r0+rows] = x @ W_tile^T, leading dims: x=in_features, W=in_features, y=out_features
-        cblas_sgemm(
-            CblasRowMajor,
-            CblasNoTrans,
-            CblasTrans,
-            static_cast<int>(batch_rows),
-            static_cast<int>(rows),
-            static_cast<int>(in_features),
-            1.0f,
-            x,
-            static_cast<int>(in_features),
-            w_tile_buf,
-            static_cast<int>(in_features),
-            0.0f,
-            y + r0,
-            static_cast<int>(out_features)
-        );
+        if (batch_rows == 1) {
+            cblas_sgemv(
+                CblasRowMajor,
+                CblasNoTrans,
+                static_cast<int>(rows),
+                static_cast<int>(in_features),
+                1.0f,
+                w_tile_buf,
+                static_cast<int>(in_features),
+                x,
+                1,
+                0.0f,
+                y + r0,
+                1
+            );
+        } else {
+            cblas_sgemm(
+                CblasRowMajor,
+                CblasNoTrans,
+                CblasTrans,
+                static_cast<int>(batch_rows),
+                static_cast<int>(rows),
+                static_cast<int>(in_features),
+                1.0f,
+                x,
+                static_cast<int>(in_features),
+                w_tile_buf,
+                static_cast<int>(in_features),
+                0.0f,
+                y + r0,
+                static_cast<int>(out_features)
+            );
+        }
         if (bias != nullptr) {
             for (int64_t br = 0; br < batch_rows; ++br) {
                 float* y_row = y + br * out_features + r0;

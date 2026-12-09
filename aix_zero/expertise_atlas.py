@@ -65,6 +65,10 @@ DISCIPLINES: Tuple[str, ...] = (
     "chemistry_stoich",
     "astronomy_astro",
     "economics_macro",
+    "geology_earth",
+    "materials_sci",
+    "game_theory",
+    "logic_boolean",
 )
 
 # 10 distinct verifiable skills per discipline = 80 total skills (#605)
@@ -212,6 +216,22 @@ ATLAS_SKILLS: Dict[str, Tuple[str, ...]] = {
     "economics_macro": (
         "gdp_sum", "cpi_index", "real_wage", "tax_rev", "fiscal_mult",
         "trade_bal", "elasticity_q", "savings_net", "unemp_gap", "yield_spread",
+    ),
+    "geology_earth": (
+        "seismic_dist", "crust_depth", "strata_age", "mohs_diff", "fault_slip",
+        "magma_temp", "core_press", "erosion_mm", "aquifer_vol", "plate_drift",
+    ),
+    "materials_sci": (
+        "youngs_mod", "tensile_load", "strain_pct", "alloy_mass", "lattice_vol",
+        "yield_stress", "thermal_exp", "creep_rate", "ductility_pct", "grain_area",
+    ),
+    "game_theory": (
+        "nash_payoff", "minimax_val", "zero_sum_a", "coop_split", "bid_surplus",
+        "dominant_u", "pareto_sum", "iterated_score", "auction_rev", "shapley_num",
+    ),
+    "logic_boolean": (
+        "and_gate", "or_gate", "xor_gate", "nand_gate", "implies_val",
+        "de_morgan", "parity_bit", "mux_select", "half_adder", "truth_rows",
     ),
 }
 
@@ -754,6 +774,53 @@ def build_expertise_atlas_rows(
             prompt = f"{ctx}\nQ:Econ({skill}): Compute GDP?"
             comp = f"<think>ec:{c}+{inv}={c_i};{c_i}+{gov}={ans}</think><ans>{ans}</ans>"
             gold = str(ans)
+
+        elif disc == "geology_earth":
+            rate = rng.randint(2, 9)
+            yrs = rng.randint(5, 25)
+            base_d = rng.randint(10, 50)
+            drift = rate * yrs
+            ans = base_d + drift
+            ctx = f"[SME_SHARD_CONTEXT]\n- (GEO): rate={rate}; yrs={yrs}; base={base_d}; total=base+rate*yrs\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:Geology({skill}): Total shift?"
+            comp = f"<think>geo:{rate}*{yrs}={drift};{base_d}+{drift}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "materials_sci":
+            stress = rng.randint(10, 50)
+            area = rng.randint(2, 10)
+            margin = rng.randint(5, 25)
+            load = stress * area
+            ans = load + margin
+            ctx = f"[SME_SHARD_CONTEXT]\n- (MAT): stress={stress}; area={area}; margin={margin}; force=stress*area+margin\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:Mat({skill}): Load?"
+            comp = f"<think>mat:{stress}*{area}={load};{load}+{margin}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "game_theory":
+            rounds = rng.randint(3, 12)
+            pay = rng.randint(4, 15)
+            bonus = rng.randint(2, 10)
+            base_u = rounds * pay
+            ans = base_u + bonus
+            ctx = f"[SME_SHARD_CONTEXT]\n- (GAME): rounds={rounds}; payoff={pay}; bonus={bonus}; score=rounds*payoff+bonus\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:Game({skill}): Payoff?"
+            comp = f"<think>gm:{rounds}*{pay}={base_u};{base_u}+{bonus}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "logic_boolean":
+            a = idx % 2
+            b = (idx // 2) % 2
+            if "xor" in skill:
+                ans = str(a ^ b)
+            elif "or" in skill:
+                ans = str(a | b)
+            else:
+                ans = str(a & b)
+            ctx = f"[SME_SHARD_CONTEXT]\n- (LOGIC): a={a}; b={b}; op={skill}\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:Logic({skill}): Output bit?"
+            comp = f"<think>a={a},b={b}</think><ans>{ans}</ans>"
+            gold = ans
 
         else:
             # finance_ops: 2-step ';' ALU traces
