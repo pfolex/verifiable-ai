@@ -102,9 +102,11 @@ class RotaryEmbedding(nn.Module):
                 pos_scale = self.scaling_factor
             elif self.scaling_type != "none":
                 raise ValueError(f"Unsupported rope_scaling_type={self.scaling_type!r}")
+        self._pos_scale = float(pos_scale)
         inv_freq = 1.0 / (theta_eff ** (torch.arange(0, self.head_dim, 2, dtype=torch.float32) / self.head_dim))
         self.register_buffer("inv_freq", inv_freq, persistent=False)
-        t = torch.arange(self.max_seq_len, dtype=torch.float32) / pos_scale
+        cache_len = max(1, min(self.max_seq_len, 4096))
+        t = torch.arange(cache_len, dtype=torch.float32) / self._pos_scale
         freqs = torch.outer(t, inv_freq)
         self.register_buffer("cos_cached", torch.cos(freqs), persistent=False)
         self.register_buffer("sin_cached", torch.sin(freqs), persistent=False)
@@ -112,11 +114,17 @@ class RotaryEmbedding(nn.Module):
     def apply_rotary(self, x: torch.Tensor, offset: int = 0) -> torch.Tensor:
         seq_len = x.shape[2]
         total_len = int(offset) + seq_len
-        if total_len > self.cos_cached.shape[0]:
-            self._build_cache(total_len)
+        if total_len <= self.cos_cached.shape[0]:
+            cos_slice = self.cos_cached[offset:total_len]
+            sin_slice = self.sin_cached[offset:total_len]
+        else:
+            t = torch.arange(int(offset), total_len, dtype=torch.float32, device=self.inv_freq.device) / self._pos_scale
+            freqs = torch.outer(t, self.inv_freq)
+            cos_slice = torch.cos(freqs)
+            sin_slice = torch.sin(freqs)
         half = x.shape[-1] // 2
-        cos = self.cos_cached[offset:total_len].to(device=x.device).unsqueeze(0).unsqueeze(0)
-        sin = self.sin_cached[offset:total_len].to(device=x.device).unsqueeze(0).unsqueeze(0)
+        cos = cos_slice.to(device=x.device).unsqueeze(0).unsqueeze(0)
+        sin = sin_slice.to(device=x.device).unsqueeze(0).unsqueeze(0)
         x1 = x[..., :half]
         x2 = x[..., half:]
         rotated = torch.cat([x1 * cos - x2 * sin, x2 * cos + x1 * sin], dim=-1)

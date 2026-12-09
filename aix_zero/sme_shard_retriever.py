@@ -74,7 +74,10 @@ class SMEShardRetriever:
         self._fts5_enabled = self._init_db()
 
     def _connect(self) -> sqlite3.Connection:
-        return sqlite3.connect(str(self.db_path))
+        conn = sqlite3.connect(str(self.db_path))
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA synchronous=NORMAL")
+        return conn
 
     def _init_db(self) -> bool:
         with self._connect() as conn:
@@ -782,6 +785,10 @@ _DOMAIN_BIN_KEYWORDS: Tuple[Tuple[Tuple[str, ...], Tuple[str, ...]], ...] = (
     (("jacobian_dims", "hessian_entries", "frobenius", "matrix_calculus", "kron_dims"), ("matrix_calculus",)),
     (("littles_law", "erlang_load", "queueing_theory", "mm1_l", "service_rate"), ("queueing_theory",)),
     (("pbft_nodes", "byzantine_f", "view_change", "distributed_consensus", "paxos_quorum"), ("distributed_consensus",)),
+    (("dfa_min", "nfa_powerset", "pda_stack", "automata_formal", "myhill_nerode"), ("automata_formal",)),
+    (("newton_step", "simpson_rule", "horner_eval", "numerical_analysis", "bisection_err"), ("numerical_analysis",)),
+    (("rsa_totient", "caesar_shift", "affine_enc", "xor_pad", "feistel_rounds", "elgamal_mask"), ("cryptography",)),
+    (("const_fold", "dce_saved", "reg_color_k", "compiler_theory", "ssa_phi_cnt"), ("compiler_theory",)),
 )
 
 

@@ -195,6 +195,7 @@ class ReasoningBudgetTests(unittest.TestCase):
         from aix_zero.decoding_stages import (
             dequantize_past_kv_int8,
             estimate_kv_cache_mb,
+            estimate_kv_cache_savings,
             measure_batch_tok_per_sec,
             measure_decode_tok_per_sec,
             measure_prefill_tok_per_sec,
@@ -215,9 +216,11 @@ class ReasoningBudgetTests(unittest.TestCase):
             use_vocab_copy_head=True,
         )
         m = AIXZeroModel(cfg).eval()
-        m.extend_context(67108864)
-        self.assertEqual(m.config.max_seq_len, 67108864)
-        self.assertLess(estimate_kv_cache_mb(67108864, cfg, use_int8_kv=True), estimate_kv_cache_mb(67108864, cfg, use_int8_kv=False))
+        m.extend_context(1073741824)
+        self.assertEqual(m.config.max_seq_len, 1073741824)
+        savings = estimate_kv_cache_savings(1073741824, cfg)
+        self.assertGreater(savings["compression_ratio"], 1000000.0)
+        self.assertLess(estimate_kv_cache_mb(1073741824, cfg, use_int8_kv=True), estimate_kv_cache_mb(1073741824, cfg, use_int8_kv=False))
         pg = m.prefill_and_generate([1, 2, 3, 4], max_new_tokens=3, chunk_size=2, use_int8_kv=True)
         self.assertGreaterEqual(len(pg), 5)
         trimmed = sliding_window_kv_trim(torch.randn(1, 2, 64, 16), 32)

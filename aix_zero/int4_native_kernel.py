@@ -328,20 +328,23 @@ def int4_linear_native(
         return None
 
     orig_shape = x.shape[:-1]
-    x_2d = x.reshape(-1, in_features).contiguous()
+    x_2d = x.reshape(-1, in_features)
+    if not x_2d.is_contiguous():
+        x_2d = x_2d.contiguous()
     batch_rows = x_2d.shape[0]
     if batch_rows == 0:
         return None
 
-    packed_c = packed.contiguous()
-    scales_c = scales.contiguous()
+    packed_c = packed if packed.is_contiguous() else packed.contiguous()
+    scales_c = scales if scales.is_contiguous() else scales.contiguous()
+    bias_c = bias if (bias is None or bias.is_contiguous()) else bias.contiguous()
     out_features, packed_cols = packed_c.shape
     n_groups = scales_c.shape[1]
     t_rows = max(1, min(int(tile_rows), out_features))
 
     y_2d = torch.empty((batch_rows, out_features), dtype=torch.float32, device="cpu")
     w_tile_buf = _get_tile_scratch(t_rows, in_features)
-    bias_ptr = ctypes.c_void_p(bias.contiguous().data_ptr()) if bias is not None else ctypes.c_void_p(0)
+    bias_ptr = ctypes.c_void_p(bias_c.data_ptr()) if bias_c is not None else ctypes.c_void_p(0)
 
     ok = _LINEAR_FN(
         ctypes.c_void_p(x_2d.data_ptr()),

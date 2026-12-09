@@ -324,6 +324,24 @@ def estimate_kv_cache_mb(
     return round(total_bytes / (1024.0 * 1024.0), 4)
 
 
+def estimate_kv_cache_savings(seq_len: int, cfg: Any) -> Dict[str, Any]:
+    """Compare unbounded FP32 KV-cache MB against O(W) + int8 KV-cache MB (#747)."""
+    n_layers = int(getattr(cfg, "n_encoder_layers", 1)) + int(getattr(cfg, "n_decoder_layers", 1))
+    n_kv_heads = int(getattr(cfg, "n_kv_heads", getattr(cfg, "n_heads", 4)))
+    head_dim = int(getattr(cfg, "d_model", 64)) // max(1, int(getattr(cfg, "n_heads", 4)))
+    fp32_unbounded_mb = round(
+        (2.0 * n_layers * int(seq_len) * n_kv_heads * head_dim * 4.0) / (1024.0 * 1024.0),
+        4,
+    )
+    int8_windowed_mb = estimate_kv_cache_mb(seq_len, cfg, use_int8_kv=True)
+    return {
+        "seq_len": int(seq_len),
+        "fp32_unbounded_mb": fp32_unbounded_mb,
+        "int8_windowed_mb": int8_windowed_mb,
+        "compression_ratio": round(fp32_unbounded_mb / max(int8_windowed_mb, 1e-9), 2),
+    }
+
+
 def sliding_window_kv_trim(obj: Any, window_size: int) -> Any:
     """Trim 4D KV-cache tensors `[B, H, T, D]` to the most recent `window_size` tokens (#689)."""
     w = max(1, int(window_size))

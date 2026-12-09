@@ -131,6 +131,9 @@ Measured on `8m` (`aix_ctl.py context-bench --tier 8m`):
 - **Full `doctor-ci --jobs 4` with `tier="tiny"` + LPT (`#627`, `#628`, `#636`):** `10/10` suites passed in **`73.78s`** wall (`288.33s` cumulative, **`3.91x`** parallel speedup vs `177.22s` before `#627`/`#628`).
 - **Full `doctor-ci --jobs 4` after `tiny` RAG/`int4` + dynamic LPT (`#644`, `#645`, `#653`):** `10/10` suites passed in **`58.78s`** wall (`207.57s` cumulative, **`3.53x`** parallel speedup).
 - **Full `doctor-ci --jobs 4` with `VECLIB_MAXIMUM_THREADS=1` + `--skip-eval-before` (`#684`, `#685`, `#693`):** `10/10` suites passed in **`51.67s`** wall (`189.04s` cumulative, **`3.66x`** parallel speedup).
+- **1B (`1,073,741,824`) NTK Context + Lazy Bounded RoPE + `estimate_kv_cache_savings` (`#744`, `#745`, `#747`):** `extend_context(1073741824)` runs in **`2.017 ms`** with `O(1)` RoPE RAM; `int8` + `O(W=32)` KV reduces `1B`-token KV cache from `262,144.0 MB` (FP32 unbounded) to **`0.002 MB`** (**`131,072,000x`** compression).
+- **`600`-Skill `8m` Expertise Atlas (`#749`, `#752`):** `360` steps, `120` stratified eval across `60` disciplines (`600` verifiable skills): **`9/120` (`7.50%`)**, `format_rate: 0.8917`, `final_loss: 0.551121`, `elapsed_seconds: 562.24` (vs `5/112` = `4.46%` and `737.28s` at `560` skills).
+- **Full `doctor-ci --jobs 4` after Lazy Bounded RoPE (`#744`, `#746`, `#753`):** `10/10` suites passed in **`38.01s`** wall (`150.13s` cumulative, **`3.95x`** parallel speedup; `test_reasoning_budget.py` dropped from `113.71s` to **`9.00s`**, **`12.63x`** faster).
 
 ## 9. Fast Core CI Suite (35+ tests via `aix_ctl.py doctor-ci`)
 

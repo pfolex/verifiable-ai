@@ -85,6 +85,10 @@ DISCIPLINES: Tuple[str, ...] = (
     "matrix_calculus",
     "queueing_theory",
     "distributed_consensus",
+    "automata_formal",
+    "numerical_analysis",
+    "cryptography",
+    "compiler_theory",
 )
 
 # 10 distinct verifiable skills per discipline = 80 total skills (#605)
@@ -312,6 +316,22 @@ ATLAS_SKILLS: Dict[str, Tuple[str, ...]] = {
     "distributed_consensus": (
         "paxos_quorum", "pbft_nodes", "byzantine_f", "raft_elec_ms", "commit_idx",
         "lease_rem", "epoch_fence", "log_match", "vote_count", "view_change",
+    ),
+    "automata_formal": (
+        "dfa_min", "nfa_powerset", "pda_stack", "turing_tape", "cfg_cnf",
+        "pumping_len", "myhill_nerode", "mealy_out", "moore_out", "halting_steps",
+    ),
+    "numerical_analysis": (
+        "newton_step", "bisection_err", "simpson_rule", "trapezoid_area", "cond_number",
+        "secant_slope", "euler_ode", "horner_eval", "lagrange_deg", "jacobi_iter",
+    ),
+    "cryptography": (
+        "rsa_totient", "rsa_mod_exp", "dh_shared", "caesar_shift", "affine_enc",
+        "xor_pad", "birthday_bound", "feistel_rounds", "hmac_block", "elgamal_mask",
+    ),
+    "compiler_theory": (
+        "const_fold", "dce_saved", "first_set_sz", "follow_set_sz", "reg_color_k",
+        "cfg_edges", "ssa_phi_cnt", "inline_gain", "loop_unroll", "ast_depth",
     ),
 }
 
@@ -1082,6 +1102,49 @@ def build_expertise_atlas_rows(
             comp = f"<think>bft:3*{f_nodes}={three_f};{three_f}+1={ans}</think><ans>{ans}</ans>"
             gold = str(ans)
 
+        elif disc == "automata_formal":
+            q = rng.randint(2, 5)
+            s = rng.randint(2, 4)
+            prod = q * s
+            ans = prod + 1
+            ctx = f"[SME_SHARD_CONTEXT]\n- (Automata): q={q}; s={s}; states=q*s+1\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:Automata({skill}): Product states?"
+            comp = f"<think>automata:{q}*{s}={prod};{prod}+1={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "numerical_analysis":
+            a = rng.randint(2, 9)
+            b = rng.randint(3, 8)
+            x = rng.randint(2, 6)
+            ax = a * x
+            ans = ax + b
+            ctx = f"[SME_SHARD_CONTEXT]\n- (NumAnalysis): a={a}; b={b}; x={x}; p=a*x+b\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:NumAnalysis({skill}): Horner eval?"
+            comp = f"<think>horner:{a}*{x}={ax};{ax}+{b}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "cryptography":
+            p = rng.choice([5, 7, 11, 13, 17])
+            q = rng.choice([3, 5, 11, 13, 19])
+            p1 = p - 1
+            q1 = q - 1
+            ans = p1 * q1
+            ctx = f"[SME_SHARD_CONTEXT]\n- (Crypto): p={p}; q={q}; phi=(p-1)*(q-1)\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:Crypto({skill}): RSA totient?"
+            comp = f"<think>rsa:{p}-1={p1};{q}-1={q1};{p1}*{q1}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "compiler_theory":
+            a = rng.randint(3, 15)
+            b = rng.randint(2, 9)
+            c = rng.randint(1, 10)
+            ab = a * b
+            ans = ab + c
+            ctx = f"[SME_SHARD_CONTEXT]\n- (Compiler): a={a}; b={b}; c={c}; fold=a*b+c\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:Compiler({skill}): Constant fold?"
+            comp = f"<think>fold:{a}*{b}={ab};{ab}+{c}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
         else:
             # finance_ops: 2-step ';' ALU traces
             p = rng.randint(10, 28)
@@ -1353,7 +1416,7 @@ def train_atlas_bin_loras(
     tokenizer: AIXSubwordTokenizer,
     disciplines: Sequence[str],
     *,
-    steps_per_bin: int = 8,
+    steps_per_bin: int = 12,
     lr: float = 5e-4,
     batch_size: int = 4,
     rank: int = 4,
@@ -1362,7 +1425,7 @@ def train_atlas_bin_loras(
     payload_weight: float = 2.5,
     ans_weight: float = 3.5,
 ) -> Dict[str, Any]:
-    """Train compact fp16 per-discipline int4-LoRA specialist cartridges into a BinLoRAAdapterBank (#734)."""
+    """Train compact fp16 per-discipline int4-LoRA specialist cartridges into a BinLoRAAdapterBank (#734, #750)."""
     from aix_zero.int4_quantization import (
         BinLoRAAdapterBank,
         apply_int4_lora,
@@ -1413,9 +1476,11 @@ def train_atlas_bin_loras(
             encoded_disc.append((p_ids + c_ids, [0] * len(p_ids) + c_ids, [0.0] * len(p_ids) + c_w))
 
         opt = torch.optim.AdamW(trainable_params, lr=float(lr), weight_decay=0.01)
+        total_steps = max(1, int(steps_per_bin))
+        sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=total_steps, eta_min=float(lr) * 0.1)
         mb = max(1, min(int(batch_size), len(encoded_disc)))
         model.train()
-        for step_i in range(max(1, int(steps_per_bin))):
+        for step_i in range(total_steps):
             batch = [encoded_disc[(step_i * mb + j) % len(encoded_disc)] for j in range(mb)]
             w = max(len(x) for x, _, _ in batch)
             xb = torch.tensor([x + [0] * (w - len(x)) for x, _, _ in batch], dtype=torch.long)
@@ -1426,6 +1491,7 @@ def train_atlas_bin_loras(
             loss.backward()
             torch.nn.utils.clip_grad_norm_(trainable_params, 1.0)
             opt.step()
+            sched.step()
         model.eval()
         state = compact_int4_lora_state(extract_int4_lora_state(model))
         bank.register_bin(f"atlas_{disc}", state, dtype="fp16")
