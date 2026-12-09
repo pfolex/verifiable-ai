@@ -654,6 +654,20 @@ def save_model_fp16(model: nn.Module, path: Path) -> Path:
     return out_path
 
 
+def cast_model_fp16(model: nn.Module) -> int:
+    """Cast all floating-point parameters and buffers in `model` to float16 (#676)."""
+    converted = 0
+    for p in model.parameters():
+        if p.is_floating_point() and p.dtype != torch.float16:
+            p.data = p.data.to(torch.float16)
+            converted += 1
+    for b in model.buffers():
+        if b.is_floating_point() and b.dtype != torch.float16:
+            b.data = b.data.to(torch.float16)
+            converted += 1
+    return converted
+
+
 class BinLoRAAdapterBank:
     """In-memory / safetensors bank of hot-swappable per-domain int4-LoRA adapters (#611, #620, #630)."""
 

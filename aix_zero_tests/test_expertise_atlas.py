@@ -19,29 +19,33 @@ from aix_zero.sme_shard_retriever import SMEShardRetriever, route_query_to_bins
 
 
 class ExpertiseAtlasTests(unittest.TestCase):
-    def test_two_eighty_skills_and_disjoint_splits(self) -> None:
-        self.assertEqual(len(DISCIPLINES), 28)
-        self.assertEqual(len(ALL_ATLAS_SKILLS), 280)
-        train_rows = build_expertise_atlas_rows("train", count=560, seed=202)
-        eval_rows = build_expertise_atlas_rows("heldout_eval", count=280, seed=8888)
+    def test_three_twenty_skills_and_disjoint_splits(self) -> None:
+        self.assertEqual(len(DISCIPLINES), 32)
+        self.assertEqual(len(ALL_ATLAS_SKILLS), 320)
+        train_rows = build_expertise_atlas_rows("train", count=640, seed=202)
+        eval_rows = build_expertise_atlas_rows("heldout_eval", count=320, seed=8888)
         self.assertEqual({(r["discipline"], r["skill"]) for r in eval_rows}, set(ALL_ATLAS_SKILLS))
         train_text = " ".join(r["prompt"] + " " + r["completion"] for r in train_rows)
         for tag in ("alpha", "omega", "delta", "kappa", "sigma", "gamma", "zeta", "theta", "lambda", "tau"):
             self.assertNotIn(f"={tag}", train_text)
             self.assertNotIn(f'"{tag}"', train_text)
 
-    def test_seed_two_eighty_atlas_shards_and_memory_tools(self) -> None:
+    def test_seed_three_twenty_atlas_shards_and_memory_tools(self) -> None:
         from aix_zero.sme_shard_retriever import compress_prompt_history, pack_context_shards
         from aix_zero.bpe_tokenizer import AIXSubwordTokenizer
 
         with tempfile.TemporaryDirectory() as tmp:
             db_path = Path(tmp) / "atlas.sqlite3"
             inserted = seed_expertise_atlas_shards(db_path)
-            self.assertEqual(inserted, 280)
+            self.assertEqual(inserted, 320)
             store = SMEShardRetriever(db_path)
             counts = store.list_shard_counts()
-            self.assertEqual(len(counts), 28)
-            self.assertEqual(sum(counts.values()), 280)
+            self.assertEqual(len(counts), 32)
+            self.assertEqual(sum(counts.values()), 320)
+            self.assertFalse(store.vacuum_if_needed(max_freelist_ratio=0.15))
+            disc_hits = store.search_by_discipline("thermodynamics", "carnot", top_k=2)
+            self.assertGreaterEqual(len(disc_hits), 1)
+            self.assertEqual(disc_hits[0]["shard_id"], "atlas_thermodynamics")
             hits = store.query("physics_engineering newton_force", top_k=3)
             self.assertGreaterEqual(len(hits), 1)
             # #607-#670: Bin-scoped routing isolates domain shards across all 28 disciplines
@@ -142,9 +146,9 @@ class ExpertiseAtlasTests(unittest.TestCase):
                     "--batch-size",
                     "4",
                     "--train-count",
-                    "280",
+                    "320",
                     "--eval-count",
-                    "28",
+                    "32",
                     "--output-dir",
                     str(out_dir),
                 ],
@@ -154,7 +158,7 @@ class ExpertiseAtlasTests(unittest.TestCase):
             )
             self.assertEqual(proc.returncode, 0, msg=proc.stderr)
             rep = json.loads(proc.stdout)
-            self.assertEqual(rep["skills_count"], 280)
+            self.assertEqual(rep["skills_count"], 320)
             self.assertEqual(set(rep["eval_after_alu"]["per_discipline"].keys()), set(DISCIPLINES))
             self.assertTrue(Path(rep["checkpoint_path"]).exists())
 

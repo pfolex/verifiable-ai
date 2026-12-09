@@ -190,7 +190,7 @@ class ReasoningBudgetTests(unittest.TestCase):
         diff = (res_full["logits"][:, -1, :] - res_chunk["logits"][:, -1, :]).abs().max().item()
         self.assertLess(diff, 1e-4)
 
-    def test_512k_ntk_windowed_pointer_copy_int8_kv(self) -> None:
+    def test_1m_ntk_windowed_pointer_copy_int8_kv(self) -> None:
         from aix_zero.decoding_stages import dequantize_past_kv_int8, quantize_past_kv_int8
 
         torch.manual_seed(1)
@@ -202,8 +202,12 @@ class ReasoningBudgetTests(unittest.TestCase):
             use_vocab_copy_head=True,
         )
         m = AIXZeroModel(cfg).eval()
-        m.extend_context(524288)
-        self.assertEqual(m.config.max_seq_len, 524288)
+        m.extend_context(1048576)
+        self.assertEqual(m.config.max_seq_len, 1048576)
+        g_ids, _, _ = m.generate_verified(
+            [1, 2, 3, 4, 5], eos_id=2, max_new_tokens=3, temperature=0.0, use_cache=True, prefill_chunk_size=2
+        )
+        self.assertGreaterEqual(len(g_ids), 5)
         ids = torch.randint(0, 128, (128,)).tolist()
         with torch.no_grad():
             _, kvs = m.chunked_prefill_cached(ids, chunk_size=32)

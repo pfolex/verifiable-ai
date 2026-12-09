@@ -1222,6 +1222,7 @@ class AIXZeroModel(nn.Module):
         inflight_alu: bool = False,
         use_cache: bool = True,
         use_int8_kv: bool = False,
+        prefill_chunk_size: int = 512,
     ) -> Tuple[List[int], float, float]:
         """Generates reasoning trace + answer with optional In-Flight ALU, KV-cache, and int8 KV (#608)."""
         if use_int8_kv:
@@ -1250,9 +1251,10 @@ class AIXZeroModel(nn.Module):
 
             while steps_taken < max_new_tokens and seq.shape[1] < self.config.max_seq_len:
                 if use_cache:
-                    if past_kv is None and seq.shape[1] > 512:
+                    c_sz = max(1, int(prefill_chunk_size))
+                    if past_kv is None and seq.shape[1] > c_sz:
                         res, past_kv = self.chunked_prefill_cached(
-                            seq[0].tolist(), chunk_size=512, use_int8_kv=use_int8_kv
+                            seq[0].tolist(), chunk_size=c_sz, use_int8_kv=use_int8_kv
                         )
                     else:
                         step_in = seq if past_kv is None else seq[:, -1:]

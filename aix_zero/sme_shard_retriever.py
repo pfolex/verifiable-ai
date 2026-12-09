@@ -404,6 +404,18 @@ class SMEShardRetriever:
                     conn.execute("INSERT INTO sme_fts(sme_fts) VALUES('rebuild')")
         return len(removed_ids)
 
+    def vacuum_if_needed(self, *, max_freelist_ratio: float = 0.15) -> bool:
+        """Run VACUUM only when SQLite freelist pages exceed `max_freelist_ratio` (#677)."""
+        with self._connect() as conn:
+            page_cnt = int(conn.execute("PRAGMA page_count").fetchone()[0])
+            free_cnt = int(conn.execute("PRAGMA freelist_count").fetchone()[0])
+        if page_cnt <= 0 or (free_cnt / float(page_cnt)) <= float(max_freelist_ratio):
+            return False
+        with self._connect() as conn:
+            conn.isolation_level = None
+            conn.execute("VACUUM")
+        return True
+
     def list_shards(self) -> List[str]:
         """Return distinct `shard_id` bins currently indexed in the SQLite store (#607)."""
         with self._connect() as conn:
@@ -591,6 +603,20 @@ class SMEShardRetriever:
             hits = diverse
         return {"routed_bins": routed_bins, "hits": hits[: int(top_k)]}
 
+    def search_by_discipline(
+        self,
+        discipline: str,
+        query_text: str,
+        *,
+        top_k: int = 5,
+    ) -> List[Dict[str, Any]]:
+        """Query `atlas_<discipline>` directly, falling back to `query_routed` if empty (#681)."""
+        shard = f"atlas_{str(discipline).strip().lower()}"
+        hits = self.query(query_text, top_k=int(top_k), shard_filters=[shard], rerank=True)
+        if not hits:
+            hits = self.query_routed(query_text, top_k=int(top_k))["hits"]
+        return hits
+
 
 _DOMAIN_BIN_KEYWORDS: Tuple[Tuple[Tuple[str, ...], Tuple[str, ...]], ...] = (
     (("python", "ast", "code", "bug", "syntax", "repair", "def", "function", "operator"), ("code", "py", "ast")),
@@ -621,6 +647,10 @@ _DOMAIN_BIN_KEYWORDS: Tuple[Tuple[Tuple[str, ...], Tuple[str, ...]], ...] = (
     (("kinematics", "jacobian", "end_effector", "torque", "robotics", "dof", "servo"), ("robotics_kinematics",)),
     (("shannon", "entropy_bits", "huffman", "channel_cap", "kl_div", "information_theory", "mutual_info"), ("information_theory",)),
     (("convex_hull", "shoelace", "voronoi", "barycentric", "polygon_area", "comp_geometry"), ("comp_geometry",)),
+    (("adc", "pwm", "uart", "spi", "i2c", "gpio", "embedded", "watchdog", "sram"), ("embedded_iot",)),
+    (("pcm", "midi", "acoustics", "reverb", "spl", "bitrate", "stereo_kb"), ("audio_acoustics",)),
+    (("optics", "photonics", "focal", "aperture", "refract", "photon", "grating"), ("optics_photonics",)),
+    (("thermo", "thermodynamics", "carnot", "latent_heat", "kelvin", "ideal_pv", "conduction"), ("thermodynamics",)),
 )
 
 

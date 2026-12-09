@@ -57,6 +57,10 @@ DISCIPLINES: Tuple[str, ...] = (
     "robotics_kinematics",
     "information_theory",
     "comp_geometry",
+    "embedded_iot",
+    "audio_acoustics",
+    "optics_photonics",
+    "thermodynamics",
 )
 
 # 10 distinct verifiable skills per discipline = 80 total skills (#605)
@@ -172,6 +176,22 @@ ATLAS_SKILLS: Dict[str, Tuple[str, ...]] = {
     "comp_geometry": (
         "shoelace_2a", "bbox_area", "manhattan_dist", "grid_diag", "tri_perim",
         "rect_overlap", "segment_len", "hull_edges", "lattice_pts", "centroid_sum",
+    ),
+    "embedded_iot": (
+        "adc_counts", "pwm_duty", "uart_bytes", "spi_clock", "i2c_pullup",
+        "watchdog_ms", "gpio_mask", "sram_left", "flash_pages", "timer_ticks",
+    ),
+    "audio_acoustics": (
+        "spl_gain", "pcm_bitrate", "wave_period", "echo_delay", "midi_freq",
+        "frame_samples", "mixer_sum", "clip_headroom", "reverb_taps", "stereo_kb",
+    ),
+    "optics_photonics": (
+        "focal_sum", "mag_ratio", "lens_power", "photon_energy", "beam_waist",
+        "aperture_area", "refract_idx", "grating_ord", "flux_total", "fiber_loss",
+    ),
+    "thermodynamics": (
+        "ideal_pv", "heat_cap", "carnot_num", "entropy_ds", "conduction_q",
+        "latent_heat", "boyle_p2", "kelvin_shift", "joule_work", "flux_wall",
     ),
 }
 
@@ -627,6 +647,50 @@ def build_expertise_atlas_rows(
             comp = f"<think>geo:{w}*{h}={area};{area}-{pad}={ans}</think><ans>{ans}</ans>"
             gold = str(ans)
 
+        elif disc == "embedded_iot":
+            hz = rng.randint(4, 20)
+            ms = rng.randint(2, 12)
+            base_t = rng.randint(1, 10)
+            ticks = hz * ms
+            ans = ticks + base_t
+            ctx = f"[SME_SHARD_CONTEXT]\n- (IOT): khz={hz}; ms={ms}; offset={base_t}; ticks=khz*ms+offset\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:IoT({skill}): Timer ticks?"
+            comp = f"<think>iot:{hz}*{ms}={ticks};{ticks}+{base_t}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "audio_acoustics":
+            khz = rng.choice([8, 16, 24, 48])
+            ch = rng.randint(1, 4)
+            hdr = rng.randint(2, 12)
+            rate = khz * ch
+            ans = rate + hdr
+            ctx = f"[SME_SHARD_CONTEXT]\n- (AUDIO): khz={khz}; channels={ch}; hdr={hdr}; total=khz*channels+hdr\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:Audio({skill}): Total kB/s?"
+            comp = f"<think>aud:{khz}*{ch}={rate};{rate}+{hdr}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "optics_photonics":
+            f1 = rng.randint(4, 18)
+            m = rng.randint(2, 6)
+            shift = rng.randint(1, 8)
+            img = f1 * m
+            ans = img + shift
+            ctx = f"[SME_SHARD_CONTEXT]\n- (OPTICS): focal={f1}; mag={m}; shift={shift}; dist=focal*mag+shift\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:Optics({skill}): Image dist?"
+            comp = f"<think>opt:{f1}*{m}={img};{img}+{shift}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "thermodynamics":
+            mass = rng.randint(2, 12)
+            cp = rng.randint(3, 9)
+            dt = rng.randint(2, 10)
+            mc = mass * cp
+            ans = mc * dt
+            ctx = f"[SME_SHARD_CONTEXT]\n- (THERMO): mass={mass}; cp={cp}; dT={dt}; Q=mass*cp*dT\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:Thermo({skill}): Heat Q?"
+            comp = f"<think>th:{mass}*{cp}={mc};{mc}*{dt}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
         else:
             # finance_ops: 2-step ';' ALU traces
             p = rng.randint(10, 28)
@@ -728,14 +792,24 @@ def run_expertise_atlas_study(
     eval_rows = build_expertise_atlas_rows("heldout_eval", count=int(eval_count), seed=8888)
 
     tok_path = out_dir / "bpe_tokenizer.json"
-    tok = AIXSubwordTokenizer.train_from_texts(
-        [r["prompt"] + " " + r["completion"] for r in train_rows],
-        target_vocab_size=340,
-        split_digits=True,
-    )
-    tok.save(tok_path)
-
     tier_l = str(tier).lower()
+    cache_tok = Path.home() / ".cache" / "aix_zero" / "bpe_atlas_tiny_340.json"
+    if tier_l == "tiny" and cache_tok.is_file():
+        tok = AIXSubwordTokenizer.load(cache_tok)
+        tok.save(tok_path)
+    else:
+        tok = AIXSubwordTokenizer.train_from_texts(
+            [r["prompt"] + " " + r["completion"] for r in train_rows],
+            target_vocab_size=340,
+            split_digits=True,
+        )
+        tok.save(tok_path)
+        if tier_l == "tiny":
+            try:
+                cache_tok.parent.mkdir(parents=True, exist_ok=True)
+                tok.save(cache_tok)
+            except OSError:
+                pass
     if tier_l == "tiny":
         cfg = build_tiny_ci_config(tok.vocab_size, max_seq_len=512)
     elif tier_l == "100m_moe":

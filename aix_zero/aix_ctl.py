@@ -1667,7 +1667,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         def _run_suite(suite: str) -> Dict[str, Any]:
             env = dict(os.environ)
             if jobs > 1:
-                threads_per_worker = max(1, (os.cpu_count() or 1) // jobs)
+                threads_per_worker = 1 if jobs >= 4 else max(1, (os.cpu_count() or 1) // jobs)
                 env["OMP_NUM_THREADS"] = str(threads_per_worker)
                 env["MKL_NUM_THREADS"] = str(threads_per_worker)
             t0 = time.perf_counter()
