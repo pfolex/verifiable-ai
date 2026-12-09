@@ -526,13 +526,15 @@ class SMEShardRetriever:
         top_k: int = 3,
         rerank: bool = True,
         min_confidence: Optional[float] = None,
+        max_per_shard: Optional[int] = None,
     ) -> Dict[str, Any]:
-        """Route `query_text` to matching domain bins first; fall back to all shards if empty (#607)."""
+        """Route `query_text` to matching domain bins first; fall back to all shards if empty (#607, #651)."""
         available = self.list_shards()
         routed_bins = route_query_to_bins(query_text, available)
+        fetch_k = int(top_k) * 3 if max_per_shard is not None and len(routed_bins) > 1 else int(top_k)
         hits = self.query(
             query_text,
-            top_k=int(top_k),
+            top_k=fetch_k,
             shard_filters=(routed_bins if routed_bins else None),
             rerank=rerank,
             min_confidence=min_confidence,
@@ -540,12 +542,24 @@ class SMEShardRetriever:
         if not hits and routed_bins:
             hits = self.query(
                 query_text,
-                top_k=int(top_k),
+                top_k=fetch_k,
                 rerank=rerank,
                 min_confidence=min_confidence,
             )
             routed_bins = []
-        return {"routed_bins": routed_bins, "hits": hits}
+        if max_per_shard is not None and int(max_per_shard) > 0 and hits:
+            cap = int(max_per_shard)
+            counts: Dict[str, int] = {}
+            diverse: List[Dict[str, Any]] = []
+            for h in hits:
+                sid = str(h.get("shard_id", ""))
+                if counts.get(sid, 0) < cap:
+                    diverse.append(h)
+                    counts[sid] = counts.get(sid, 0) + 1
+                    if len(diverse) >= int(top_k):
+                        break
+            hits = diverse
+        return {"routed_bins": routed_bins, "hits": hits[: int(top_k)]}
 
 
 _DOMAIN_BIN_KEYWORDS: Tuple[Tuple[Tuple[str, ...], Tuple[str, ...]], ...] = (
@@ -565,6 +579,10 @@ _DOMAIN_BIN_KEYWORDS: Tuple[Tuple[Tuple[str, ...], Tuple[str, ...]], ...] = (
     (("graph", "edge", "vertex", "shortest_path", "mst", "toposort", "scc", "bipartite", "degree"), ("graph_theory", "graph")),
     (("compiler", "ssa", "ir", "register", "bytecode", "lex", "cfg", "inline", "dead_code"), ("compilers_ir", "compiler")),
     (("distributed", "raft", "paxos", "shard", "vector_clock", "gossip", "lease", "consensus", "partition"), ("distributed_systems", "dist")),
+    (("kernel", "page_offset", "tlb", "inode", "scheduler", "syscall", "mutex", "virtual_memory", "swap"), ("operating_systems",)),
+    (("btree", "wal", "mvcc", "vacuum", "lsn", "database", "bloom", "databases_indexing"), ("databases_indexing",)),
+    (("rsa", "hmac", "nonce", "caesar", "cipher", "crypto", "cryptography", "modular", "gcm"), ("cryptography_math",)),
+    (("euler", "newton_step", "simpson", "bisection", "finite_diff", "numerical", "interpolation"), ("numerical_methods",)),
 )
 
 
@@ -671,6 +689,44 @@ def pack_context_shards(
         return "", []
     ctx = "[SME_SHARD_CONTEXT]\n" + "\n".join(ctx_lines) + "\n[/SME_SHARD_CONTEXT]\n"
     return ctx, ctx_lines
+
+
+def compress_prompt_history(
+    turns: Sequence[str],
+    tokenizer: Any,
+    *,
+    max_tokens: int,
+    keep_recent: int = 2,
+) -> List[str]:
+    """Keep the most recent `keep_recent` turns and compact older turns to fit `max_tokens` (#649)."""
+    if not turns:
+        return []
+    budget = max(1, int(max_tokens))
+    turns_l = [str(t) for t in turns]
+    recent_n = max(1, min(len(turns_l), int(keep_recent)))
+    recent = turns_l[-recent_n:]
+    older = turns_l[:-recent_n]
+
+    selected: List[str] = list(recent)
+    while len(selected) > 1 and len(tokenizer.encode("\n".join(selected))) > budget:
+        selected.pop(0)
+
+    if len(tokenizer.encode("\n".join(selected))) > budget:
+        # Truncate the single remaining turn cleanly to fit budget
+        words = selected[0].split()
+        while len(words) > 1 and len(tokenizer.encode(" ".join(words))) > budget:
+            words.pop(0)
+        return [" ".join(words)]
+
+    prefix: List[str] = []
+    for old in reversed(older):
+        compact = " ".join(old.split())[:100]
+        cand = [compact] + prefix + selected
+        if len(tokenizer.encode("\n".join(cand))) <= budget:
+            prefix.insert(0, compact)
+        else:
+            break
+    return prefix + selected
 
 
 def _default_http_fetch(url: str, *, timeout_sec: float = 15.0) -> bytes:

@@ -45,6 +45,10 @@ DISCIPLINES: Tuple[str, ...] = (
     "graph_theory",
     "compilers_ir",
     "distributed_systems",
+    "operating_systems",
+    "databases_indexing",
+    "cryptography_math",
+    "numerical_methods",
 )
 
 # 10 distinct verifiable skills per discipline = 80 total skills (#605)
@@ -112,6 +116,22 @@ ATLAS_SKILLS: Dict[str, Tuple[str, ...]] = {
     "distributed_systems": (
         "quorum_maj", "raft_term", "shard_count", "gossip_fanout", "lease_ttl",
         "clock_skew", "write_quorum", "read_quorum", "failover_ms", "split_brain",
+    ),
+    "operating_systems": (
+        "page_offset", "tlb_hit_ms", "ctx_switch", "inode_blocks", "sched_quantum",
+        "thrash_check", "pipe_buf", "fork_cow", "mutex_wait", "swap_pages",
+    ),
+    "databases_indexing": (
+        "btree_fanout", "wal_bytes", "mvcc_versions", "index_select", "join_cost",
+        "vacuum_dead", "page_fill", "checkpoint_lsn", "lock_wait", "bloom_bits",
+    ),
+    "cryptography_math": (
+        "mod_add", "mod_mul", "xor_mask", "caesar_shift", "rsa_exp_mod",
+        "hmac_blocks", "nonce_len", "salt_rounds", "gcm_tag", "kdf_iters",
+    ),
+    "numerical_methods": (
+        "euler_step", "newton_step", "trap_rule", "simpson_num", "bisect_mid",
+        "lerp_val", "clamp_fp", "rel_err_pct", "cond_num", "finite_diff",
     ),
 }
 
@@ -435,6 +455,50 @@ def build_expertise_atlas_rows(
                 prompt = f"{ctx}\nQ:Dist({skill}): Total partitions?"
                 comp = f"<think>dist:{shards}*{rep}={tot};{tot}+{extra}={ans}</think><ans>{ans}</ans>"
                 gold = str(ans)
+
+        elif disc == "operating_systems":
+            pages = rng.randint(4, 32)
+            psz = rng.choice([4, 8, 16])
+            hdr = rng.randint(1, 12)
+            tot = pages * psz
+            ans = tot + hdr
+            ctx = f"[SME_SHARD_CONTEXT]\n- (OS): pages={pages}; page_kb={psz}; meta_kb={hdr}; total=pages*page_kb+meta_kb\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:OS({skill}): Total KB?"
+            comp = f"<think>os:{pages}*{psz}={tot};{tot}+{hdr}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "databases_indexing":
+            rows_n = rng.randint(10, 60)
+            b_per_row = rng.randint(4, 16)
+            overhead = rng.randint(8, 32)
+            raw_b = rows_n * b_per_row
+            ans = raw_b + overhead
+            ctx = f"[SME_SHARD_CONTEXT]\n- (DB): rows={rows_n}; bytes_per_row={b_per_row}; hdr={overhead}; wal=rows*bytes_per_row+hdr\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:DB({skill}): WAL bytes?"
+            comp = f"<think>db:{rows_n}*{b_per_row}={raw_b};{raw_b}+{overhead}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "cryptography_math":
+            a = rng.randint(3, 19)
+            b = rng.randint(3, 17)
+            m = rng.choice([7, 11, 13, 17])
+            prod = a * b
+            ans = prod % m
+            ctx = f"[SME_SHARD_CONTEXT]\n- (CRYPTO): a={a}; b={b}; mod={m}; res=(a*b)%mod\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:Crypto({skill}): Compute mod?"
+            comp = f"<think>cr:{a}*{b}={prod};{prod}%{m}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "numerical_methods":
+            y0 = rng.randint(5, 30)
+            slope = rng.randint(2, 9)
+            h = rng.randint(2, 6)
+            dy = slope * h
+            ans = y0 + dy
+            ctx = f"[SME_SHARD_CONTEXT]\n- (NUM): y0={y0}; slope={slope}; h={h}; y1=y0+slope*h\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:Num({skill}): Compute y1?"
+            comp = f"<think>num:{slope}*{h}={dy};{y0}+{dy}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
 
         else:
             # finance_ops: 2-step ';' ALU traces

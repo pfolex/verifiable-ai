@@ -369,9 +369,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_cb.add_argument("--seq-lengths", default="512,2048,4096")
     p_cb.add_argument("--attention-window", type=int, default=None)
 
-    p_dc = sub.add_parser("doctor-ci", help="Run the core AIX CI unit test suite (#558, #617, #618)")
+    p_dc = sub.add_parser("doctor-ci", help="Run the core AIX CI unit test suite (#558, #617, #618, #645)")
     p_dc.add_argument("--jobs", "-j", type=int, default=min(4, os.cpu_count() or 1), help="Parallel worker processes")
     p_dc.add_argument("--fast", action="store_true", help="Run fast smoke subset only (#618)")
+    p_dc.add_argument("--changed-only", action="store_true", help="Run only test suites affected by git diff (#645)")
     p_dc.add_argument("--json-report", type=Path, default=None, help="Optional JSON timing report path")
 
     p_scratch = sub.add_parser("train-scratch", help="Run reproducible random-initialized reasoning baseline (#448 / Goal #5)")
@@ -1625,6 +1626,41 @@ def main(argv: Optional[List[str]] = None) -> int:
             "aix_zero_tests/test_sparse_dispatch.py",
         ]
         suites = fast_suites if bool(args.fast) else all_suites
+        timings_path = Path(".aix_ci_timings.json")
+        if timings_path.is_file():
+            try:
+                prev_timings = json.loads(timings_path.read_text(encoding="utf-8"))
+                suites = sorted(suites, key=lambda s: float(prev_timings.get(s, 0.0)), reverse=True)
+            except Exception:
+                pass
+        if bool(args.changed_only):
+            diff_proc = subprocess.run(
+                ["git", "diff", "--name-only", "HEAD"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            changed = {ln.strip() for ln in diff_proc.stdout.splitlines() if ln.strip()}
+            if changed:
+                mod_map = {
+                    "int4": "aix_zero_tests/test_int4_quantization.py",
+                    "sme_shard": "aix_zero_tests/test_sme_rag_distill_rlvr.py",
+                    "expertise_atlas": "aix_zero_tests/test_expertise_atlas.py",
+                    "context_deduction": "aix_zero_tests/test_context_deduction.py",
+                    "decoding_stages": "aix_zero_tests/test_decoding_stages.py",
+                    "reasoning_budget": "aix_zero_tests/test_reasoning_budget.py",
+                    "architecture": "aix_zero_tests/test_reasoning_budget.py",
+                    "resource_profiler": "aix_zero_tests/test_resource_profiler.py",
+                    "hf_": "aix_zero_tests/test_hf_integration.py",
+                    "sparse": "aix_zero_tests/test_sparse_dispatch.py",
+                }
+                filtered = {s for s in suites if s in changed}
+                for fpath in changed:
+                    for kw, target_suite in mod_map.items():
+                        if kw in fpath and target_suite in suites:
+                            filtered.add(target_suite)
+                if filtered:
+                    suites = [s for s in suites if s in filtered]
         jobs = max(1, min(len(suites), int(args.jobs)))
 
         def _run_suite(suite: str) -> Dict[str, Any]:
@@ -1662,6 +1698,13 @@ def main(argv: Optional[List[str]] = None) -> int:
         for f in failed:
             print(f"\n--- FAILED: {f['suite']} ---\n{f['stdout']}\n{f['stderr']}", file=sys.stderr)
         speedup = round(cpu_sum / max(wall_sec, 1e-6), 2)
+        try:
+            timings_path.write_text(
+                json.dumps({r["suite"]: r["elapsed_sec"] for r in results}, indent=2),
+                encoding="utf-8",
+            )
+        except OSError:
+            pass
         print(
             f"\ndoctor-ci summary: {len(results) - len(failed)}/{len(results)} suites passed "
             f"in {wall_sec:.2f}s wall ({cpu_sum:.2f}s cumulative, {speedup:.2f}x parallel speedup, jobs={jobs}, fast={bool(args.fast)})."

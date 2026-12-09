@@ -577,6 +577,25 @@ def load_int4_lora_state(
     return {"layers_loaded": loaded, "layers_zeroed": zeroed}
 
 
+def compact_int4_lora_state(
+    lora_state: Dict[str, torch.Tensor],
+    *,
+    eps: float = 1e-7,
+) -> Dict[str, torch.Tensor]:
+    """Strip near-zero `(lora_A, lora_B)` adapter pairs to shrink cartridge size (#647)."""
+    compacted: Dict[str, torch.Tensor] = {}
+    thresh = float(eps)
+    for k_b, v_b in lora_state.items():
+        if not k_b.endswith(".lora_B"):
+            continue
+        prefix = k_b[: -len(".lora_B")]
+        k_a = f"{prefix}.lora_A"
+        if float(v_b.detach().abs().max().item()) > thresh and k_a in lora_state:
+            compacted[k_a] = lora_state[k_a]
+            compacted[k_b] = v_b
+    return compacted
+
+
 class BinLoRAAdapterBank:
     """In-memory / safetensors bank of hot-swappable per-domain int4-LoRA adapters (#611, #620, #630)."""
 

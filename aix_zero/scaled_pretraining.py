@@ -276,7 +276,9 @@ def run_scaled_30m_pretraining(
         raise ValueError(f"Unsupported tokenizer_mode={tokenizer_mode!r}")
 
     tier_l = str(tier).lower()
-    if tier_l == "8m":
+    if tier_l == "tiny":
+        cfg = build_tiny_ci_config(tokenizer.vocab_size, max_seq_len=1024)
+    elif tier_l == "8m":
         cfg = build_scaled_8m_cpu_config(tokenizer.vocab_size, max_seq_len=1024)
     elif tier_l == "100m_moe":
         cfg = build_scaled_100m_moe_config(tokenizer.vocab_size, max_seq_len=2048)
@@ -296,7 +298,7 @@ def run_scaled_30m_pretraining(
         except Exception:
             pass
     param_counts = model.count_parameters()
-    if str(tier).lower() != "8m" and param_counts["total_parameters"] < 30_000_000:
+    if tier_l not in ("tiny", "8m") and param_counts["total_parameters"] < 30_000_000:
         raise RuntimeError(f"Expected >= 30M parameters, got {param_counts['total_parameters']}")
 
     # Fixed held-out validation slice (never trained on) for controlled pre/post loss (#510)

@@ -41,7 +41,7 @@ class SMERagDistillRLVRTests(unittest.TestCase):
 
             ckpt_dir = Path(tmp) / "ckpt"
             rep = run_scaled_30m_pretraining(
-                ckpt_dir, steps=1, batch_limit=4, micro_batch_size=4, device="cpu", tier="8m", tokenizer_mode="bpe", resume_if_exists=False
+                ckpt_dir, steps=1, batch_limit=4, micro_batch_size=4, device="cpu", tier="tiny", tokenizer_mode="bpe", resume_if_exists=False
             )
             ad = AIXZeroBackendAdapter(Path(rep["checkpoint_path"]))
             out = ad.generate_with_sme_shards("Explain run_scaled_30m_pretraining", ret, top_k=2, max_new_tokens=16)

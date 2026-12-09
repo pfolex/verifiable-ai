@@ -13,8 +13,9 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Callable, Dict, Optional, Tuple
 
 import torch
 
@@ -157,6 +158,23 @@ _KERNEL_LIB: Optional[ctypes.CDLL] = None
 _KERNEL_TRIED: bool = False
 _DEQUANT_FN: Optional[Callable] = None
 _LINEAR_FN: Optional[Callable] = None
+_TLS = threading.local()
+
+
+def _get_tile_scratch(rows: int, cols: int) -> torch.Tensor:
+    """Return a thread-local reusable fp32 scratch buffer of shape `(rows, cols)` (#646)."""
+    cache: Optional[Dict[Tuple[int, int], torch.Tensor]] = getattr(_TLS, "tile_bufs", None)
+    if cache is None:
+        cache = {}
+        _TLS.tile_bufs = cache
+    key = (int(rows), int(cols))
+    buf = cache.get(key)
+    if buf is None:
+        if len(cache) >= 8:
+            cache.clear()
+        buf = torch.empty(key, dtype=torch.float32, device="cpu")
+        cache[key] = buf
+    return buf
 
 
 def _default_cache_dir() -> Path:
@@ -305,7 +323,7 @@ def int4_linear_native(
     t_rows = max(1, min(int(tile_rows), out_features))
 
     y_2d = torch.empty((batch_rows, out_features), dtype=torch.float32, device="cpu")
-    w_tile_buf = torch.empty((t_rows, in_features), dtype=torch.float32, device="cpu")
+    w_tile_buf = _get_tile_scratch(t_rows, in_features)
     bias_ptr = ctypes.c_void_p(bias.contiguous().data_ptr()) if bias is not None else ctypes.c_void_p(0)
 
     ok = _LINEAR_FN(

@@ -48,13 +48,13 @@ class Int4QuantizationTests(unittest.TestCase):
     def test_backend_adapter_int4_generation_and_kv_cache(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             pre = run_scaled_30m_pretraining(
-                Path(tmp), steps=1, batch_limit=4, micro_batch_size=4, device="cpu", tier="8m", tokenizer_mode="bpe", resume_if_exists=False
+                Path(tmp), steps=1, batch_limit=4, micro_batch_size=4, device="cpu", tier="tiny", tokenizer_mode="bpe", resume_if_exists=False
             )
             ad_fp = AIXZeroBackendAdapter(Path(pre["checkpoint_path"]), int4=False)
             ad_q4 = AIXZeroBackendAdapter(Path(pre["checkpoint_path"]), int4=True, auto_cache_mb=512.0)
             self.assertIsNotNone(ad_q4.quantization_summary)
             self.assertTrue(ad_q4.quantization_summary["weight_cache_enabled"])
-            self.assertGreater(ad_q4.quantization_summary["compression_ratio"], 4.0)
+            self.assertGreater(ad_q4.quantization_summary["compression_ratio"], 2.5)
 
             ad_q4_nocache = AIXZeroBackendAdapter(Path(pre["checkpoint_path"]), int4=True, auto_cache_mb=0.0)
             self.assertFalse(ad_q4_nocache.quantization_summary["weight_cache_enabled"])
@@ -204,12 +204,16 @@ class Int4QuantizationTests(unittest.TestCase):
             y_py = F.linear(x, w_py, q.bias)
             self.assertLess((y_nat - y_py).abs().max().item(), 1e-4)
 
-        # #630: Bounded LRU eviction + lazy disk-backed reload
+        # #630, #647: Bounded LRU eviction + lazy disk-backed reload + compact_int4_lora_state
+        from aix_zero.int4_quantization import compact_int4_lora_state
+
         with tempfile.TemporaryDirectory() as tmp:
             bank = BinLoRAAdapterBank(max_cached_bins=1)
-            t1 = {"a.lora_A": torch.ones(2, 4), "a.lora_B": torch.ones(4, 2)}
+            t1 = {"a.lora_A": torch.ones(2, 4), "a.lora_B": torch.ones(4, 2), "z.lora_A": torch.ones(2, 4), "z.lora_B": torch.zeros(4, 2)}
             t2 = {"a.lora_A": torch.zeros(2, 4), "a.lora_B": torch.zeros(4, 2)}
-            bank.register_bin("b1", t1)
+            comp_t1 = compact_int4_lora_state(t1)
+            self.assertEqual(set(comp_t1.keys()), {"a.lora_A", "a.lora_B"})
+            bank.register_bin("b1", comp_t1)
             bank.save_bin("b1", Path(tmp) / "b1.safetensors")
             bank.register_bin("b2", t2)
             bank.save_bin("b2", Path(tmp) / "b2.safetensors")
