@@ -117,6 +117,36 @@ class SparseDispatchTests(unittest.TestCase):
         self.assertIn('dense_ms', prof['full_forward_ms'])
         self.assertIn('sparse_ms', prof['full_forward_ms'])
 
+    def test_1t_meta_config_and_disk_backed_expert_streaming(self):
+        import tempfile
+        from aix_zero.architecture import AIXZeroModel
+        from aix_zero.expert_sharding import DiskBackedExpertStreamer
+        from aix_zero.scaled_pretraining import build_scaled_1t_moe_config, estimate_model_storage_gb
+
+        cfg_1t = build_scaled_1t_moe_config()
+        with torch.device('meta'):
+            m_1t = AIXZeroModel(cfg_1t)
+        counts = m_1t.count_parameters()
+        act = m_1t.active_parameter_ratio()
+        self.assertGreaterEqual(counts['total_parameters'], 1_000_000_000_000)
+        self.assertLess(act['active_ratio'], 0.30)
+        st = estimate_model_storage_gb(counts['total_parameters'], act['active_parameters'])
+        self.assertGreater(st['int4_gb'], 400.0)
+
+        # Verify bounded-LRU disk-backed expert streaming matches in-memory sparse dispatch
+        torch.manual_seed(11)
+        cfg_sm = AIXZeroConfig(d_model=16, d_ff=64, n_experts=8, moe_top_k=2, use_shared_expert=True)
+        moe = MixtureOfReasoningExperts(cfg_sm)
+        moe.dispatch_mode = 'sparse'
+        x = torch.randn(2, 4, 16)
+        with torch.no_grad():
+            ref_out, _ = moe(x)
+        with tempfile.TemporaryDirectory() as tmp:
+            streamer = DiskBackedExpertStreamer.from_moe(moe, cfg_sm, Path(tmp), max_cached_experts=2)
+            stream_out, _ = streamer.forward_moe(moe, x)
+            torch.testing.assert_close(stream_out, ref_out, rtol=1e-5, atol=1e-5)
+            self.assertLessEqual(len(streamer.cached_expert_ids()), 2)
+
 
 if __name__ == '__main__':
     unittest.main()

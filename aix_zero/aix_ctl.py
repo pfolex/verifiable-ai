@@ -365,6 +365,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_rs = sub.add_parser("rag-stats", help="Inspect SME shard counts and SQLite DB size (#571)")
     p_rs.add_argument("--db", type=Path, default=Path("aix_zero/autopilot_state/sme_shards.sqlite3"))
 
+    sub.add_parser("scale-1t", help="Inspect 1T+ sparse-MoE AIXZeroConfig on meta device (0 RAM)")
+
     p_cb = sub.add_parser("context-bench", help="Benchmark max context length, prefill latency, and peak RSS (#575, #582)")
     p_cb.add_argument("--tier", choices=["8m", "37m", "100m_moe"], default="8m")
     p_cb.add_argument("--seq-lengths", default="512,2048,4096")
@@ -1578,6 +1580,20 @@ def main(argv: Optional[List[str]] = None) -> int:
         from aix_zero.sme_shard_retriever import SMEShardRetriever
         ret = SMEShardRetriever(Path(args.db))
         print(json.dumps(ret.stats(), indent=2))
+        return 0
+
+    if args.command == "scale-1t":
+        import torch
+        from aix_zero.architecture import AIXZeroModel
+        from aix_zero.scaled_pretraining import build_scaled_1t_moe_config, estimate_model_storage_gb
+
+        cfg = build_scaled_1t_moe_config()
+        with torch.device("meta"):
+            m = AIXZeroModel(cfg)
+        counts = m.count_parameters()
+        act = m.active_parameter_ratio()
+        storage = estimate_model_storage_gb(counts["total_parameters"], act["active_parameters"])
+        print(json.dumps({"counts": counts, "active": act, "storage": storage}, indent=2))
         return 0
 
     if args.command == "context-bench":

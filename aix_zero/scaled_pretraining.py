@@ -117,6 +117,42 @@ def build_scaled_100m_moe_config(vocab_size: int, *, max_seq_len: int = 2048) ->
     )
 
 
+def build_scaled_1t_moe_config(vocab_size: int = 32768, *, max_seq_len: int = 32768) -> AIXZeroConfig:
+    """Return a >1T physical-parameter sparse-MoE `AIXZeroConfig` (512 experts, top-4 active)."""
+    return AIXZeroConfig(
+        vocab_size=int(vocab_size),
+        d_model=16384,
+        n_heads=128,
+        n_kv_heads=16,
+        d_ff=65536,
+        n_encoder_layers=32,
+        n_recurrent_steps=8,
+        n_decoder_layers=32,
+        max_seq_len=int(max_seq_len),
+        use_moe=True,
+        use_shared_expert=True,
+        n_experts=512,
+        moe_top_k=4,
+        use_memory_bank=True,
+        n_memory_slots=32,
+        use_prompt_pointer=True,
+        pointer_temperature=0.35,
+        use_key_ngram_conv=True,
+        attention_window=512,
+    )
+
+
+def estimate_model_storage_gb(total_parameters: int, active_parameters: int) -> Dict[str, float]:
+    """Estimate fp32, fp16, and int4 storage footprints in GB for large-scale configs."""
+    gb = float(1024 ** 3)
+    return {
+        "fp32_gb": round((total_parameters * 4.0) / gb, 2),
+        "fp16_gb": round((total_parameters * 2.0) / gb, 2),
+        "int4_gb": round((total_parameters * 0.5) / gb, 2),
+        "active_int4_gb": round((active_parameters * 0.5) / gb, 2),
+    }
+
+
 def iter_streaming_jsonl_corpus(
     paths: Sequence[Path],
     *,
