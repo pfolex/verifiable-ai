@@ -687,6 +687,29 @@ class SMEShardRetriever:
             results.append({"query": q_text, "routed_bins": routed_bins, "hits": hits})
         return results
 
+    def query_with_context_pack(
+        self,
+        query_text: str,
+        tokenizer: Any,
+        *,
+        max_prompt_tokens: int = 512,
+        top_k: int = 4,
+    ) -> Dict[str, Any]:
+        """Route `query_text`, retrieve `top_k` hits, and pack within `max_prompt_tokens` (#731)."""
+        routed = self.query_routed(query_text, top_k=int(top_k))
+        ctx, lines = pack_context_shards(
+            routed["hits"],
+            tokenizer,
+            max_prompt_tokens=int(max_prompt_tokens),
+            query_text=query_text,
+        )
+        return {
+            "routed_bins": routed["routed_bins"],
+            "hits": routed["hits"],
+            "context": ctx,
+            "context_lines": lines,
+        }
+
 
 _DOMAIN_BIN_KEYWORDS: Tuple[Tuple[Tuple[str, ...], Tuple[str, ...]], ...] = (
     (("python", "ast", "code", "bug", "syntax", "repair", "def", "function", "operator"), ("code_ast", "py")),
@@ -737,6 +760,10 @@ _DOMAIN_BIN_KEYWORDS: Tuple[Tuple[Tuple[str, ...], Tuple[str, ...]], ...] = (
     (("ncr_2", "npr_2", "catalan", "stirling", "combinatorics", "derange"), ("combinatorics",)),
     (("dfa_states", "nfa_eps", "kleene", "regex_automata", "lookahead_ok"), ("regex_automata",)),
     (("row_num", "dense_rank", "lag_diff", "ntile_4", "sql_window_fns", "running_sum"), ("sql_window_fns",)),
+    (("dijkstra", "bellman", "floyd", "kruskal", "max_flow", "graph_algorithms"), ("graph_algorithms",)),
+    (("knapsack", "coin_ways", "edit_dist", "rod_cut", "dp_optimization", "subset_sum"), ("dp_optimization",)),
+    (("kmp_lps", "rabin_karp", "rolling_hash", "trie_nodes", "string_algorithms"), ("string_algorithms",)),
+    (("popcount", "bit_shift", "gray_code", "lsb_val", "bit_manipulation"), ("bit_manipulation",)),
 )
 
 

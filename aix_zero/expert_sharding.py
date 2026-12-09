@@ -42,21 +42,31 @@ class DiskBackedExpertStreamer:
         *,
         max_cached_experts: int = 4,
         dtype: str = "fp16",
+        quantize_int4: bool = False,
     ) -> "DiskBackedExpertStreamer":
+        import copy
+        from aix_zero.int4_quantization import quantize_module_tree_int4_streaming
+
         out_dir = Path(shard_dir)
         out_dir.mkdir(parents=True, exist_ok=True)
         use_fp16 = str(dtype).lower() in ("fp16", "float16")
         for idx, exp in enumerate(moe.experts):
+            target_mod = exp
+            if quantize_int4:
+                target_mod = copy.deepcopy(exp)
+                quantize_module_tree_int4_streaming(target_mod, group_size=32)
             state = {
                 k: (
                     v.detach().cpu().to(torch.float16).contiguous()
-                    if (use_fp16 and v.is_floating_point())
+                    if (not quantize_int4 and use_fp16 and v.is_floating_point())
                     else v.detach().cpu().contiguous()
                 )
-                for k, v in exp.state_dict().items()
+                for k, v in target_mod.state_dict().items()
             }
             save_file(state, str(out_dir / f"expert_{idx:04d}.safetensors"))
-        return cls(out_dir, config, max_cached_experts=max_cached_experts)
+        inst = cls(out_dir, config, max_cached_experts=max_cached_experts)
+        inst.quantize_int4 = bool(quantize_int4)
+        return inst
 
     def get_expert(self, expert_idx: int) -> SwiGLUFFN:
         idx = int(expert_idx)
@@ -67,11 +77,17 @@ class DiskBackedExpertStreamer:
         if not shard_path.is_file():
             raise FileNotFoundError(f"Missing expert shard: {shard_path}")
         exp = SwiGLUFFN(self.config, d_ff_override=self.expert_ff)
-        loaded = {
-            k: v.to(torch.float32) if v.is_floating_point() else v
-            for k, v in load_file(str(shard_path)).items()
-        }
-        exp.load_state_dict(loaded, strict=True)
+        raw_state = load_file(str(shard_path))
+        if getattr(self, "quantize_int4", False) or any(k.endswith(".packed_weight") for k in raw_state):
+            from aix_zero.int4_quantization import quantize_module_tree_int4_streaming
+            quantize_module_tree_int4_streaming(exp, group_size=32)
+            exp.load_state_dict(raw_state, strict=True)
+        else:
+            loaded = {
+                k: v.to(torch.float32) if v.is_floating_point() else v
+                for k, v in raw_state.items()
+            }
+            exp.load_state_dict(loaded, strict=True)
         exp.eval()
         self._cache[idx] = exp
         while len(self._cache) > self.max_cached_experts:

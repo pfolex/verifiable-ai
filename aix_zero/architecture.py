@@ -219,8 +219,17 @@ class GroupedQueryAttention(nn.Module):
             attn_out = F.scaled_dot_product_attention(q, k_attn, v_attn, is_causal=False)
         else:
             total_k = k_attn.shape[2]
-            mask = torch.ones((T, total_k), dtype=torch.bool, device=q.device)
-            mask[:, past_len:] = torch.tril(torch.ones((T, T), dtype=torch.bool, device=q.device))
+            cache_key = (T, total_k, past_len, str(q.device))
+            mask_cache = getattr(self, "_causal_mask_cache", None)
+            if mask_cache is None:
+                mask_cache = {}
+                self._causal_mask_cache = mask_cache
+            mask = mask_cache.get(cache_key)
+            if mask is None:
+                mask = torch.ones((T, total_k), dtype=torch.bool, device=q.device)
+                mask[:, past_len:] = torch.tril(torch.ones((T, T), dtype=torch.bool, device=q.device))
+                if len(mask_cache) < 32:
+                    mask_cache[cache_key] = mask
             attn_out = F.scaled_dot_product_attention(q, k_attn, v_attn, attn_mask=mask)
 
         attn_out = attn_out.transpose(1, 2).contiguous().view(B, T, -1)

@@ -142,10 +142,14 @@ class SparseDispatchTests(unittest.TestCase):
         with torch.no_grad():
             ref_out, _ = moe(x)
         with tempfile.TemporaryDirectory() as tmp:
-            streamer = DiskBackedExpertStreamer.from_moe(moe, cfg_sm, Path(tmp), max_cached_experts=2)
+            streamer = DiskBackedExpertStreamer.from_moe(moe, cfg_sm, Path(tmp), max_cached_experts=2, quantize_int4=False)
             stream_out, _ = streamer.forward_moe(moe, x)
             torch.testing.assert_close(stream_out, ref_out, rtol=1e-3, atol=1e-4)
             self.assertLessEqual(len(streamer.cached_expert_ids()), 2)
+        with tempfile.TemporaryDirectory() as tmp_q4:
+            s_q4 = DiskBackedExpertStreamer.from_moe(moe, cfg_sm, Path(tmp_q4), max_cached_experts=2, quantize_int4=True)
+            out_q4, _ = s_q4.forward_moe(moe, x)
+            self.assertEqual(out_q4.shape, ref_out.shape)
 
 
 if __name__ == '__main__':

@@ -695,6 +695,16 @@ def quantize_module_tree_int4_streaming(model: nn.Module, *, group_size: int = 3
     return {"layers_quantized": replaced, "group_size": int(group_size)}
 
 
+def build_int4_model_from_config(cfg: Any, *, group_size: int = 32) -> Dict[str, Any]:
+    """Construct an `AIXZeroModel` and stream-quantize it to int4 immediately (#726)."""
+    from aix_zero.architecture import AIXZeroModel
+
+    model = AIXZeroModel(cfg)
+    rep = quantize_module_tree_int4_streaming(model, group_size=int(group_size))
+    fp = model_memory_footprint_mb(model)
+    return {"model": model, "quantization": rep, "footprint_mb": fp}
+
+
 class BinLoRAAdapterBank:
     """In-memory / safetensors bank of hot-swappable per-domain int4-LoRA adapters (#611, #620, #630)."""
 

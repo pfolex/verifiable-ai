@@ -190,7 +190,7 @@ class ReasoningBudgetTests(unittest.TestCase):
         diff = (res_full["logits"][:, -1, :] - res_chunk["logits"][:, -1, :]).abs().max().item()
         self.assertLess(diff, 1e-4)
 
-    def test_16m_ntk_windowed_pointer_copy_int8_kv(self) -> None:
+    def test_32m_ntk_windowed_pointer_copy_int8_kv(self) -> None:
         from aix_zero.bpe_tokenizer import AIXSubwordTokenizer
         from aix_zero.decoding_stages import (
             dequantize_past_kv_int8,
@@ -205,15 +205,19 @@ class ReasoningBudgetTests(unittest.TestCase):
         torch.manual_seed(1)
         cfg = AIXZeroConfig(
             vocab_size=128,
+            d_model=32,
+            n_heads=4,
+            n_kv_heads=2,
+            d_ff=64,
             max_seq_len=256,
             attention_window=32,
             use_prompt_pointer=True,
             use_vocab_copy_head=True,
         )
         m = AIXZeroModel(cfg).eval()
-        m.extend_context(16777216)
-        self.assertEqual(m.config.max_seq_len, 16777216)
-        self.assertLess(estimate_kv_cache_mb(16777216, cfg, use_int8_kv=True), estimate_kv_cache_mb(16777216, cfg, use_int8_kv=False))
+        m.extend_context(33554432)
+        self.assertEqual(m.config.max_seq_len, 33554432)
+        self.assertLess(estimate_kv_cache_mb(33554432, cfg, use_int8_kv=True), estimate_kv_cache_mb(33554432, cfg, use_int8_kv=False))
         trimmed = sliding_window_kv_trim(torch.randn(1, 2, 64, 16), 32)
         self.assertEqual(trimmed.shape[2], 32)
         pref = measure_prefill_tok_per_sec(m, list(range(1, 65)), chunk_size=32, use_int8_kv=True)

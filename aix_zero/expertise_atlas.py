@@ -77,6 +77,10 @@ DISCIPLINES: Tuple[str, ...] = (
     "combinatorics",
     "regex_automata",
     "sql_window_fns",
+    "graph_algorithms",
+    "dp_optimization",
+    "string_algorithms",
+    "bit_manipulation",
 )
 
 # 10 distinct verifiable skills per discipline = 80 total skills (#605)
@@ -272,6 +276,22 @@ ATLAS_SKILLS: Dict[str, Tuple[str, ...]] = {
     "sql_window_fns": (
         "row_num", "rank_tie", "dense_rank", "lag_diff", "lead_sum",
         "running_sum", "ntile_4", "first_val", "last_val", "frame_avg",
+    ),
+    "graph_algorithms": (
+        "dijkstra_relax", "bellman_edges", "floyd_k", "kruskal_cost", "prim_key",
+        "dag_longest", "max_flow_cap", "min_cut_sum", "tarjan_low", "topo_indeg",
+    ),
+    "dp_optimization": (
+        "knapsack_01", "coin_ways", "lis_len", "edit_dist", "rod_cut",
+        "matrix_chain", "subset_sum", "grid_dp", "stair_ways", "house_rob",
+    ),
+    "string_algorithms": (
+        "kmp_lps", "z_algo_len", "rolling_hash", "trie_nodes", "rabin_karp",
+        "lcp_len", "suffix_cnt", "anagram_diff", "edit_sub", "prefix_match",
+    ),
+    "bit_manipulation": (
+        "popcount_bits", "bit_shift_l", "bit_mask_and", "xor_swap", "lsb_val",
+        "pow2_check", "parity_xor", "bit_toggle", "gray_code", "mask_width",
     ),
 }
 
@@ -954,6 +974,50 @@ def build_expertise_atlas_rows(
             ctx = f"[SME_SHARD_CONTEXT]\n- (WIN): cur={cur}; lag1={lag1}; bonus={bonus}; out=(cur-lag1)+bonus\n[/SME_SHARD_CONTEXT]"
             prompt = f"{ctx}\nQ:Window({skill}): Compute out?"
             comp = f"<think>win:{cur}-{lag1}={diff};{diff}+{bonus}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "graph_algorithms":
+            v = rng.randint(4, 15)
+            e = rng.randint(5, 25)
+            iters = rng.randint(2, 5)
+            ve = v * iters
+            ans = ve + e
+            ctx = f"[SME_SHARD_CONTEXT]\n- (GALGO): V={v}; iters={iters}; E={e}; work=V*iters+E\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:GAlgo({skill}): Relax ops?"
+            comp = f"<think>ga:{v}*{iters}={ve};{ve}+{e}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "dp_optimization":
+            w1 = rng.randint(5, 18)
+            w2 = rng.randint(4, 16)
+            bonus = rng.randint(2, 10)
+            s12 = w1 + w2
+            ans = s12 + bonus
+            ctx = f"[SME_SHARD_CONTEXT]\n- (DP): item1={w1}; item2={w2}; bonus={bonus}; opt=item1+item2+bonus\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:DP({skill}): Optimal val?"
+            comp = f"<think>dp:{w1}+{w2}={s12};{s12}+{bonus}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "string_algorithms":
+            n = rng.randint(6, 20)
+            m = rng.randint(2, 5)
+            extra = rng.randint(1, 8)
+            prod = n * m
+            ans = prod - extra
+            ctx = f"[SME_SHARD_CONTEXT]\n- (STR): len={n}; mult={m}; overlap={extra}; ops=len*mult-overlap\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:Str({skill}): Net ops?"
+            comp = f"<think>st:{n}*{m}={prod};{prod}-{extra}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "bit_manipulation":
+            val = rng.randint(3, 15)
+            sh = rng.randint(1, 4)
+            shifted = val << sh
+            mask = rng.randint(1, 7)
+            ans = shifted | mask
+            ctx = f"[SME_SHARD_CONTEXT]\n- (BIT): val={val}; shift={sh}; mask={mask}; res=(val<<shift)|mask\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:Bit({skill}): Compute?"
+            comp = f"<think>bit:{val}*(2^{sh})={shifted};{shifted}|{mask}={ans}</think><ans>{ans}</ans>"
             gold = str(ans)
 
         else:

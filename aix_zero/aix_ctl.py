@@ -377,6 +377,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_dc.add_argument("--fast", action="store_true", help="Run fast smoke subset only (#618)")
     p_dc.add_argument("--changed-only", action="store_true", help="Run only test suites affected by git diff (#645)")
     p_dc.add_argument("--fail-fast", action="store_true", help="Stop scheduling remaining suites on first failure (#654)")
+    p_dc.add_argument("--summary-only", action="store_true", help="Print only final summary line (#725)")
     p_dc.add_argument("--profile-slowest", type=int, default=3, help="Print top-N slowest suites (#707)")
     p_dc.add_argument("--json-report", type=Path, default=None, help="Optional JSON timing report path")
 
@@ -1723,7 +1724,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                 res = fut.result()
                 results.append(res)
                 tag = "PASS" if res["returncode"] == 0 else "FAIL"
-                print(f"[{tag}] {res['suite']} ({res['elapsed_sec']:.2f}s)", flush=True)
+                if not bool(args.summary_only) or res["returncode"] != 0:
+                    print(f"[{tag}] {res['suite']} ({res['elapsed_sec']:.2f}s)", flush=True)
                 if bool(args.fail_fast) and res["returncode"] != 0:
                     for pending in futs:
                         pending.cancel()
