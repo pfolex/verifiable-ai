@@ -69,6 +69,10 @@ DISCIPLINES: Tuple[str, ...] = (
     "materials_sci",
     "game_theory",
     "logic_boolean",
+    "compiler_codegen",
+    "linear_programming",
+    "signal_filtering",
+    "cloud_infra",
 )
 
 # 10 distinct verifiable skills per discipline = 80 total skills (#605)
@@ -232,6 +236,22 @@ ATLAS_SKILLS: Dict[str, Tuple[str, ...]] = {
     "logic_boolean": (
         "and_gate", "or_gate", "xor_gate", "nand_gate", "implies_val",
         "de_morgan", "parity_bit", "mux_select", "half_adder", "truth_rows",
+    ),
+    "compiler_codegen": (
+        "reg_alloc", "insn_bytes", "branch_off", "stack_align", "got_entries",
+        "plt_stubs", "reloc_add", "imm_encode", "jump_disp", "frame_words",
+    ),
+    "linear_programming": (
+        "simplex_obj", "dual_bound", "slack_var", "pivot_ratio", "cap_cost",
+        "mix_profit", "blend_min", "flow_cap", "shadow_val", "budget_rem",
+    ),
+    "signal_filtering": (
+        "iir_order", "fir_delay", "notch_q", "passband_hz", "stopband_db",
+        "decimate_fs", "interp_rate", "tap_mults", "fft_stride", "rms_gain",
+    ),
+    "cloud_infra": (
+        "ec2_vcpu", "s3_gb_cost", "lb_rps", "autoscale_n", "egress_gb",
+        "az_quorum", "iops_burst", "cdn_hit_kb", "lambda_ms", "k8s_pods",
     ),
 }
 
@@ -828,6 +848,50 @@ def build_expertise_atlas_rows(
             prompt = f"{ctx}\nQ:Logic({skill}): Output bit?"
             comp = f"<think>a={a},b={b}</think><ans>{ans}</ans>"
             gold = ans
+
+        elif disc == "compiler_codegen":
+            insns = rng.randint(4, 16)
+            width = rng.choice([2, 4, 8])
+            hdr = rng.randint(4, 16)
+            code_b = insns * width
+            ans = code_b + hdr
+            ctx = f"[SME_SHARD_CONTEXT]\n- (CODEGEN): insns={insns}; bytes_per_insn={width}; hdr={hdr}; total=insns*bytes_per_insn+hdr\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:Codegen({skill}): Total bytes?"
+            comp = f"<think>cg:{insns}*{width}={code_b};{code_b}+{hdr}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "linear_programming":
+            x1 = rng.randint(2, 10)
+            c1 = rng.randint(3, 12)
+            x2 = rng.randint(5, 20)
+            p1 = x1 * c1
+            ans = p1 + x2
+            ctx = f"[SME_SHARD_CONTEXT]\n- (LP): x1={x1}; c1={c1}; c2_x2={x2}; obj=x1*c1+c2_x2\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:LP({skill}): Objective?"
+            comp = f"<think>lp:{x1}*{c1}={p1};{p1}+{x2}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "signal_filtering":
+            taps = rng.randint(4, 16)
+            channels = rng.randint(2, 6)
+            extra = rng.randint(1, 8)
+            mults = taps * channels
+            ans = mults + extra
+            ctx = f"[SME_SHARD_CONTEXT]\n- (FILT): taps={taps}; ch={channels}; bias={extra}; ops=taps*ch+bias\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:Filter({skill}): Total ops?"
+            comp = f"<think>flt:{taps}*{channels}={mults};{mults}+{extra}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "cloud_infra":
+            nodes = rng.randint(2, 12)
+            vcpu = rng.choice([4, 8, 16])
+            reserved = rng.randint(2, 8)
+            tot_v = nodes * vcpu
+            ans = tot_v - reserved
+            ctx = f"[SME_SHARD_CONTEXT]\n- (CLOUD): nodes={nodes}; vcpu_per_node={vcpu}; sys={reserved}; avail=nodes*vcpu_per_node-sys\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:Cloud({skill}): Avail vCPU?"
+            comp = f"<think>cld:{nodes}*{vcpu}={tot_v};{tot_v}-{reserved}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
 
         else:
             # finance_ops: 2-step ';' ALU traces

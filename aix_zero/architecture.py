@@ -1184,7 +1184,7 @@ class AIXZeroModel(nn.Module):
             "moe_aux_loss": moe_aux_loss,
         }, present_kv
 
-    @torch.no_grad()
+    @torch.inference_mode()
     def chunked_prefill_cached(
         self,
         prompt_ids: List[int],
@@ -1210,7 +1210,7 @@ class AIXZeroModel(nn.Module):
         assert last_res is not None
         return last_res, past_kv
 
-    @torch.no_grad()
+    @torch.inference_mode()
     def generate_verified(
         self,
         prompt_ids: List[int],
@@ -1420,6 +1420,85 @@ class AIXZeroModel(nn.Module):
             cur_len += 1
 
         return seqs
+
+    @torch.inference_mode()
+    def generate_batch_cached(
+        self,
+        prompt_batch: Sequence[Sequence[int]],
+        *,
+        max_new_tokens: int = 16,
+        eos_id: int = 2,
+        use_int8_kv: bool = False,
+    ) -> List[List[int]]:
+        """Generate tokens for `B` prompts in parallel with shared KV-cached forward steps (#705)."""
+        self.eval()
+        if not prompt_batch:
+            return []
+        device = next(self.parameters()).device
+        max_len = max(len(p) for p in prompt_batch)
+        pad_id = 0
+        padded = [
+            [pad_id] * (max_len - len(p)) + list(p) for p in prompt_batch
+        ]
+        seqs = [list(p) for p in prompt_batch]
+        prompt_t = torch.tensor(padded, dtype=torch.long, device=device)
+
+        if use_int8_kv:
+            from aix_zero.decoding_stages import dequantize_past_kv_int8, quantize_past_kv_int8
+
+        res, past_kv = self.forward_step_cached(prompt_t)
+        if use_int8_kv:
+            past_kv = quantize_past_kv_int8(past_kv)
+        step_logits = res["logits"][:, -1, :]
+        finished = [False] * len(seqs)
+        next_ids: List[int] = []
+        for i in range(len(seqs)):
+            tid = int(torch.argmax(step_logits[i]).item())
+            seqs[i].append(tid)
+            if tid == int(eos_id):
+                finished[i] = True
+            next_ids.append(tid)
+
+        for _ in range(1, max(1, int(max_new_tokens))):
+            if all(finished):
+                break
+            step_t = torch.tensor(next_ids, dtype=torch.long, device=device).unsqueeze(1)
+            kv_in = dequantize_past_kv_int8(past_kv) if use_int8_kv else past_kv
+            res, past_kv = self.forward_step_cached(step_t, past_key_values=kv_in)
+            if use_int8_kv:
+                past_kv = quantize_past_kv_int8(past_kv)
+            step_logits = res["logits"][:, -1, :]
+            new_next: List[int] = []
+            for i in range(len(seqs)):
+                if finished[i]:
+                    new_next.append(int(eos_id))
+                    continue
+                tid = int(torch.argmax(step_logits[i]).item())
+                seqs[i].append(tid)
+                if tid == int(eos_id):
+                    finished[i] = True
+                new_next.append(tid)
+            next_ids = new_next
+        return seqs
+
+    def active_parameter_ratio(self) -> Dict[str, Any]:
+        """Report active parameters per token vs total parameters for sparse MoE (#709)."""
+        total = sum(p.numel() for p in self.parameters())
+        routed_expert_params = 0
+        for name, p in self.named_parameters():
+            if ".experts." in name and "shared_expert" not in name:
+                routed_expert_params += p.numel()
+        n_exp = max(1, int(getattr(self.config, "n_experts", 1)))
+        top_k = max(1, min(n_exp, int(getattr(self.config, "moe_top_k", 1))))
+        inactive_frac = (n_exp - top_k) / float(n_exp)
+        active = int(round(total - routed_expert_params * inactive_frac))
+        return {
+            "total_parameters": total,
+            "active_parameters": active,
+            "active_ratio": round(active / max(1, total), 4),
+            "n_experts": n_exp,
+            "moe_top_k": top_k,
+        }
 
 
 @torch.no_grad()

@@ -10,7 +10,11 @@ from collections import Counter
 import hashlib
 import json
 from pathlib import Path
+import re
 from typing import Dict, List, Optional, Sequence, Tuple
+
+_SPECIAL_SPLIT_RE = re.compile(r"(<think>|</think>|<ans>|</ans>|<pad>|<bos>|<eos>)")
+_WS_CHUNK_RE = re.compile(r"\S+|\s+")
 
 
 SPECIAL_TOKENS: Tuple[str, ...] = (
@@ -33,6 +37,10 @@ class AIXSubwordTokenizer:
         self.token_to_id: Dict[str, int] = {tok: i for i, tok in enumerate(self.id_to_token)}
         self.merges: List[Tuple[str, str]] = [tuple(m) for m in merges]
         self._merge_rank: Dict[Tuple[str, str], int] = {m: i for i, m in enumerate(self.merges)}
+        self._has_ws_merges: bool = any(
+            any(ch.isspace() for ch in a) or any(ch.isspace() for ch in b) for a, b in self.merges
+        )
+        self._piece_cache: Dict[str, List[int]] = {}
 
         self.pad_id: int = self.token_to_id["<pad>"]
         self.bos_id: int = self.token_to_id["<bos>"]
@@ -127,43 +135,54 @@ class AIXSubwordTokenizer:
 
         return cls(vocab, merges)
 
-    def _encode_plain(self, segment: str) -> List[int]:
-        if not segment:
-            return []
-        symbols = list(segment)
+    def _encode_bpe_piece(self, piece: str) -> List[int]:
+        cached = self._piece_cache.get(piece)
+        if cached is not None:
+            return cached
+        symbols = list(piece)
+        rank_get = self._merge_rank.get
+        sentinel = len(self.merges) + 1
         while len(symbols) > 1:
             best_idx = -1
-            best_rank = len(self.merges) + 1
+            best_rank = sentinel
             for i in range(len(symbols) - 1):
-                rank = self._merge_rank.get((symbols[i], symbols[i + 1]))
+                rank = rank_get((symbols[i], symbols[i + 1]))
                 if rank is not None and rank < best_rank:
                     best_rank = rank
                     best_idx = i
             if best_idx < 0:
                 break
             a, b = symbols[best_idx], symbols[best_idx + 1]
-            symbols = symbols[:best_idx] + [a + b] + symbols[best_idx + 2 :]
-        return [self.token_to_id.get(s, self.unk_id) for s in symbols]
+            symbols[best_idx : best_idx + 2] = [a + b]
+        tok_get = self.token_to_id.get
+        unk = self.unk_id
+        out = [tok_get(s, unk) for s in symbols]
+        if len(self._piece_cache) < 16384:
+            self._piece_cache[piece] = out
+        return out
+
+    def _encode_plain(self, segment: str) -> List[int]:
+        if not segment:
+            return []
+        if self._has_ws_merges:
+            return self._encode_bpe_piece(segment)
+        ids: List[int] = []
+        for piece in _WS_CHUNK_RE.findall(segment):
+            ids.extend(self._encode_bpe_piece(piece))
+        return ids
 
     def encode(self, text: str, *, add_bos: bool = True, add_eos: bool = False) -> List[int]:
         ids: List[int] = [self.bos_id] if add_bos else []
         s = str(text)
-        specials = ("<think>", "</think>", "<ans>", "</ans>", "<pad>", "<bos>", "<eos>")
-        i = 0
-        buf: List[str] = []
-        while i < len(s):
-            matched = next((sp for sp in specials if s.startswith(sp, i)), None)
-            if matched is not None:
-                if buf:
-                    ids.extend(self._encode_plain("".join(buf)))
-                    buf.clear()
-                ids.append(self.token_to_id[matched])
-                i += len(matched)
-            else:
-                buf.append(s[i])
-                i += 1
-        if buf:
-            ids.extend(self._encode_plain("".join(buf)))
+        if s:
+            for part in _SPECIAL_SPLIT_RE.split(s):
+                if not part:
+                    continue
+                sp_id = self.token_to_id.get(part) if part.startswith("<") and part.endswith(">") else None
+                if sp_id is not None and part in ("<think>", "</think>", "<ans>", "</ans>", "<pad>", "<bos>", "<eos>"):
+                    ids.append(sp_id)
+                else:
+                    ids.extend(self._encode_plain(part))
         if add_eos:
             ids.append(self.eos_id)
         return ids

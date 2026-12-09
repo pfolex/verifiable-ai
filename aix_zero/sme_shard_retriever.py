@@ -689,7 +689,7 @@ class SMEShardRetriever:
 
 
 _DOMAIN_BIN_KEYWORDS: Tuple[Tuple[Tuple[str, ...], Tuple[str, ...]], ...] = (
-    (("python", "ast", "code", "bug", "syntax", "repair", "def", "function", "operator"), ("code", "py", "code_ast")),
+    (("python", "ast", "code", "bug", "syntax", "repair", "def", "function", "operator"), ("code_ast", "py")),
     (("sql", "table", "sum", "max", "min", "count", "where", "having", "join"), ("sql", "data")),
     (("physics", "newton", "force", "power", "watt", "volt", "ohm", "velocity", "mass", "energy", "momentum"), ("physics", "phys")),
     (("finance", "profit", "margin", "cost", "price", "revenue", "tax", "roi", "burn", "break_even"), ("finance", "fin")),
@@ -729,6 +729,10 @@ _DOMAIN_BIN_KEYWORDS: Tuple[Tuple[Tuple[str, ...], Tuple[str, ...]], ...] = (
     (("youngs_mod", "tensile", "alloy", "ductility", "materials_sci", "yield_stress"), ("materials_sci",)),
     (("nash", "minimax", "game_theory", "pareto", "shapley", "payoff"), ("game_theory",)),
     (("xor_gate", "nand_gate", "half_adder", "logic_boolean", "de_morgan", "truth_rows"), ("logic_boolean",)),
+    (("codegen", "reloc", "plt_stubs", "got_entries", "reg_alloc", "compiler_codegen"), ("compiler_codegen",)),
+    (("simplex", "slack_var", "dual_bound", "linear_programming", "shadow_val"), ("linear_programming",)),
+    (("iir", "notch_q", "stopband", "decimate", "signal_filtering", "passband"), ("signal_filtering",)),
+    (("ec2", "s3_gb", "autoscale", "egress", "cloud_infra", "k8s_pods", "vcpu"), ("cloud_infra",)),
 )
 
 

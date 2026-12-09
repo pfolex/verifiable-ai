@@ -379,11 +379,37 @@ def measure_decode_tok_per_sec(
     }
 
 
+@torch.inference_mode()
+def measure_batch_tok_per_sec(
+    model: AIXZeroModel,
+    prompt_batch: Sequence[Sequence[int]],
+    *,
+    max_new_tokens: int = 16,
+    use_int8_kv: bool = False,
+) -> Dict[str, Any]:
+    """Measure batched KV-cached token throughput (tokens/sec) across `B` parallel streams (#705)."""
+    model.eval()
+    t0 = time.perf_counter()
+    seqs = model.generate_batch_cached(
+        prompt_batch, max_new_tokens=int(max_new_tokens), use_int8_kv=bool(use_int8_kv)
+    )
+    elapsed = max(1e-6, time.perf_counter() - t0)
+    total_gen = sum(max(0, len(s) - len(p)) for s, p in zip(seqs, prompt_batch))
+    return {
+        "batch_size": len(prompt_batch),
+        "generated_tokens": total_gen,
+        "elapsed_sec": round(elapsed, 4),
+        "tokens_per_sec": round(total_gen / elapsed, 2),
+        "use_int8_kv": bool(use_int8_kv),
+    }
+
+
 def dequantize_past_kv_int8(obj: Any) -> Any:
-    """Reconstruct float KV-cache tensors from `quantize_past_kv_int8` payloads (#538)."""
+    """Reconstruct float KV-cache tensors from `quantize_past_kv_int8` payloads (#538, #708)."""
     if isinstance(obj, dict) and obj.get("__int8_kv__"):
-        target_dtype = torch.float16 if "float16" in obj.get("dtype", "") else torch.float32
-        return (obj["q"].to(torch.float32) * obj["scale"].to(torch.float32)).to(dtype=target_dtype)
+        if "float16" in obj.get("dtype", ""):
+            return obj["q"].to(torch.float16) * obj["scale"]
+        return obj["q"].to(torch.float32) * obj["scale"].to(torch.float32)
     if isinstance(obj, dict):
         return {k: dequantize_past_kv_int8(v) for k, v in obj.items()}
     if isinstance(obj, tuple):
