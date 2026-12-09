@@ -416,6 +416,20 @@ class SMEShardRetriever:
             conn.execute("VACUUM")
         return True
 
+    def deduplicate_all_shards(self) -> int:
+        """Remove duplicate `(shard_id, record_id)` rows across all shards and rebuild FTS5 (#738)."""
+        with self._connect() as conn:
+            before = int(conn.execute("SELECT COUNT(*) FROM sme_records").fetchone()[0])
+            conn.execute(
+                "DELETE FROM sme_records WHERE id NOT IN "
+                "(SELECT MAX(id) FROM sme_records GROUP BY shard_id, record_id)"
+            )
+            after = int(conn.execute("SELECT COUNT(*) FROM sme_records").fetchone()[0])
+            removed = max(0, before - after)
+            if removed and self._fts5_enabled:
+                conn.execute("INSERT INTO sme_fts(sme_fts) VALUES('rebuild')")
+        return removed
+
     def prune_old_records(self, *, max_per_shard: int = 200) -> int:
         """Keep at most `max_per_shard` newest records per `shard_id` (#687)."""
         cap = max(1, int(max_per_shard))
@@ -720,14 +734,14 @@ _DOMAIN_BIN_KEYWORDS: Tuple[Tuple[Tuple[str, ...], Tuple[str, ...]], ...] = (
     (("json", "csv", "yaml", "parse", "header", "log", "extract"), ("json", "parse", "structured")),
     (("complexity", "big-o", "algorithm", "sort", "bfs", "bst", "hash", "log"), ("complexity", "algo")),
     (("regex", "pattern", "match", "acl", "allow", "deny", "token", "security", "cidr"), ("regex", "sec")),
-    (("calculus", "derivative", "integral", "slope", "tangent", "gradient", "poly", "df/dx"), ("calc",)),
+    (("calculus", "derivative", "integral", "slope", "tangent", "gradient", "poly", "df/dx"), ("math_calculus",)),
     (("probability", "stats", "mean", "variance", "bayes", "expected", "odds", "median"), ("prob", "stat")),
     (("http", "tcp", "dns", "tls", "mtu", "rtt", "bandwidth", "nat", "networking", "ttl"), ("net", "http")),
     (("cli", "devops", "docker", "pod", "kubernetes", "cron", "git", "exit_code", "inode"), ("cli", "devops")),
     (("matrix", "dot_product", "eigen", "det", "transpose", "vector", "norm", "linear_algebra", "rank"), ("linear_algebra", "linalg")),
     (("graph", "edge", "vertex", "shortest_path", "mst", "toposort", "scc", "bipartite", "degree"), ("graph_theory", "graph")),
     (("compiler", "ssa", "ir", "register", "bytecode", "lex", "cfg", "inline", "dead_code"), ("compilers_ir", "compiler")),
-    (("distributed", "raft", "paxos", "shard", "vector_clock", "gossip", "lease", "consensus", "partition"), ("distributed_systems", "dist")),
+    (("distributed", "raft", "paxos", "shard", "vector_clock", "gossip", "lease", "consensus", "partition"), ("distributed_systems",)),
     (("kernel", "page_offset", "tlb", "inode", "scheduler", "syscall", "mutex", "virtual_memory", "swap"), ("operating_systems",)),
     (("btree", "wal", "mvcc", "vacuum", "lsn", "database", "bloom", "databases_indexing"), ("databases_indexing",)),
     (("rsa", "hmac", "nonce", "caesar", "cipher", "crypto", "cryptography", "modular", "gcm"), ("cryptography_math",)),
@@ -764,6 +778,10 @@ _DOMAIN_BIN_KEYWORDS: Tuple[Tuple[Tuple[str, ...], Tuple[str, ...]], ...] = (
     (("knapsack", "coin_ways", "edit_dist", "rod_cut", "dp_optimization", "subset_sum"), ("dp_optimization",)),
     (("kmp_lps", "rabin_karp", "rolling_hash", "trie_nodes", "string_algorithms"), ("string_algorithms",)),
     (("popcount", "bit_shift", "gray_code", "lsb_val", "bit_manipulation"), ("bit_manipulation",)),
+    (("union_card", "inter_card", "power_set", "set_theory", "sym_diff"), ("set_theory",)),
+    (("jacobian_dims", "hessian_entries", "frobenius", "matrix_calculus", "kron_dims"), ("matrix_calculus",)),
+    (("littles_law", "erlang_load", "queueing_theory", "mm1_l", "service_rate"), ("queueing_theory",)),
+    (("pbft_nodes", "byzantine_f", "view_change", "distributed_consensus", "paxos_quorum"), ("distributed_consensus",)),
 )
 
 

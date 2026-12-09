@@ -81,6 +81,10 @@ DISCIPLINES: Tuple[str, ...] = (
     "dp_optimization",
     "string_algorithms",
     "bit_manipulation",
+    "set_theory",
+    "matrix_calculus",
+    "queueing_theory",
+    "distributed_consensus",
 )
 
 # 10 distinct verifiable skills per discipline = 80 total skills (#605)
@@ -292,6 +296,22 @@ ATLAS_SKILLS: Dict[str, Tuple[str, ...]] = {
     "bit_manipulation": (
         "popcount_bits", "bit_shift_l", "bit_mask_and", "xor_swap", "lsb_val",
         "pow2_check", "parity_xor", "bit_toggle", "gray_code", "mask_width",
+    ),
+    "set_theory": (
+        "union_card", "inter_card", "diff_card", "power_set", "cart_prod",
+        "sym_diff", "subset_sum_n", "venn_3", "disjoint_sum", "comp_card",
+    ),
+    "matrix_calculus": (
+        "jacobian_dims", "hessian_entries", "grad_norm_sq", "trace_grad", "frobenius_sq",
+        "chain_mat", "bilinear_form", "outer_prod_sz", "kron_dims", "vec_ops",
+    ),
+    "queueing_theory": (
+        "littles_law", "util_pct", "wait_ms", "service_rate", "queue_depth",
+        "erlang_load", "drop_count", "batch_drain", "mm1_l", "sla_p99",
+    ),
+    "distributed_consensus": (
+        "paxos_quorum", "pbft_nodes", "byzantine_f", "raft_elec_ms", "commit_idx",
+        "lease_rem", "epoch_fence", "log_match", "vote_count", "view_change",
     ),
 }
 
@@ -1020,6 +1040,48 @@ def build_expertise_atlas_rows(
             comp = f"<think>bit:{val}*(2^{sh})={shifted};{shifted}|{mask}={ans}</think><ans>{ans}</ans>"
             gold = str(ans)
 
+        elif disc == "set_theory":
+            a = rng.randint(5, 25)
+            b = rng.randint(5, 25)
+            inter = rng.randint(1, min(a, b) - 1)
+            ab = a + b
+            ans = ab - inter
+            ctx = f"[SME_SHARD_CONTEXT]\n- (SET): |A|={a}; |B|={b}; |A&B|={inter}; |A|B|=|A|+|B|-|A&B|\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:Set({skill}): Compute union?"
+            comp = f"<think>set:{a}+{b}={ab};{ab}-{inter}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "matrix_calculus":
+            r = rng.randint(2, 10)
+            c = rng.randint(2, 10)
+            k = rng.randint(1, 6)
+            rc = r * c
+            ans = rc * k
+            ctx = f"[SME_SHARD_CONTEXT]\n- (MCALC): rows={r}; cols={c}; steps={k}; entries=rows*cols*steps\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:MCalc({skill}): Total entries?"
+            comp = f"<think>mc:{r}*{c}={rc};{rc}*{k}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "queueing_theory":
+            lam = rng.randint(3, 15)
+            w_s = rng.randint(2, 10)
+            buf = rng.randint(1, 8)
+            lq = lam * w_s
+            ans = lq + buf
+            ctx = f"[SME_SHARD_CONTEXT]\n- (QUEUE): arr_rate={lam}; W={w_s}; base={buf}; L=arr_rate*W+base\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:Queue({skill}): Queue L?"
+            comp = f"<think>qt:{lam}*{w_s}={lq};{lq}+{buf}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "distributed_consensus":
+            f_nodes = rng.randint(1, 6)
+            three_f = 3 * f_nodes
+            ans = three_f + 1
+            ctx = f"[SME_SHARD_CONTEXT]\n- (BFT): f={f_nodes}; n=3*f+1\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:BFT({skill}): Min nodes?"
+            comp = f"<think>bft:3*{f_nodes}={three_f};{three_f}+1={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
         else:
             # finance_ops: 2-step ';' ALU traces
             p = rng.randint(10, 28)
@@ -1292,12 +1354,15 @@ def train_atlas_bin_loras(
     disciplines: Sequence[str],
     *,
     steps_per_bin: int = 8,
-    lr: float = 2e-3,
+    lr: float = 5e-4,
+    batch_size: int = 4,
     rank: int = 4,
     alpha: float = 8.0,
     seed: int = 202,
+    payload_weight: float = 2.5,
+    ans_weight: float = 3.5,
 ) -> Dict[str, Any]:
-    """Train compact fp16 per-discipline int4-LoRA specialist cartridges into a BinLoRAAdapterBank."""
+    """Train compact fp16 per-discipline int4-LoRA specialist cartridges into a BinLoRAAdapterBank (#734)."""
     from aix_zero.int4_quantization import (
         BinLoRAAdapterBank,
         apply_int4_lora,
@@ -1312,11 +1377,13 @@ def train_atlas_bin_loras(
     freeze_base_for_lora(model)
 
     bank = BinLoRAAdapterBank()
-    all_rows = build_expertise_atlas_rows("train", count=len(ALL_ATLAS_SKILLS) * 2, seed=int(seed))
+    all_rows = build_expertise_atlas_rows("train", count=len(ALL_ATLAS_SKILLS) * 4, seed=int(seed))
     trainable_params = [p for p in model.parameters() if p.requires_grad]
+    ans_open_id = tokenizer.token_to_id.get("<ans>")
+    ans_close_id = tokenizer.token_to_id.get("</ans>")
+    tag_ids = set(tokenizer.encode("<think></think><ans></ans>", add_bos=False, add_eos=True))
 
     for disc in disciplines:
-        # Reset LoRA B to zero before training each specialist cartridge
         for name, p in model.named_parameters():
             if "lora_B" in name:
                 with torch.no_grad():
@@ -1324,20 +1391,42 @@ def train_atlas_bin_loras(
         disc_rows = [r for r in all_rows if r["discipline"] == disc]
         if not disc_rows:
             continue
-        opt = torch.optim.AdamW(trainable_params, lr=float(lr))
-        model.train()
-        for step_i in range(max(1, int(steps_per_bin))):
-            r = disc_rows[step_i % len(disc_rows)]
+        encoded_disc = []
+        for r in disc_rows:
             p_ids = tokenizer.encode(r["prompt"], add_bos=True, add_eos=False)
             c_ids = tokenizer.encode(r["completion"], add_bos=False, add_eos=True)
-            full = p_ids + c_ids
-            xb = torch.tensor([full], dtype=torch.long)
-            yb = torch.tensor([[0] * len(p_ids) + c_ids], dtype=torch.long)
+            c_w: List[float] = []
+            in_ans = False
+            for tid in c_ids:
+                if tid == ans_open_id:
+                    in_ans = True
+                    c_w.append(1.0)
+                elif tid == ans_close_id:
+                    in_ans = False
+                    c_w.append(1.0)
+                elif tid in tag_ids:
+                    c_w.append(1.0)
+                elif in_ans:
+                    c_w.append(float(ans_weight))
+                else:
+                    c_w.append(float(payload_weight))
+            encoded_disc.append((p_ids + c_ids, [0] * len(p_ids) + c_ids, [0.0] * len(p_ids) + c_w))
+
+        opt = torch.optim.AdamW(trainable_params, lr=float(lr), weight_decay=0.01)
+        mb = max(1, min(int(batch_size), len(encoded_disc)))
+        model.train()
+        for step_i in range(max(1, int(steps_per_bin))):
+            batch = [encoded_disc[(step_i * mb + j) % len(encoded_disc)] for j in range(mb)]
+            w = max(len(x) for x, _, _ in batch)
+            xb = torch.tensor([x + [0] * (w - len(x)) for x, _, _ in batch], dtype=torch.long)
+            yb = torch.tensor([y + [0] * (w - len(y)) for _, y, _ in batch], dtype=torch.long)
+            wb = torch.tensor([tw + [0.0] * (w - len(tw)) for _, _, tw in batch], dtype=torch.float32)
             opt.zero_grad(set_to_none=True)
-            loss = model(xb, labels=yb)["loss"]
+            loss = model(xb, labels=yb, token_weights=wb)["loss"]
             loss.backward()
             torch.nn.utils.clip_grad_norm_(trainable_params, 1.0)
             opt.step()
+        model.eval()
         state = compact_int4_lora_state(extract_int4_lora_state(model))
         bank.register_bin(f"atlas_{disc}", state, dtype="fp16")
 

@@ -705,6 +705,29 @@ def build_int4_model_from_config(cfg: Any, *, group_size: int = 32) -> Dict[str,
     return {"model": model, "quantization": rep, "footprint_mb": fp}
 
 
+def estimate_int4_ram_mb(model: nn.Module) -> Dict[str, float]:
+    """Report actual int4+buffer RAM vs fp32 equivalent RAM in MiB (#737)."""
+    fp = model_memory_footprint_mb(model)
+    n_int4_layers = sum(1 for m in model.modules() if isinstance(m, QuantizedInt4Linear))
+    packed_bytes = sum(
+        m.packed_weight.numel() + m.scales.numel() * m.scales.element_size()
+        for m in model.modules()
+        if isinstance(m, QuantizedInt4Linear)
+    )
+    fp32_equiv_bytes = sum(
+        m.in_features * m.out_features * 4
+        for m in model.modules()
+        if isinstance(m, QuantizedInt4Linear)
+    )
+    mib = 1024.0 * 1024.0
+    return {
+        "int4_layers": float(n_int4_layers),
+        "int4_weights_mb": round(packed_bytes / mib, 4),
+        "fp32_equiv_mb": round(fp32_equiv_bytes / mib, 4),
+        "total_model_mb": fp["total_mb"],
+    }
+
+
 class BinLoRAAdapterBank:
     """In-memory / safetensors bank of hot-swappable per-domain int4-LoRA adapters (#611, #620, #630)."""
 

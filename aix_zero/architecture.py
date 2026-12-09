@@ -1490,6 +1490,43 @@ class AIXZeroModel(nn.Module):
             next_ids = new_next
         return seqs
 
+    @torch.inference_mode()
+    def prefill_and_generate(
+        self,
+        prompt_ids: Sequence[int],
+        *,
+        eos_id: int = 2,
+        max_new_tokens: int = 32,
+        chunk_size: int = 512,
+        use_int8_kv: bool = True,
+    ) -> List[int]:
+        """Unified long-context chunked prefill + incremental KV decode (#740)."""
+        self.eval()
+        ids = list(prompt_ids)
+        if not ids or int(max_new_tokens) <= 0:
+            return ids
+        from aix_zero.decoding_stages import dequantize_past_kv_int8, quantize_past_kv_int8
+
+        device = next(self.parameters()).device
+        res, past_kv = self.chunked_prefill_cached(ids, chunk_size=int(chunk_size), use_int8_kv=bool(use_int8_kv))
+        next_tok = int(torch.argmax(res["logits"][:, -1, :]).item())
+        ids.append(next_tok)
+        if next_tok == int(eos_id):
+            return ids
+        for _ in range(1, int(max_new_tokens)):
+            if len(ids) >= self.config.max_seq_len:
+                break
+            step_t = torch.tensor([[next_tok]], dtype=torch.long, device=device)
+            kv_in = dequantize_past_kv_int8(past_kv) if use_int8_kv else past_kv
+            res, past_kv = self.forward_step_cached(step_t, past_key_values=kv_in)
+            if use_int8_kv:
+                past_kv = quantize_past_kv_int8(past_kv)
+            next_tok = int(torch.argmax(res["logits"][:, -1, :]).item())
+            ids.append(next_tok)
+            if next_tok == int(eos_id):
+                break
+        return ids
+
     def active_parameter_ratio(self) -> Dict[str, Any]:
         """Report active parameters per token vs total parameters for sparse MoE (#709)."""
         total = sum(p.numel() for p in self.parameters())
