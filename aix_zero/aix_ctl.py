@@ -320,8 +320,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_dom.add_argument("--pretrained-tokenizer", type=Path, default=None)
     p_dom.add_argument("--output-dir", type=Path, default=None)
 
-    p_atlas = sub.add_parser("expertise-atlas", help="Train & evaluate 80-skill Multi-Domain Expertise Atlas (#605, #606)")
-    p_atlas.add_argument("--tier", choices=["8m", "37m", "100m_moe"], default="8m")
+    p_atlas = sub.add_parser("expertise-atlas", help="Train & evaluate 160-skill Multi-Domain Expertise Atlas (#605, #623, #633)")
+    p_atlas.add_argument("--tier", choices=["tiny", "8m", "37m", "100m_moe"], default="8m")
     p_atlas.add_argument("--steps", type=int, default=400)
     p_atlas.add_argument("--lr", type=float, default=2e-3)
     p_atlas.add_argument("--batch-size", type=int, default=12)
@@ -1604,17 +1604,18 @@ def main(argv: Optional[List[str]] = None) -> int:
         import subprocess
         import time
 
+        # LPT (Longest Processing Time first) ordering to minimize straggler tail latency (#628)
         all_suites = [
             "aix_zero_tests/test_context_deduction.py",
-            "aix_zero_tests/test_int4_quantization.py",
-            "aix_zero_tests/test_decoding_stages.py",
-            "aix_zero_tests/test_resource_profiler.py",
-            "aix_zero_tests/test_training_efficiency.py",
-            "aix_zero_tests/test_reasoning_budget.py",
             "aix_zero_tests/test_sme_rag_distill_rlvr.py",
-            "aix_zero_tests/test_sparse_dispatch.py",
-            "aix_zero_tests/test_hf_integration.py",
+            "aix_zero_tests/test_int4_quantization.py",
             "aix_zero_tests/test_expertise_atlas.py",
+            "aix_zero_tests/test_hf_integration.py",
+            "aix_zero_tests/test_reasoning_budget.py",
+            "aix_zero_tests/test_sparse_dispatch.py",
+            "aix_zero_tests/test_decoding_stages.py",
+            "aix_zero_tests/test_training_efficiency.py",
+            "aix_zero_tests/test_resource_profiler.py",
         ]
         fast_suites = [
             "aix_zero_tests/test_int4_quantization.py",

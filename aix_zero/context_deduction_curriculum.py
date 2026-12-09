@@ -19,7 +19,12 @@ import torch
 
 from aix_zero.architecture import AIXZeroModel
 from aix_zero.bpe_tokenizer import AIXSubwordTokenizer
-from aix_zero.scaled_pretraining import build_scaled_8m_cpu_config, build_scaled_100m_moe_config, build_scaled_30m_config
+from aix_zero.scaled_pretraining import (
+    build_scaled_8m_cpu_config,
+    build_scaled_100m_moe_config,
+    build_scaled_30m_config,
+    build_tiny_ci_config,
+)
 
 
 def build_context_deduction_rows(
@@ -565,7 +570,9 @@ def run_context_deduction_study(
 
     tier_l = str(tier).lower()
     msl = max(64, int(max_seq_len))
-    if tier_l == "100m_moe":
+    if tier_l == "tiny":
+        cfg = build_tiny_ci_config(tok.vocab_size, max_seq_len=msl)
+    elif tier_l == "100m_moe":
         cfg = build_scaled_100m_moe_config(tok.vocab_size, max_seq_len=msl)
     elif tier_l == "37m":
         cfg = build_scaled_30m_config(tok.vocab_size, max_seq_len=msl)

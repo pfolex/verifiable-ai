@@ -501,10 +501,20 @@ class SMEShardRetriever:
 
         if rerank and candidates:
             max_bm = max(abs(float(c["score"])) for c in candidates) or 1.0
+            q_toks = _tokenize(query_text)
+            q_bigrams = {f"{q_toks[i]} {q_toks[i + 1]}" for i in range(len(q_toks) - 1)}
             for c in candidates:
                 bm_norm = max(0.0, float(c["score"])) / max_bm
-                ng_cos = _char_ngram_cosine(query_text, f"{c['title']} {c['body']}")
-                c["rerank_score"] = round(0.55 * bm_norm + 0.45 * ng_cos, 4)
+                doc_text = f"{c['title']} {c['body']}"
+                ng_cos = _char_ngram_cosine(query_text, doc_text)
+                phrase_boost = 0.0
+                if q_bigrams:
+                    doc_low = " ".join(_tokenize(doc_text))
+                    hits_bg = sum(1 for bg in q_bigrams if bg in doc_low)
+                    phrase_boost = min(1.0, hits_bg / max(1, len(q_bigrams)))
+                conf_w = _extract_confidence(str(c.get("body", "")))
+                conf_mult = 0.85 + 0.15 * (conf_w if conf_w is not None else 1.0)
+                c["rerank_score"] = round((0.48 * bm_norm + 0.37 * ng_cos + 0.15 * phrase_boost) * conf_mult, 4)
             candidates.sort(key=lambda x: x["rerank_score"], reverse=True)
 
         return candidates[: int(top_k)]
@@ -551,6 +561,10 @@ _DOMAIN_BIN_KEYWORDS: Tuple[Tuple[Tuple[str, ...], Tuple[str, ...]], ...] = (
     (("probability", "stats", "mean", "variance", "bayes", "expected", "odds", "median"), ("prob", "stat")),
     (("http", "tcp", "dns", "tls", "mtu", "rtt", "bandwidth", "nat", "networking", "ttl"), ("net", "http")),
     (("cli", "devops", "docker", "pod", "kubernetes", "cron", "git", "exit_code", "inode"), ("cli", "devops")),
+    (("matrix", "dot_product", "eigen", "det", "transpose", "vector", "norm", "linear_algebra", "rank"), ("linear_algebra", "linalg")),
+    (("graph", "edge", "vertex", "shortest_path", "mst", "toposort", "scc", "bipartite", "degree"), ("graph_theory", "graph")),
+    (("compiler", "ssa", "ir", "register", "bytecode", "lex", "cfg", "inline", "dead_code"), ("compilers_ir", "compiler")),
+    (("distributed", "raft", "paxos", "shard", "vector_clock", "gossip", "lease", "consensus", "partition"), ("distributed_systems", "dist")),
 )
 
 

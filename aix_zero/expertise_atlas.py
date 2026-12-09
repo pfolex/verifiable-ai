@@ -23,6 +23,7 @@ from aix_zero.scaled_pretraining import (
     build_scaled_8m_cpu_config,
     build_scaled_30m_config,
     build_scaled_100m_moe_config,
+    build_tiny_ci_config,
 )
 from aix_zero.sme_shard_retriever import SMEShardRetriever
 
@@ -40,6 +41,10 @@ DISCIPLINES: Tuple[str, ...] = (
     "probability_stats",
     "networking_http",
     "cli_devops",
+    "linear_algebra",
+    "graph_theory",
+    "compilers_ir",
+    "distributed_systems",
 )
 
 # 10 distinct verifiable skills per discipline = 80 total skills (#605)
@@ -91,6 +96,22 @@ ATLAS_SKILLS: Dict[str, Tuple[str, ...]] = {
     "cli_devops": (
         "exit_code", "cpu_cores", "mem_limit", "pod_replicas", "cron_mins",
         "git_ahead", "docker_layers", "uptime_pct", "inode_free", "log_rotate",
+    ),
+    "linear_algebra": (
+        "dot_2d", "det_2x2", "trace_2x2", "mat_scale", "vec_l1",
+        "vec_sq_norm", "rank_check", "ortho_dot", "proj_num", "mat_mul_entry",
+    ),
+    "graph_theory": (
+        "edge_count", "deg_sum", "bipartite_check", "tree_edges", "cycle_edges",
+        "path_cost", "out_degree", "complete_edges", "mst_weight", "clique_pairs",
+    ),
+    "compilers_ir": (
+        "ssa_fold", "reg_spill", "stack_frame", "inline_cost", "dce_saved",
+        "cfg_blocks", "loop_unroll", "bytecode_len", "align_pad", "live_vars",
+    ),
+    "distributed_systems": (
+        "quorum_maj", "raft_term", "shard_count", "gossip_fanout", "lease_ttl",
+        "clock_skew", "write_quorum", "read_quorum", "failover_ms", "split_brain",
     ),
 }
 
@@ -358,6 +379,63 @@ def build_expertise_atlas_rows(
                 comp = f"<think>cli:{pods}*{cores}={total_c};{total_c}-{reserve}={ans}</think><ans>{ans}</ans>"
                 gold = str(ans)
 
+        elif disc == "linear_algebra":
+            a = rng.randint(2, 9)
+            b = rng.randint(2, 9)
+            c = rng.randint(2, 9)
+            d = rng.randint(1, 8)
+            p1 = a * b
+            p2 = c * d
+            ans = p1 + p2
+            ctx = f"[SME_SHARD_CONTEXT]\n- (LINALG): u=[{a},{c}]; v=[{b},{d}]; dot=u0*v0+u1*v1\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:LinAlg({skill}): Compute dot?"
+            comp = f"<think>la:{a}*{b}+{c}*{d}={p1}+{p2};{p1}+{p2}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "graph_theory":
+            n = rng.randint(4, 15)
+            k = rng.randint(2, 6)
+            deg_prod = n * k
+            ans = deg_prod // 2 if deg_prod % 2 == 0 else (n * (k + 1)) // 2
+            eff_k = k if deg_prod % 2 == 0 else k + 1
+            eff_prod = n * eff_k
+            ans = eff_prod // 2
+            ctx = f"[SME_SHARD_CONTEXT]\n- (GRAPH): vertices={n}; degree={eff_k}; edges=vertices*degree/2\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:Graph({skill}): Count edges?"
+            comp = f"<think>gr:{n}*{eff_k}={eff_prod};{eff_prod}/2={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "compilers_ir":
+            blocks = rng.randint(3, 12)
+            ops = rng.randint(4, 10)
+            eliminated = rng.randint(2, 8)
+            total_ops = blocks * ops
+            ans = total_ops - eliminated
+            ctx = f"[SME_SHARD_CONTEXT]\n- (IR): blocks={blocks}; ops_per_block={ops}; dce_removed={eliminated}; live=blocks*ops_per_block-dce_removed\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:Compiler({skill}): Live ops?"
+            comp = f"<think>ir:{blocks}*{ops}={total_ops};{total_ops}-{eliminated}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "distributed_systems":
+            nodes = rng.choice([3, 5, 7, 9, 11])
+            quorum = (nodes // 2) + 1
+            if skill in ("quorum_maj", "write_quorum", "read_quorum"):
+                ans = quorum
+                ctx = f"[SME_SHARD_CONTEXT]\n- (DIST): nodes={nodes}; quorum=nodes//2+1\n[/SME_SHARD_CONTEXT]"
+                prompt = f"{ctx}\nQ:Dist({skill}): Quorum?"
+                comp = f"<think>dist:{nodes}//2+1={ans}</think><ans>{ans}</ans>"
+                gold = str(ans)
+            else:
+                shards = rng.randint(2, 8)
+                rep = rng.randint(2, 5)
+                extra = rng.randint(1, 6)
+                tot = shards * rep
+                ans = tot + extra
+                ctx = f"[SME_SHARD_CONTEXT]\n- (DIST): shards={shards}; replicas={rep}; meta={extra}; total=shards*replicas+meta\n[/SME_SHARD_CONTEXT]"
+                prompt = f"{ctx}\nQ:Dist({skill}): Total partitions?"
+                comp = f"<think>dist:{shards}*{rep}={tot};{tot}+{extra}={ans}</think><ans>{ans}</ans>"
+                gold = str(ans)
+
         else:
             # finance_ops: 2-step ';' ALU traces
             p = rng.randint(10, 28)
@@ -467,7 +545,9 @@ def run_expertise_atlas_study(
     tok.save(tok_path)
 
     tier_l = str(tier).lower()
-    if tier_l == "100m_moe":
+    if tier_l == "tiny":
+        cfg = build_tiny_ci_config(tok.vocab_size, max_seq_len=512)
+    elif tier_l == "100m_moe":
         cfg = build_scaled_100m_moe_config(tok.vocab_size, max_seq_len=512)
     elif tier_l == "37m":
         cfg = build_scaled_30m_config(tok.vocab_size, max_seq_len=512)

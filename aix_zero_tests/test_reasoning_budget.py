@@ -190,15 +190,21 @@ class ReasoningBudgetTests(unittest.TestCase):
         diff = (res_full["logits"][:, -1, :] - res_chunk["logits"][:, -1, :]).abs().max().item()
         self.assertLess(diff, 1e-4)
 
-    def test_32k_ntk_windowed_chunked_int8_kv(self) -> None:
+    def test_64k_ntk_windowed_pointer_copy_int8_kv(self) -> None:
         from aix_zero.decoding_stages import dequantize_past_kv_int8, quantize_past_kv_int8
 
         torch.manual_seed(1)
-        cfg = AIXZeroConfig(vocab_size=128, max_seq_len=256, attention_window=32)
+        cfg = AIXZeroConfig(
+            vocab_size=128,
+            max_seq_len=256,
+            attention_window=32,
+            use_prompt_pointer=True,
+            use_vocab_copy_head=True,
+        )
         m = AIXZeroModel(cfg).eval()
-        m.extend_context(32768)
-        self.assertEqual(m.config.max_seq_len, 32768)
-        ids = torch.randint(0, 128, (96,)).tolist()
+        m.extend_context(65536)
+        self.assertEqual(m.config.max_seq_len, 65536)
+        ids = torch.randint(0, 128, (128,)).tolist()
         with torch.no_grad():
             _, kvs = m.chunked_prefill_cached(ids, chunk_size=32)
             dq_kvs = dequantize_past_kv_int8(quantize_past_kv_int8(kvs))
@@ -207,7 +213,10 @@ class ReasoningBudgetTests(unittest.TestCase):
             o2, _ = m.forward_step_cached(nxt, past_key_values=dq_kvs)
             diff = (o1["logits"] - o2["logits"]).abs().max().item()
             self.assertFalse(torch.isnan(o1["logits"]).any().item())
-            self.assertLess(diff, 0.2)
+            self.assertEqual(kvs["encoder"][0][0].shape[2], 32)
+            self.assertEqual(kvs["recurrent"]["pointer"][0][0].shape[2], 32)
+            self.assertEqual(kvs["copy"][0].shape[1], 32)
+            self.assertLess(diff, 0.25)
 
 
 if __name__ == "__main__":

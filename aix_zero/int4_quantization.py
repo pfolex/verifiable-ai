@@ -143,6 +143,19 @@ class QuantizedInt4Linear(nn.Module):
             w = self._cached_weight
             b = self.bias.to(dtype=x.dtype) if self.bias is not None else None
             return F.linear(x, w, b)
+        if x.device.type == "cpu" and self.packed_weight.device.type == "cpu" and x.dtype == torch.float32:
+            from aix_zero.int4_native_kernel import int4_linear_native
+
+            native_out = int4_linear_native(
+                x,
+                self.packed_weight,
+                self.scales,
+                self.bias,
+                in_features=self.in_features,
+                group_size=self.group_size,
+            )
+            if native_out is not None:
+                return native_out
         if self.out_features >= 1024:
             return self._forward_tiled(x)
         w = self.dequantize_weight().to(dtype=x.dtype)
@@ -565,10 +578,23 @@ def load_int4_lora_state(
 
 
 class BinLoRAAdapterBank:
-    """In-memory / safetensors bank of hot-swappable per-domain int4-LoRA adapters (#611)."""
+    """In-memory / safetensors bank of hot-swappable per-domain int4-LoRA adapters (#611, #620, #630)."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, max_cached_bins: Optional[int] = None) -> None:
         self._bins: Dict[str, Dict[str, torch.Tensor]] = {}
+        self._bin_paths: Dict[str, Path] = {}
+        self._lru_order: List[str] = []
+        self.max_cached_bins: Optional[int] = int(max_cached_bins) if max_cached_bins is not None else None
+
+    def _touch_lru(self, key: str) -> None:
+        if key in self._lru_order:
+            self._lru_order.remove(key)
+        self._lru_order.append(key)
+        if self.max_cached_bins is not None and self.max_cached_bins > 0:
+            while len(self._bins) > self.max_cached_bins and self._lru_order:
+                oldest = self._lru_order.pop(0)
+                if oldest != key and oldest in self._bins and oldest in self._bin_paths:
+                    del self._bins[oldest]
 
     @staticmethod
     def _resolve_storage_dtype(dtype: str) -> torch.dtype:
@@ -593,14 +619,17 @@ class BinLoRAAdapterBank:
             k: v.detach().cpu().to(dtype=target_dtype if v.is_floating_point() else v.dtype).clone()
             for k, v in lora_state.items()
         }
-        self._bins[str(bin_name)] = copied
+        key = str(bin_name)
+        self._bins[key] = copied
+        self._touch_lru(key)
         return sum(t.numel() * t.element_size() for t in copied.values())
 
     def save_bin(self, bin_name: str, path: Path, *, dtype: Optional[str] = None) -> Path:
         from safetensors.torch import save_file
         out_path = Path(path)
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        tensors = self._bins[str(bin_name)]
+        key = str(bin_name)
+        tensors = self._bins[key]
         if dtype is not None:
             target_dtype = self._resolve_storage_dtype(dtype)
             tensors = {
@@ -608,21 +637,34 @@ class BinLoRAAdapterBank:
                 for k, v in tensors.items()
             }
         save_file(tensors, str(out_path))
+        self._bin_paths[key] = out_path
         return out_path
 
-    def load_bin(self, bin_name: str, path: Path, *, dtype: str = "fp16") -> int:
+    def load_bin(self, bin_name: str, path: Path, *, dtype: str = "fp16", lazy: bool = False) -> int:
         from safetensors.torch import load_file
-        state = load_file(str(path))
-        return self.register_bin(bin_name, state, dtype=dtype)
+        key = str(bin_name)
+        p = Path(path)
+        self._bin_paths[key] = p
+        if lazy:
+            return p.stat().st_size if p.exists() else 0
+        state = load_file(str(p))
+        return self.register_bin(key, state, dtype=dtype)
 
     def activate_bin(self, model: nn.Module, bin_name: Optional[str]) -> Dict[str, Any]:
-        if bin_name is None or str(bin_name) not in self._bins:
+        key = str(bin_name) if bin_name is not None else None
+        if key is not None and key not in self._bins and key in self._bin_paths:
+            self.load_bin(key, self._bin_paths[key], lazy=False)
+        if key is None or key not in self._bins:
             res = load_int4_lora_state(model, {}, zero_missing=True)
             res["active_bin"] = None
             return res
-        res = load_int4_lora_state(model, self._bins[str(bin_name)], zero_missing=True)
-        res["active_bin"] = str(bin_name)
+        self._touch_lru(key)
+        res = load_int4_lora_state(model, self._bins[key], zero_missing=True)
+        res["active_bin"] = key
         return res
 
     def list_bins(self) -> List[str]:
+        return sorted(set(self._bins.keys()) | set(self._bin_paths.keys()))
+
+    def cached_bins(self) -> List[str]:
         return sorted(self._bins.keys())

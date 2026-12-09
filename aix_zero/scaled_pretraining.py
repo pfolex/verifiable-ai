@@ -21,6 +21,30 @@ from aix_zero.meta_ai_autopilot import build_meta_ai_self_improvement_curriculum
 from aix_zero.tokenizer import build_v11_tokenizer
 
 
+def build_tiny_ci_config(vocab_size: int, *, max_seq_len: int = 512) -> AIXZeroConfig:
+    """Return a fast ~250K-parameter `AIXZeroConfig` for CI smoke tests (#627)."""
+    return AIXZeroConfig(
+        vocab_size=int(vocab_size),
+        d_model=64,
+        n_heads=4,
+        n_kv_heads=2,
+        d_ff=192,
+        n_encoder_layers=1,
+        n_recurrent_steps=2,
+        n_decoder_layers=1,
+        max_seq_len=int(max_seq_len),
+        use_moe=True,
+        use_shared_expert=True,
+        n_experts=4,
+        moe_top_k=2,
+        use_memory_bank=True,
+        n_memory_slots=4,
+        use_prompt_pointer=True,
+        pointer_temperature=0.35,
+        use_key_ngram_conv=True,
+    )
+
+
 def build_scaled_8m_cpu_config(vocab_size: int, *, max_seq_len: int = 1024) -> AIXZeroConfig:
     """Return a CPU-friendly ~7.8M physical-parameter `AIXZeroConfig` (10x larger than 817K v11)."""
     return AIXZeroConfig(

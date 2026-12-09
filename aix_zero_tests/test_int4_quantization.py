@@ -154,7 +154,7 @@ class Int4QuantizationTests(unittest.TestCase):
             self.assertGreater(n_cached, 0)
             with torch.no_grad():
                 c_logits = dst(ids)["logits"].flatten()
-            self.assertTrue(torch.allclose(q_logits, c_logits))
+            self.assertTrue(torch.allclose(q_logits, c_logits, atol=1e-4, rtol=1e-4))
             set_int4_weight_cache(dst, False)
 
             bud = set_int4_weight_cache_budget(dst, max_cache_mb=0.05)
@@ -190,6 +190,8 @@ class Int4QuantizationTests(unittest.TestCase):
 
     def test_native_int4_kernel_parity(self) -> None:
         from aix_zero.int4_native_kernel import native_kernel_available
+        from aix_zero.int4_quantization import BinLoRAAdapterBank
+
         lin = nn.Linear(128, 64)
         q = QuantizedInt4Linear.from_linear(lin, group_size=32)
         w_nat = q.dequantize_weight(use_native=True)
@@ -197,6 +199,22 @@ class Int4QuantizationTests(unittest.TestCase):
         self.assertTrue(torch.allclose(w_nat, w_py, atol=1e-6))
         if native_kernel_available():
             self.assertLess((w_nat - w_py).abs().max().item(), 1e-6)
+            x = torch.randn(2, 8, 128)
+            y_nat = q(x)
+            y_py = F.linear(x, w_py, q.bias)
+            self.assertLess((y_nat - y_py).abs().max().item(), 1e-4)
+
+        # #630: Bounded LRU eviction + lazy disk-backed reload
+        with tempfile.TemporaryDirectory() as tmp:
+            bank = BinLoRAAdapterBank(max_cached_bins=1)
+            t1 = {"a.lora_A": torch.ones(2, 4), "a.lora_B": torch.ones(4, 2)}
+            t2 = {"a.lora_A": torch.zeros(2, 4), "a.lora_B": torch.zeros(4, 2)}
+            bank.register_bin("b1", t1)
+            bank.save_bin("b1", Path(tmp) / "b1.safetensors")
+            bank.register_bin("b2", t2)
+            bank.save_bin("b2", Path(tmp) / "b2.safetensors")
+            self.assertEqual(bank.cached_bins(), ["b2"])
+            self.assertEqual(bank.list_bins(), ["b1", "b2"])
 
 
 if __name__ == "__main__":

@@ -25,7 +25,7 @@ class ContextDeductionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             rep = run_context_deduction_study(
                 output_dir=Path(tmp),
-                tier="8m",
+                tier="tiny",
                 steps=4,
                 train_count=16,
                 eval_count=4,
@@ -106,7 +106,7 @@ class ContextDeductionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             rep = run_context_deduction_study(
                 output_dir=Path(tmp),
-                tier="8m",
+                tier="tiny",
                 steps=2,
                 rlvr_steps=2,
                 batch_size=4,
@@ -122,7 +122,7 @@ class ContextDeductionTests(unittest.TestCase):
 
             resumed = run_context_deduction_study(
                 output_dir=Path(tmp),
-                tier="8m",
+                tier="tiny",
                 steps=2,
                 batch_size=4,
                 grad_accum_steps=2,
@@ -143,7 +143,7 @@ class ContextDeductionTests(unittest.TestCase):
             # Verify merged int4-LoRA checkpoint is directly reloadable via resume=True (#568)
             resumed2 = run_context_deduction_study(
                 output_dir=Path(tmp),
-                tier="8m",
+                tier="tiny",
                 steps=1,
                 batch_size=4,
                 train_count=12,
@@ -160,7 +160,7 @@ class ContextDeductionTests(unittest.TestCase):
             rep = run_multiseed_deduction_eval(
                 output_dir=Path(tmp),
                 seeds=(42, 7),
-                tier="8m",
+                tier="tiny",
                 steps=2,
                 batch_size=4,
                 train_count=8,
