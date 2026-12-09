@@ -53,6 +53,10 @@ DISCIPLINES: Tuple[str, ...] = (
     "signal_processing",
     "control_systems",
     "bioinformatics",
+    "quantum_computing",
+    "robotics_kinematics",
+    "information_theory",
+    "comp_geometry",
 )
 
 # 10 distinct verifiable skills per discipline = 80 total skills (#605)
@@ -152,6 +156,22 @@ ATLAS_SKILLS: Dict[str, Tuple[str, ...]] = {
     "bioinformatics": (
         "gc_content", "codon_count", "kmer_count", "hamming_dist", "orf_len",
         "tm_anneal", "read_cov", "contig_n50", "base_pairs", "exon_len",
+    ),
+    "quantum_computing": (
+        "qubit_states", "hadamard_amp", "cnot_flip", "bell_prob", "phase_kick",
+        "grover_iters", "circuit_depth", "gate_count", "bloch_z", "swap_cost",
+    ),
+    "robotics_kinematics": (
+        "fk_reach", "joint_torque", "wheel_odom", "gear_ratio", "servo_steps",
+        "arm_span", "payload_margin", "dof_count", "wrist_angle", "link_inertia",
+    ),
+    "information_theory": (
+        "hartley_bits", "huffman_len", "channel_bits", "parity_bits", "code_rate",
+        "redundancy", "symbol_space", "hamming_bound", "kraft_sum", "source_bits",
+    ),
+    "comp_geometry": (
+        "shoelace_2a", "bbox_area", "manhattan_dist", "grid_diag", "tri_perim",
+        "rect_overlap", "segment_len", "hull_edges", "lattice_pts", "centroid_sum",
     ),
 }
 
@@ -561,6 +581,50 @@ def build_expertise_atlas_rows(
             ctx = f"[SME_SHARD_CONTEXT]\n- (BIO): reads={reads}; read_len={rlen}; trim={overlap}; net_bp=reads*read_len-trim\n[/SME_SHARD_CONTEXT]"
             prompt = f"{ctx}\nQ:Bio({skill}): Net bp?"
             comp = f"<think>bio:{reads}*{rlen}={tot_bp};{tot_bp}-{overlap}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "quantum_computing":
+            n_q = rng.randint(2, 6)
+            gates = rng.randint(3, 12)
+            extra = rng.randint(1, 5)
+            prod = n_q * gates
+            ans = prod + extra
+            ctx = f"[SME_SHARD_CONTEXT]\n- (QUANTUM): qubits={n_q}; depth={gates}; meas={extra}; ops=qubits*depth+meas\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:Quantum({skill}): Total ops?"
+            comp = f"<think>qc:{n_q}*{gates}={prod};{prod}+{extra}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "robotics_kinematics":
+            arm1 = rng.randint(5, 20)
+            arm2 = rng.randint(4, 15)
+            base_h = rng.randint(2, 10)
+            reach = arm1 + arm2
+            ans = reach + base_h
+            ctx = f"[SME_SHARD_CONTEXT]\n- (ROBOT): l1={arm1}; l2={arm2}; base={base_h}; max_reach=l1+l2+base\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:Robot({skill}): Max reach?"
+            comp = f"<think>rob:{arm1}+{arm2}={reach};{reach}+{base_h}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "information_theory":
+            syms = rng.randint(4, 16)
+            bits = rng.randint(2, 8)
+            hdr = rng.randint(1, 6)
+            payload = syms * bits
+            ans = payload + hdr
+            ctx = f"[SME_SHARD_CONTEXT]\n- (INFO): symbols={syms}; bits_per_sym={bits}; hdr={hdr}; total=symbols*bits_per_sym+hdr\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:Info({skill}): Total bits?"
+            comp = f"<think>inf:{syms}*{bits}={payload};{payload}+{hdr}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "comp_geometry":
+            w = rng.randint(4, 20)
+            h = rng.randint(3, 18)
+            pad = rng.randint(1, 8)
+            area = w * h
+            ans = area - pad
+            ctx = f"[SME_SHARD_CONTEXT]\n- (GEOM): width={w}; height={h}; cutout={pad}; net_area=width*height-cutout\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:Geom({skill}): Net area?"
+            comp = f"<think>geo:{w}*{h}={area};{area}-{pad}={ans}</think><ans>{ans}</ans>"
             gold = str(ans)
 
         else:

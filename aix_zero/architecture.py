@@ -1304,11 +1304,23 @@ class AIXZeroModel(nn.Module):
                                 repaired_str, alu_val, is_final = alu_out
                                 last_alu_result = alu_val
                                 repaired_clean = repaired_str.replace("<bos>", "").replace("<pad>", "")
-                                new_ids = tokenizer.encode(
-                                    repaired_clean, add_bos=True, add_eos=is_final
-                                )
-                                seq = torch.tensor([new_ids], dtype=torch.long, device=device)
-                                past_kv = None
+                                if use_cache and past_kv is not None and repaired_clean.startswith(decoded_so_far):
+                                    added_str = repaired_clean[len(decoded_so_far):]
+                                    added_ids = tokenizer.encode(added_str, add_bos=False, add_eos=is_final)
+                                    if added_ids:
+                                        add_t = torch.tensor([added_ids], dtype=torch.long, device=device)
+                                        seq = torch.cat([seq, add_t], dim=1)
+                                        if not is_final:
+                                            kv_in = dequantize_past_kv_int8(past_kv) if use_int8_kv else past_kv
+                                            last_res, past_kv = self.forward_step_cached(add_t, past_key_values=kv_in)
+                                            if use_int8_kv:
+                                                past_kv = quantize_past_kv_int8(past_kv)
+                                else:
+                                    new_ids = tokenizer.encode(
+                                        repaired_clean, add_bos=True, add_eos=is_final
+                                    )
+                                    seq = torch.tensor([new_ids], dtype=torch.long, device=device)
+                                    past_kv = None
                                 if is_final:
                                     alu_guard_steps = 0
                                     break

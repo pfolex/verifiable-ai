@@ -640,6 +640,20 @@ def model_memory_footprint_mb(model: nn.Module) -> Dict[str, float]:
     }
 
 
+def save_model_fp16(model: nn.Module, path: Path) -> Path:
+    """Export floating-point model weights as float16 safetensors (2x smaller disk footprint, #667)."""
+    from safetensors.torch import save_file
+
+    out_path = Path(path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    state = {
+        k: (v.detach().cpu().to(torch.float16).contiguous() if v.is_floating_point() else v.detach().cpu().contiguous())
+        for k, v in model.state_dict().items()
+    }
+    save_file(state, str(out_path))
+    return out_path
+
+
 class BinLoRAAdapterBank:
     """In-memory / safetensors bank of hot-swappable per-domain int4-LoRA adapters (#611, #620, #630)."""
 

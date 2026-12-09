@@ -276,7 +276,9 @@ def _kv_tensor_bytes(obj: Any) -> int:
 
 
 def quantize_past_kv_int8(obj: Any) -> Any:
-    """Recursively compress float KV-cache tensors to symmetric int8 + fp16 scale (#538)."""
+    """Recursively compress float KV-cache tensors to symmetric int8 + fp16 scale (#538, #666)."""
+    if isinstance(obj, dict) and obj.get("__int8_kv__"):
+        return obj
     if isinstance(obj, torch.Tensor):
         if not obj.is_floating_point() or obj.numel() == 0:
             return obj
@@ -292,6 +294,17 @@ def quantize_past_kv_int8(obj: Any) -> Any:
     if isinstance(obj, list):
         return [quantize_past_kv_int8(v) for v in obj]
     return obj
+
+
+def kv_cache_memory_bytes(obj: Any) -> int:
+    """Return total byte footprint of tensors inside a (possibly int8-quantized) KV-cache (#666)."""
+    if isinstance(obj, torch.Tensor):
+        return obj.numel() * obj.element_size()
+    if isinstance(obj, dict):
+        return sum(kv_cache_memory_bytes(v) for v in obj.values())
+    if isinstance(obj, (tuple, list)):
+        return sum(kv_cache_memory_bytes(v) for v in obj)
+    return 0
 
 
 def dequantize_past_kv_int8(obj: Any) -> Any:

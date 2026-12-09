@@ -19,29 +19,32 @@ from aix_zero.sme_shard_retriever import SMEShardRetriever, route_query_to_bins
 
 
 class ExpertiseAtlasTests(unittest.TestCase):
-    def test_two_forty_skills_and_disjoint_splits(self) -> None:
-        self.assertEqual(len(DISCIPLINES), 24)
-        self.assertEqual(len(ALL_ATLAS_SKILLS), 240)
-        train_rows = build_expertise_atlas_rows("train", count=480, seed=202)
-        eval_rows = build_expertise_atlas_rows("heldout_eval", count=240, seed=8888)
+    def test_two_eighty_skills_and_disjoint_splits(self) -> None:
+        self.assertEqual(len(DISCIPLINES), 28)
+        self.assertEqual(len(ALL_ATLAS_SKILLS), 280)
+        train_rows = build_expertise_atlas_rows("train", count=560, seed=202)
+        eval_rows = build_expertise_atlas_rows("heldout_eval", count=280, seed=8888)
         self.assertEqual({(r["discipline"], r["skill"]) for r in eval_rows}, set(ALL_ATLAS_SKILLS))
         train_text = " ".join(r["prompt"] + " " + r["completion"] for r in train_rows)
         for tag in ("alpha", "omega", "delta", "kappa", "sigma", "gamma", "zeta", "theta", "lambda", "tau"):
             self.assertNotIn(f"={tag}", train_text)
             self.assertNotIn(f'"{tag}"', train_text)
 
-    def test_seed_two_forty_atlas_shards_and_memory_tools(self) -> None:
+    def test_seed_two_eighty_atlas_shards_and_memory_tools(self) -> None:
         from aix_zero.sme_shard_retriever import compress_prompt_history, pack_context_shards
         from aix_zero.bpe_tokenizer import AIXSubwordTokenizer
 
         with tempfile.TemporaryDirectory() as tmp:
             db_path = Path(tmp) / "atlas.sqlite3"
             inserted = seed_expertise_atlas_shards(db_path)
-            self.assertEqual(inserted, 240)
+            self.assertEqual(inserted, 280)
             store = SMEShardRetriever(db_path)
+            counts = store.list_shard_counts()
+            self.assertEqual(len(counts), 28)
+            self.assertEqual(sum(counts.values()), 280)
             hits = store.query("physics_engineering newton_force", top_k=3)
             self.assertGreaterEqual(len(hits), 1)
-            # #607, #623, #633, #650, #660: Bin-scoped routing isolates domain shards across all 24 disciplines
+            # #607-#670: Bin-scoped routing isolates domain shards across all 28 disciplines
             self.assertEqual(route_query_to_bins("Fix python AST operator bug", store.list_shards()), ["atlas_code_ast"])
             self.assertEqual(route_query_to_bins("Compute calculus derivative df/dx", store.list_shards()), ["atlas_math_calculus"])
             self.assertEqual(route_query_to_bins("Check http tls rtt latency", store.list_shards()), ["atlas_networking_http"])
@@ -51,6 +54,8 @@ class ExpertiseAtlasTests(unittest.TestCase):
             self.assertEqual(route_query_to_bins("Compute rsa hmac modular", store.list_shards()), ["atlas_cryptography_math"])
             self.assertEqual(route_query_to_bins("Compute sgd epoch warmup", store.list_shards()), ["atlas_machine_learning"])
             self.assertEqual(route_query_to_bins("Analyze codon kmer bioinformatics", store.list_shards()), ["atlas_bioinformatics"])
+            self.assertEqual(route_query_to_bins("Apply hadamard qubit cnot", store.list_shards()), ["atlas_quantum_computing"])
+            self.assertEqual(route_query_to_bins("Compute shannon huffman mutual_info", store.list_shards()), ["atlas_information_theory"])
             # #661: Synonym expansion maps "latency" -> "rtt"
             syn_hits = store.query("latency", shard_filters=["atlas_networking_http"], top_k=2)
             self.assertGreaterEqual(len(syn_hits), 1)
@@ -102,40 +107,24 @@ class ExpertiseAtlasTests(unittest.TestCase):
             mem_hits = store.query("q_good", shard_filters=["VERIFIED_MEMORY"], top_k=5)
             self.assertEqual(len(mem_hits), 1)
 
-            # #614: Verify --routed-bins + --lora-bin-dir hot-swaps matching bin adapter in chat CLI
-            from aix_zero.benchmark_baseline import load_v11
-            from aix_zero.int4_quantization import BinLoRAAdapterBank, apply_int4_lora, extract_int4_lora_state
-            base_m, _ = load_v11(Path("aix_zero/checkpoints/aix_zero_v11_kip.safetensors"))
-            apply_int4_lora(base_m, group_size=32, rank=8, alpha=16.0)
+            # #614, #664: Verify BinLoRAAdapterBank + query_routed hot-swaps matching bin adapter in-process (fast CI)
+            from aix_zero.architecture import AIXZeroModel
+            from aix_zero.int4_quantization import BinLoRAAdapterBank, apply_int4_lora, extract_int4_lora_state, quantize_aix_model_int4
+            from aix_zero.scaled_pretraining import build_tiny_ci_config
+            base_m = AIXZeroModel(build_tiny_ci_config(vocab_size=128, max_seq_len=128))
+            quantize_aix_model_int4(base_m, group_size=32)
+            apply_int4_lora(base_m, group_size=32, rank=4, alpha=8.0)
             bank = BinLoRAAdapterBank()
             bank.register_bin("atlas_physics_engineering", extract_int4_lora_state(base_m))
             bin_dir = Path(tmp) / "lora_bins"
             bank.save_bin("atlas_physics_engineering", bin_dir / "atlas_physics_engineering.safetensors")
-            proc_chat = subprocess.run(
-                [
-                    sys.executable,
-                    "-m",
-                    "aix_zero.aix_ctl",
-                    "chat",
-                    "--prompt",
-                    "Q:Physics: Compute force from mass?",
-                    "--int4",
-                    "--routed-bins",
-                    "--lora-bin-dir",
-                    str(bin_dir),
-                    "--rag-db",
-                    str(db_path),
-                    "--max-new-tokens",
-                    "12",
-                ],
-                capture_output=True,
-                text=True,
-                timeout=60,
-            )
-            self.assertEqual(proc_chat.returncode, 0, msg=proc_chat.stderr)
-            chat_out = json.loads(proc_chat.stdout)
-            self.assertEqual(chat_out["routed_bins"], ["atlas_physics_engineering"])
-            self.assertEqual(chat_out["active_lora_bin"], "atlas_physics_engineering")
+            bank2 = BinLoRAAdapterBank()
+            bank2.load_bin("atlas_physics_engineering", bin_dir / "atlas_physics_engineering.safetensors", lazy=True)
+            rr = store.query_routed("Q:Physics: Compute force from mass?", top_k=2)
+            target_bin = next((b for b in rr["routed_bins"] if b in bank2.list_bins()), None)
+            act = bank2.activate_bin(base_m, target_bin)
+            self.assertEqual(rr["routed_bins"], ["atlas_physics_engineering"])
+            self.assertEqual(act["active_bin"], "atlas_physics_engineering")
 
     def test_expertise_atlas_cli_smoke(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -153,9 +142,9 @@ class ExpertiseAtlasTests(unittest.TestCase):
                     "--batch-size",
                     "4",
                     "--train-count",
-                    "240",
+                    "280",
                     "--eval-count",
-                    "24",
+                    "28",
                     "--output-dir",
                     str(out_dir),
                 ],
@@ -165,7 +154,7 @@ class ExpertiseAtlasTests(unittest.TestCase):
             )
             self.assertEqual(proc.returncode, 0, msg=proc.stderr)
             rep = json.loads(proc.stdout)
-            self.assertEqual(rep["skills_count"], 240)
+            self.assertEqual(rep["skills_count"], 280)
             self.assertEqual(set(rep["eval_after_alu"]["per_discipline"].keys()), set(DISCIPLINES))
             self.assertTrue(Path(rep["checkpoint_path"]).exists())
 

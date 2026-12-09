@@ -204,16 +204,23 @@ class Int4QuantizationTests(unittest.TestCase):
             y_py = F.linear(x, w_py, q.bias)
             self.assertLess((y_nat - y_py).abs().max().item(), 1e-4)
 
-        # #656, #657: _forward_tiled native path + freeze_base_for_lora + model_memory_footprint_mb
-        from aix_zero.int4_quantization import freeze_base_for_lora, model_memory_footprint_mb
+        # #656, #657, #666, #667: _forward_tiled + freeze_base_for_lora + model_memory_footprint_mb + save_model_fp16
+        from aix_zero.int4_quantization import freeze_base_for_lora, model_memory_footprint_mb, save_model_fp16
+        from aix_zero.decoding_stages import kv_cache_memory_bytes, quantize_past_kv_int8
         q_big = QuantizedInt4Linear.from_linear(nn.Linear(64, 1024), group_size=32)
         y_big_tiled = q_big._forward_tiled(torch.randn(1, 4, 64))
         self.assertEqual(y_big_tiled.shape, (1, 4, 1024))
-        apply_int4_lora(q_big, group_size=32, rank=4, alpha=8.0) if False else None
         fp = model_memory_footprint_mb(q_big)
         self.assertGreater(fp["buffers_mb"], 0.0)
         frz = freeze_base_for_lora(q_big)
         self.assertEqual(frz["trainable_params"], 0)
+        with tempfile.TemporaryDirectory() as tmp_fp16:
+            fp16_p = save_model_fp16(nn.Linear(32, 32), Path(tmp_fp16) / "m_fp16.safetensors")
+            self.assertTrue(fp16_p.is_file())
+        kv_raw = torch.randn(1, 2, 16, 16)
+        kv_q8 = quantize_past_kv_int8(kv_raw)
+        self.assertIs(quantize_past_kv_int8(kv_q8), kv_q8)
+        self.assertLess(kv_cache_memory_bytes(kv_q8), kv_cache_memory_bytes(kv_raw))
 
         # #630, #647: Bounded LRU eviction + lazy disk-backed reload + compact_int4_lora_state
         from aix_zero.int4_quantization import compact_int4_lora_state

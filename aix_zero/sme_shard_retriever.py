@@ -410,6 +410,14 @@ class SMEShardRetriever:
             rows = conn.execute("SELECT DISTINCT shard_id FROM sme_records ORDER BY shard_id").fetchall()
         return [str(r[0]) for r in rows]
 
+    def list_shard_counts(self) -> Dict[str, int]:
+        """Return per-shard record counts ordered by `shard_id` (#671)."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT shard_id, COUNT(*) FROM sme_records GROUP BY shard_id ORDER BY shard_id"
+            ).fetchall()
+        return {str(r[0]): int(r[1]) for r in rows}
+
     def query(
         self,
         query_text: str,
@@ -609,6 +617,10 @@ _DOMAIN_BIN_KEYWORDS: Tuple[Tuple[Tuple[str, ...], Tuple[str, ...]], ...] = (
     (("nyquist", "fft", "snr", "fir", "signal_processing", "alias_freq", "hop_count"), ("signal_processing",)),
     (("pid", "setpoint", "overshoot", "damping", "control_systems", "plant_gain"), ("control_systems",)),
     (("codon", "kmer", "gc_content", "hamming_dist", "bioinformatics", "exon", "contig"), ("bioinformatics",)),
+    (("qubit", "hadamard", "cnot", "bell_state", "quantum", "bloch", "superposition"), ("quantum_computing",)),
+    (("kinematics", "jacobian", "end_effector", "torque", "robotics", "dof", "servo"), ("robotics_kinematics",)),
+    (("shannon", "entropy_bits", "huffman", "channel_cap", "kl_div", "information_theory", "mutual_info"), ("information_theory",)),
+    (("convex_hull", "shoelace", "voronoi", "barycentric", "polygon_area", "comp_geometry"), ("comp_geometry",)),
 )
 
 
