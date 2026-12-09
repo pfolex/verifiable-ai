@@ -733,6 +733,10 @@ _DOMAIN_BIN_KEYWORDS: Tuple[Tuple[Tuple[str, ...], Tuple[str, ...]], ...] = (
     (("simplex", "slack_var", "dual_bound", "linear_programming", "shadow_val"), ("linear_programming",)),
     (("iir", "notch_q", "stopband", "decimate", "signal_filtering", "passband"), ("signal_filtering",)),
     (("ec2", "s3_gb", "autoscale", "egress", "cloud_infra", "k8s_pods", "vcpu"), ("cloud_infra",)),
+    (("gcd_euclid", "lcm_pair", "totient", "coprime", "number_theory"), ("number_theory",)),
+    (("ncr_2", "npr_2", "catalan", "stirling", "combinatorics", "derange"), ("combinatorics",)),
+    (("dfa_states", "nfa_eps", "kleene", "regex_automata", "lookahead_ok"), ("regex_automata",)),
+    (("row_num", "dense_rank", "lag_diff", "ntile_4", "sql_window_fns", "running_sum"), ("sql_window_fns",)),
 )
 
 

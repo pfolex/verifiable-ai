@@ -73,6 +73,10 @@ DISCIPLINES: Tuple[str, ...] = (
     "linear_programming",
     "signal_filtering",
     "cloud_infra",
+    "number_theory",
+    "combinatorics",
+    "regex_automata",
+    "sql_window_fns",
 )
 
 # 10 distinct verifiable skills per discipline = 80 total skills (#605)
@@ -252,6 +256,22 @@ ATLAS_SKILLS: Dict[str, Tuple[str, ...]] = {
     "cloud_infra": (
         "ec2_vcpu", "s3_gb_cost", "lb_rps", "autoscale_n", "egress_gb",
         "az_quorum", "iops_burst", "cdn_hit_kb", "lambda_ms", "k8s_pods",
+    ),
+    "number_theory": (
+        "gcd_euclid", "lcm_pair", "mod_pow", "totient_p", "div_count",
+        "prime_gap", "crt_pair", "fib_mod", "digit_sum", "coprime_chk",
+    ),
+    "combinatorics": (
+        "ncr_2", "npr_2", "derange_n", "catalan_n", "pigeon_min",
+        "stirling_2", "pascal_row", "subset_cnt", "grid_paths", "handshake_n",
+    ),
+    "regex_automata": (
+        "dfa_states", "nfa_eps", "kleene_len", "anchor_match", "char_class",
+        "group_cap", "backref_chk", "lookahead_ok", "min_dfa", "lang_union",
+    ),
+    "sql_window_fns": (
+        "row_num", "rank_tie", "dense_rank", "lag_diff", "lead_sum",
+        "running_sum", "ntile_4", "first_val", "last_val", "frame_avg",
     ),
 }
 
@@ -891,6 +911,49 @@ def build_expertise_atlas_rows(
             ctx = f"[SME_SHARD_CONTEXT]\n- (CLOUD): nodes={nodes}; vcpu_per_node={vcpu}; sys={reserved}; avail=nodes*vcpu_per_node-sys\n[/SME_SHARD_CONTEXT]"
             prompt = f"{ctx}\nQ:Cloud({skill}): Avail vCPU?"
             comp = f"<think>cld:{nodes}*{vcpu}={tot_v};{tot_v}-{reserved}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "number_theory":
+            a = rng.randint(4, 24)
+            b = rng.randint(3, 18)
+            m = rng.choice([5, 7, 11, 13])
+            ab = a * b
+            ans = ab % m
+            ctx = f"[SME_SHARD_CONTEXT]\n- (NUMTH): a={a}; b={b}; m={m}; res=(a*b)%m\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:NumTh({skill}): Compute mod?"
+            comp = f"<think>nt:{a}*{b}={ab};{ab}%{m}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "combinatorics":
+            n = rng.randint(4, 15)
+            n_m1 = n - 1
+            prod = n * n_m1
+            ans = prod // 2
+            ctx = f"[SME_SHARD_CONTEXT]\n- (COMB): n={n}; pairs=n*(n-1)/2\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:Comb({skill}): Count pairs?"
+            comp = f"<think>cb:{n}*{n_m1}={prod};{prod}/2={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "regex_automata":
+            states = rng.randint(3, 12)
+            alpha_sz = rng.randint(2, 6)
+            eps = rng.randint(1, 5)
+            trans = states * alpha_sz
+            ans = trans + eps
+            ctx = f"[SME_SHARD_CONTEXT]\n- (DFA): states={states}; sigma={alpha_sz}; eps={eps}; edges=states*sigma+eps\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:DFA({skill}): Total edges?"
+            comp = f"<think>dfa:{states}*{alpha_sz}={trans};{trans}+{eps}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "sql_window_fns":
+            cur = rng.randint(20, 80)
+            lag1 = rng.randint(5, 19)
+            bonus = rng.randint(2, 10)
+            diff = cur - lag1
+            ans = diff + bonus
+            ctx = f"[SME_SHARD_CONTEXT]\n- (WIN): cur={cur}; lag1={lag1}; bonus={bonus}; out=(cur-lag1)+bonus\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:Window({skill}): Compute out?"
+            comp = f"<think>win:{cur}-{lag1}={diff};{diff}+{bonus}={ans}</think><ans>{ans}</ans>"
             gold = str(ans)
 
         else:

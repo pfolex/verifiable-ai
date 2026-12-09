@@ -41,11 +41,20 @@ class DiskBackedExpertStreamer:
         shard_dir: Path,
         *,
         max_cached_experts: int = 4,
+        dtype: str = "fp16",
     ) -> "DiskBackedExpertStreamer":
         out_dir = Path(shard_dir)
         out_dir.mkdir(parents=True, exist_ok=True)
+        use_fp16 = str(dtype).lower() in ("fp16", "float16")
         for idx, exp in enumerate(moe.experts):
-            state = {k: v.detach().cpu().contiguous() for k, v in exp.state_dict().items()}
+            state = {
+                k: (
+                    v.detach().cpu().to(torch.float16).contiguous()
+                    if (use_fp16 and v.is_floating_point())
+                    else v.detach().cpu().contiguous()
+                )
+                for k, v in exp.state_dict().items()
+            }
             save_file(state, str(out_dir / f"expert_{idx:04d}.safetensors"))
         return cls(out_dir, config, max_cached_experts=max_cached_experts)
 
@@ -58,7 +67,11 @@ class DiskBackedExpertStreamer:
         if not shard_path.is_file():
             raise FileNotFoundError(f"Missing expert shard: {shard_path}")
         exp = SwiGLUFFN(self.config, d_ff_override=self.expert_ff)
-        exp.load_state_dict(load_file(str(shard_path)), strict=True)
+        loaded = {
+            k: v.to(torch.float32) if v.is_floating_point() else v
+            for k, v in load_file(str(shard_path)).items()
+        }
+        exp.load_state_dict(loaded, strict=True)
         exp.eval()
         self._cache[idx] = exp
         while len(self._cache) > self.max_cached_experts:

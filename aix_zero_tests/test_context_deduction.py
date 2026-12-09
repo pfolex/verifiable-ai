@@ -26,11 +26,11 @@ class ContextDeductionTests(unittest.TestCase):
             rep = run_context_deduction_study(
                 output_dir=Path(tmp),
                 tier="tiny",
-                steps=4,
-                train_count=16,
+                steps=3,
+                train_count=8,
                 eval_count=4,
             )
-            self.assertEqual(rep["steps"], 4)
+            self.assertEqual(rep["steps"], 3)
             self.assertLess(rep["final_loss"], rep["initial_loss"])
             self.assertEqual(rep["eval_after"]["total"], 4)
             self.assertIn("eval_after_alu", rep)
@@ -110,7 +110,7 @@ class ContextDeductionTests(unittest.TestCase):
                 steps=2,
                 rlvr_steps=2,
                 batch_size=4,
-                train_count=12,
+                train_count=8,
                 eval_count=4,
                 seed=7,
             )

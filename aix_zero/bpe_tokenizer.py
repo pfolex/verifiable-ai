@@ -198,6 +198,22 @@ class AIXSubwordTokenizer:
             parts.append(tok)
         return "".join(parts)
 
+    def encode_batch(
+        self,
+        texts: Sequence[str],
+        *,
+        add_bos: bool = True,
+        add_eos: bool = False,
+    ) -> List[List[int]]:
+        """Encode a batch of texts using the cached regex + BPE piece table (#714)."""
+        enc = self.encode
+        return [enc(t, add_bos=add_bos, add_eos=add_eos) for t in texts]
+
+    def decode_batch(self, id_lists: Sequence[Sequence[int]], *, skip_special: bool = False) -> List[str]:
+        """Decode a batch of token ID sequences (#714)."""
+        dec = self.decode
+        return [dec(ids, skip_special=skip_special) for ids in id_lists]
+
     def save(self, path: Path) -> None:
         Path(path).write_text(
             json.dumps({"vocab": self.id_to_token, "merges": self.merges}, indent=2),

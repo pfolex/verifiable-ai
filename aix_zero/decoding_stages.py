@@ -404,6 +404,31 @@ def measure_batch_tok_per_sec(
     }
 
 
+@torch.inference_mode()
+def measure_prefill_tok_per_sec(
+    model: AIXZeroModel,
+    prompt_ids: Sequence[int],
+    *,
+    chunk_size: int = 512,
+    use_int8_kv: bool = True,
+) -> Dict[str, Any]:
+    """Measure chunked KV-cached prompt prefill throughput in tokens/sec (#715)."""
+    model.eval()
+    t0 = time.perf_counter()
+    _, past_kv = model.chunked_prefill_cached(
+        list(prompt_ids), chunk_size=int(chunk_size), use_int8_kv=bool(use_int8_kv)
+    )
+    elapsed = max(1e-6, time.perf_counter() - t0)
+    n_tok = len(prompt_ids)
+    return {
+        "prompt_tokens": n_tok,
+        "elapsed_sec": round(elapsed, 4),
+        "tokens_per_sec": round(n_tok / elapsed, 2),
+        "use_int8_kv": bool(use_int8_kv),
+        "kv_mb": round(kv_cache_memory_bytes(past_kv) / (1024.0 * 1024.0), 4),
+    }
+
+
 def dequantize_past_kv_int8(obj: Any) -> Any:
     """Reconstruct float KV-cache tensors from `quantize_past_kv_int8` payloads (#538, #708)."""
     if isinstance(obj, dict) and obj.get("__int8_kv__"):

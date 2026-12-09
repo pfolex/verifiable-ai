@@ -89,6 +89,7 @@ Measured on `8m` (`lr=2.5e-3, batch_size=16, curriculum_schedule=True`):
 | **360-Skill Expertise Atlas (`#690`, `#692`, `8m`, `expertise-atlas`)** | 360 / 80 | `—` | `0.8000` | **`0.3000`** (`after_alu: 24/80`, `final_loss: 0.456639`) | `360` skills (`36` disciplines, `360` shards): `physics=0.80`, `sql_data=0.50`, `security_regex=0.50`, `systems_dag=0.40` | `982.73s` |
 | **400-Skill Expertise Atlas (`#700`, `#702`, `8m`, `expertise-atlas`)** | 360 / 80 | `—` | `0.8875` | **`0.2375`** (`after_alu: 19/80`, `final_loss: 0.504707`) | `400` skills (`40` disciplines, `400` shards): `physics=0.90`, `algorithms=0.40`, `systems_dag=0.30`, `sql_data=0.20` | `935.44s` |
 | **440-Skill Stratified Expertise Atlas (`#711`, `#712`, `8m`, `expertise-atlas`)** | 360 / 88 | `—` | `0.8182` | `0.0795` (`after_alu: 7/88`, `final_loss: 0.520379`) | Stratified across all `44` disciplines (`2` each): `physics=1.00`, `logic_boolean=1.00`, `graph=0.50`, `control=0.50`, `lp=0.50` (`<1` step/skill monolith) | `1001.10s` |
+| **480-Skill Stratified Expertise Atlas (`#721`, `#722`, `8m`, `expertise-atlas`)** | 360 / 96 | `—` | `0.9479` | `0.0729` (`after_alu: 7/96`, `final_loss: 0.437005`) | Stratified across all `48` disciplines (`2` each): `physics=1.00`, `logic_boolean=1.00`, `security_regex=0.50`, `signal_proc=0.50`, `lp=0.50` | `658.50s` |
 | `int4-LoRA` (367,664 trainable) | 300 / 30 | `703.84 MB` | `0.8333` | `0.0000` | Freezing random `int4` weights limits from-scratch learning; use `int4-LoRA` only on pretrained checkpoints | `975.41s` |
 
 ## 8. NTK Context-Length Scaling: Full Attention vs. Sliding Window (`W=512`) (`#575`, `#579`, `#582`)
@@ -115,9 +116,11 @@ Measured on `8m` (`aix_ctl.py context-bench --tier 8m`):
 - **2M (`2,097,152`) NTK Context + `estimate_kv_cache_mb` + `sliding_window_kv_trim` (`#686`, `#688`, `#689`):** `extend_context(2097152)` + `O(W)` bounded KV/pointer/copy caches verified alongside explicit KV RAM budgeting and trimming helpers.
 - **4M (`4,194,304`) NTK Context + `measure_decode_tok_per_sec` (`#698`, `#699`):** `extend_context(4194304)` + `O(W)` bounded caches + decode throughput profiler verified.
 - **8M (`8,388,608`) NTK Context + `active_parameter_ratio` (`#709`, `#710`):** `extend_context(8388608)` + `O(W)` bounded caches + MoE sparsity reporter verified.
-- **>10x Token Processing (`#704`, `#705`):**
-  - **BPE Tokenization (`200x` prompt):** `0.2404s` (`107,340 chars/s`) → **`0.0023s` (`11,209,358 chars/s` = `104.43x` faster)**.
+- **>10x Token Processing (`#704`, `#705`, `#714`, `#715`):**
+  - **BPE Tokenization (`200x` prompt):** `0.2404s` (`107,340 chars/s`) → **`0.0023s` (`11,209,358 chars/s` = `104.43x` faster)**; **`encode_batch` (`500x`):** **`0.0013s` (`49,755,375 chars/s` = `463.53x` faster)**.
   - **Batched KV-Cached Generation (`8m`, `B=16` vs `B=1`):** `6.32 tok/s` → **`134.52 tok/s` (`21.28x` faster)**.
+  - **Chunked `int8`-KV Prefill (`8m`, `540` tokens):** **`1,118.50 tok/s`** (`0.4828s`, `1.47 MB` `int8` KV = **`21.85x`** vs `B=1` decode).
+- **16M (`16,777,216`) NTK Context + Streaming `int4` Quantization (`#718`, `#720`):** `extend_context(16777216)` + `quantize_module_tree_int4_streaming` verified.
 - **`batch=1` `Accelerate` `cblas_sgemv` `int4` Decode (`#696`):** `512->1024` single-token decode runs in `0.2032s` vs. `0.2288s` PyTorch (`1.13x`, `2.38e-07` max diff).
 - **Fused `Accelerate` `cblas_sgemm` `int4` Linear Kernel (`#629`):** Direct C++ `fp16` scale decoding + `cblas_sgemm` (`512->1024`, `batch=4x32`) runs in `0.2389s` vs. `0.4054s` PyTorch (**`1.70x` faster**, `1.55e-06` max diff).
 - **Parallel `doctor-ci --fast --jobs 4` (`#617`, `#618`):** `5/5` core suites passed in **`71.15s`** wall (`161.60s` cumulative, **`2.27x`** parallel speedup).

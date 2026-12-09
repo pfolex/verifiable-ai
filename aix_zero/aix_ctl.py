@@ -1700,7 +1700,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 env["VECLIB_MAXIMUM_THREADS"] = t_str
             t0 = time.perf_counter()
             proc = subprocess.run(
-                [sys.executable, "-m", "unittest", suite],
+                [sys.executable, "-m", "unittest", "-b", suite],
                 env=env,
                 capture_output=True,
                 text=True,

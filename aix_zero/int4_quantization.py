@@ -677,6 +677,24 @@ def release_int4_runtime_memory(model: nn.Module) -> int:
     return cleared
 
 
+def quantize_module_tree_int4_streaming(model: nn.Module, *, group_size: int = 32) -> Dict[str, Any]:
+    """Quantize `nn.Linear` layers to `QuantizedInt4Linear` one-by-one with immediate weight GC (#718)."""
+    import gc
+
+    replaced = 0
+    for parent in list(model.modules()):
+        for child_name, child in list(parent.named_children()):
+            if isinstance(child, nn.Linear) and not isinstance(child, (QuantizedInt4Linear, QuantizedInt4LoRALinear)):
+                if child_name == "lm_head" or child.in_features < 16 or child.out_features < 16:
+                    continue
+                q_mod = QuantizedInt4Linear.from_linear(child, group_size=int(group_size))
+                setattr(parent, child_name, q_mod)
+                del child
+                replaced += 1
+    gc.collect()
+    return {"layers_quantized": replaced, "group_size": int(group_size)}
+
+
 class BinLoRAAdapterBank:
     """In-memory / safetensors bank of hot-swappable per-domain int4-LoRA adapters (#611, #620, #630)."""
 

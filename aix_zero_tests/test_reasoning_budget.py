@@ -190,12 +190,14 @@ class ReasoningBudgetTests(unittest.TestCase):
         diff = (res_full["logits"][:, -1, :] - res_chunk["logits"][:, -1, :]).abs().max().item()
         self.assertLess(diff, 1e-4)
 
-    def test_8m_ntk_windowed_pointer_copy_int8_kv(self) -> None:
+    def test_16m_ntk_windowed_pointer_copy_int8_kv(self) -> None:
+        from aix_zero.bpe_tokenizer import AIXSubwordTokenizer
         from aix_zero.decoding_stages import (
             dequantize_past_kv_int8,
             estimate_kv_cache_mb,
             measure_batch_tok_per_sec,
             measure_decode_tok_per_sec,
+            measure_prefill_tok_per_sec,
             quantize_past_kv_int8,
             sliding_window_kv_trim,
         )
@@ -209,11 +211,17 @@ class ReasoningBudgetTests(unittest.TestCase):
             use_vocab_copy_head=True,
         )
         m = AIXZeroModel(cfg).eval()
-        m.extend_context(8388608)
-        self.assertEqual(m.config.max_seq_len, 8388608)
-        self.assertLess(estimate_kv_cache_mb(8388608, cfg, use_int8_kv=True), estimate_kv_cache_mb(8388608, cfg, use_int8_kv=False))
+        m.extend_context(16777216)
+        self.assertEqual(m.config.max_seq_len, 16777216)
+        self.assertLess(estimate_kv_cache_mb(16777216, cfg, use_int8_kv=True), estimate_kv_cache_mb(16777216, cfg, use_int8_kv=False))
         trimmed = sliding_window_kv_trim(torch.randn(1, 2, 64, 16), 32)
         self.assertEqual(trimmed.shape[2], 32)
+        pref = measure_prefill_tok_per_sec(m, list(range(1, 65)), chunk_size=32, use_int8_kv=True)
+        self.assertGreater(pref["tokens_per_sec"], 0.0)
+        tok = AIXSubwordTokenizer.train_from_texts(["hello world 123"], target_vocab_size=128)
+        enc_b = tok.encode_batch(["hello 1", "world 2"])
+        self.assertEqual(len(enc_b), 2)
+        self.assertEqual(len(tok.decode_batch(enc_b)), 2)
         perf = measure_decode_tok_per_sec(m, [1, 2, 3, 4], max_new_tokens=4, use_int8_kv=True)
         self.assertGreater(perf["tokens_per_sec"], 0.0)
         bperf = measure_batch_tok_per_sec(m, [[1, 2, 3, 4], [5, 6, 7, 8]], max_new_tokens=4, use_int8_kv=False)

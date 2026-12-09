@@ -207,9 +207,13 @@ class Int4QuantizationTests(unittest.TestCase):
             x1 = torch.randn(1, 1, 128)
             self.assertLess((q(x1) - F.linear(x1, w_py, q.bias)).abs().max().item(), 1e-4)
 
-        # #656, #657, #666, #667, #676, #697: _forward_tiled + freeze_base_for_lora + release_int4_runtime_memory
-        from aix_zero.int4_quantization import cast_model_fp16, freeze_base_for_lora, model_memory_footprint_mb, release_int4_runtime_memory, save_model_fp16
+        # #656, #657, #666, #667, #676, #697, #718: _forward_tiled + streaming int4 + release_int4_runtime_memory
+        from aix_zero.int4_quantization import cast_model_fp16, freeze_base_for_lora, model_memory_footprint_mb, quantize_module_tree_int4_streaming, release_int4_runtime_memory, save_model_fp16
         from aix_zero.decoding_stages import kv_cache_memory_bytes, quantize_past_kv_int8
+        stream_seq = nn.Sequential(nn.Linear(64, 64), nn.ReLU(), nn.Linear(64, 32))
+        s_rep = quantize_module_tree_int4_streaming(stream_seq, group_size=32)
+        self.assertEqual(s_rep["layers_quantized"], 2)
+        self.assertEqual(stream_seq(torch.randn(1, 64)).shape, (1, 32))
         q_big = QuantizedInt4Linear.from_linear(nn.Linear(64, 1024), group_size=32)
         q_big.set_weight_cache(True)
         y_big_tiled = q_big._forward_tiled(torch.randn(1, 4, 64))
