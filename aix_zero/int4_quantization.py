@@ -115,18 +115,33 @@ class QuantizedInt4Linear(nn.Module):
         return w.view(self.out_features, self.padded_in)[:, : self.in_features]
 
     def _forward_tiled(self, x: torch.Tensor, tile_rows: int = 256) -> torch.Tensor:
-        """Tiled row-chunked dequantization + matmul to bound temporary fp32 buffer memory (#540)."""
-        lut = _get_nibble_pair_lut(self.packed_weight.device)
+        """Tiled row-chunked dequantization + matmul to bound temporary fp32 buffer memory (#540, #656)."""
+        from aix_zero.int4_native_kernel import dequantize_int4_native
+
+        use_native = x.device.type == "cpu" and self.packed_weight.device.type == "cpu"
+        lut = None if use_native else _get_nibble_pair_lut(self.packed_weight.device)
         outs: List[torch.Tensor] = []
         for start in range(0, self.out_features, tile_rows):
             end = min(self.out_features, start + tile_rows)
             rows = end - start
-            unpacked = F.embedding(self.packed_weight[start:end].int(), lut).view(
-                rows, self.n_groups, self.group_size
-            )
-            w_tile = (unpacked * self.scales[start:end].to(torch.float32).unsqueeze(-1)).view(
-                rows, self.padded_in
-            )[:, : self.in_features].to(dtype=x.dtype)
+            w_tile: Optional[torch.Tensor] = None
+            if use_native:
+                w_tile = dequantize_int4_native(
+                    self.packed_weight[start:end],
+                    self.scales[start:end],
+                    in_features=self.in_features,
+                    group_size=self.group_size,
+                    dtype=x.dtype,
+                )
+            if w_tile is None:
+                if lut is None:
+                    lut = _get_nibble_pair_lut(self.packed_weight.device)
+                unpacked = F.embedding(self.packed_weight[start:end].int(), lut).view(
+                    rows, self.n_groups, self.group_size
+                )
+                w_tile = (unpacked * self.scales[start:end].to(torch.float32).unsqueeze(-1)).view(
+                    rows, self.padded_in
+                )[:, : self.in_features].to(dtype=x.dtype)
             b_tile = self.bias[start:end].to(dtype=x.dtype) if self.bias is not None else None
             outs.append(F.linear(x, w_tile, b_tile))
         return torch.cat(outs, dim=-1)
@@ -594,6 +609,35 @@ def compact_int4_lora_state(
             compacted[k_a] = lora_state[k_a]
             compacted[k_b] = v_b
     return compacted
+
+
+def freeze_base_for_lora(model: nn.Module) -> Dict[str, int]:
+    """Freeze all non-LoRA parameters and clear their gradients to save optimizer RAM (#657)."""
+    trainable = 0
+    frozen = 0
+    for name, p in model.named_parameters():
+        if "lora_A" in name or "lora_B" in name:
+            p.requires_grad_(True)
+            trainable += p.numel()
+        else:
+            p.requires_grad_(False)
+            p.grad = None
+            frozen += p.numel()
+    return {"trainable_params": trainable, "frozen_params": frozen}
+
+
+def model_memory_footprint_mb(model: nn.Module) -> Dict[str, float]:
+    """Return exact parameter & buffer memory footprint breakdown in MiB (#657)."""
+    param_bytes = sum(p.numel() * p.element_size() for p in model.parameters())
+    buffer_bytes = sum(b.numel() * b.element_size() for b in model.buffers())
+    trainable_bytes = sum(p.numel() * p.element_size() for p in model.parameters() if p.requires_grad)
+    mib = 1024.0 * 1024.0
+    return {
+        "parameters_mb": round(param_bytes / mib, 4),
+        "buffers_mb": round(buffer_bytes / mib, 4),
+        "trainable_mb": round(trainable_bytes / mib, 4),
+        "total_mb": round((param_bytes + buffer_bytes) / mib, 4),
+    }
 
 
 class BinLoRAAdapterBank:

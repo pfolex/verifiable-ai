@@ -43,6 +43,28 @@ def _char_ngram_cosine(a: str, b: str, n: int = 3) -> float:
     return float(dot) / max(1e-8, na * nb)
 
 
+_DOMAIN_SYNONYMS: Dict[str, Tuple[str, ...]] = {
+    "latency": ("rtt", "ms"),
+    "derivative": ("calc", "slope"),
+    "gradient": ("grad", "sgd"),
+    "consensus": ("raft", "quorum"),
+    "cipher": ("rsa", "hmac", "aes"),
+    "dna": ("codon", "kmer", "bp"),
+}
+
+
+def expand_query_synonyms(tokens: Sequence[str]) -> List[str]:
+    """Expand technical query tokens with bounded domain synonyms (#661)."""
+    out = list(tokens)
+    seen = set(out)
+    for tok in tokens:
+        for syn in _DOMAIN_SYNONYMS.get(tok, ()):
+            if syn not in seen:
+                out.append(syn)
+                seen.add(syn)
+    return out
+
+
 class SMEShardRetriever:
     """Disk-backed FTS5/BM25 retriever over SME knowledge shards."""
 
@@ -399,8 +421,8 @@ class SMEShardRetriever:
         candidate_multiplier: int = 3,
         min_confidence: Optional[float] = None,
     ) -> List[Dict[str, Any]]:
-        """Query disk-backed SME shards using FTS5 BM25 + optional char-ngram cosine reranker (#541, #607)."""
-        tokens = _tokenize(query_text)
+        """Query disk-backed SME shards using FTS5 BM25 + optional char-ngram cosine reranker (#541, #607, #661)."""
+        tokens = expand_query_synonyms(_tokenize(query_text))
         if not tokens or int(top_k) <= 0:
             return []
 
@@ -583,6 +605,10 @@ _DOMAIN_BIN_KEYWORDS: Tuple[Tuple[Tuple[str, ...], Tuple[str, ...]], ...] = (
     (("btree", "wal", "mvcc", "vacuum", "lsn", "database", "bloom", "databases_indexing"), ("databases_indexing",)),
     (("rsa", "hmac", "nonce", "caesar", "cipher", "crypto", "cryptography", "modular", "gcm"), ("cryptography_math",)),
     (("euler", "newton_step", "simpson", "bisection", "finite_diff", "numerical", "interpolation"), ("numerical_methods",)),
+    (("sgd", "epoch", "warmup", "hinge", "cross_ent", "f1_num", "machine_learning", "grad_clip"), ("machine_learning",)),
+    (("nyquist", "fft", "snr", "fir", "signal_processing", "alias_freq", "hop_count"), ("signal_processing",)),
+    (("pid", "setpoint", "overshoot", "damping", "control_systems", "plant_gain"), ("control_systems",)),
+    (("codon", "kmer", "gc_content", "hamming_dist", "bioinformatics", "exon", "contig"), ("bioinformatics",)),
 )
 
 

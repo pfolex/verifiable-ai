@@ -49,6 +49,10 @@ DISCIPLINES: Tuple[str, ...] = (
     "databases_indexing",
     "cryptography_math",
     "numerical_methods",
+    "machine_learning",
+    "signal_processing",
+    "control_systems",
+    "bioinformatics",
 )
 
 # 10 distinct verifiable skills per discipline = 80 total skills (#605)
@@ -132,6 +136,22 @@ ATLAS_SKILLS: Dict[str, Tuple[str, ...]] = {
     "numerical_methods": (
         "euler_step", "newton_step", "trap_rule", "simpson_num", "bisect_mid",
         "lerp_val", "clamp_fp", "rel_err_pct", "cond_num", "finite_diff",
+    ),
+    "machine_learning": (
+        "sgd_step", "l2_reg", "hinge_loss", "cross_ent", "precision_k",
+        "f1_num", "batch_tokens", "lr_warmup", "grad_clip", "epoch_steps",
+    ),
+    "signal_processing": (
+        "nyquist_hz", "fft_bins", "snr_db", "fir_taps", "sample_len",
+        "alias_freq", "band_width", "gain_linear", "window_stride", "hop_count",
+    ),
+    "control_systems": (
+        "pid_prop", "pid_deriv", "gain_margin", "damping_num", "setpoint_err",
+        "rise_time", "overshoot_pct", "plant_gain", "feedback_loop", "steady_err",
+    ),
+    "bioinformatics": (
+        "gc_content", "codon_count", "kmer_count", "hamming_dist", "orf_len",
+        "tm_anneal", "read_cov", "contig_n50", "base_pairs", "exon_len",
     ),
 }
 
@@ -498,6 +518,49 @@ def build_expertise_atlas_rows(
             ctx = f"[SME_SHARD_CONTEXT]\n- (NUM): y0={y0}; slope={slope}; h={h}; y1=y0+slope*h\n[/SME_SHARD_CONTEXT]"
             prompt = f"{ctx}\nQ:Num({skill}): Compute y1?"
             comp = f"<think>num:{slope}*{h}={dy};{y0}+{dy}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "machine_learning":
+            steps_ep = rng.randint(5, 20)
+            bs = rng.randint(4, 16)
+            accum = rng.randint(1, 4)
+            per_step = bs * accum
+            ans = steps_ep * per_step
+            ctx = f"[SME_SHARD_CONTEXT]\n- (ML): epochs={steps_ep}; batch={bs}; accum={accum}; total=epochs*batch*accum\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:ML({skill}): Total samples?"
+            comp = f"<think>ml:{bs}*{accum}={per_step};{steps_ep}*{per_step}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "signal_processing":
+            fmax = rng.randint(10, 80)
+            guard = rng.randint(2, 15)
+            nyq = 2 * fmax
+            ans = nyq + guard
+            ctx = f"[SME_SHARD_CONTEXT]\n- (DSP): fmax_hz={fmax}; guard_hz={guard}; fs=2*fmax_hz+guard_hz\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:DSP({skill}): Sample Hz?"
+            comp = f"<think>dsp:2*{fmax}={nyq};{nyq}+{guard}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "control_systems":
+            kp = rng.randint(2, 9)
+            err = rng.randint(3, 15)
+            bias = rng.randint(1, 10)
+            p_term = kp * err
+            ans = p_term + bias
+            ctx = f"[SME_SHARD_CONTEXT]\n- (CTRL): kp={kp}; err={err}; bias={bias}; u=kp*err+bias\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:Ctrl({skill}): Control u?"
+            comp = f"<think>ctrl:{kp}*{err}={p_term};{p_term}+{bias}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "bioinformatics":
+            reads = rng.randint(10, 40)
+            rlen = rng.randint(5, 15)
+            overlap = rng.randint(2, 12)
+            tot_bp = reads * rlen
+            ans = tot_bp - overlap
+            ctx = f"[SME_SHARD_CONTEXT]\n- (BIO): reads={reads}; read_len={rlen}; trim={overlap}; net_bp=reads*read_len-trim\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:Bio({skill}): Net bp?"
+            comp = f"<think>bio:{reads}*{rlen}={tot_bp};{tot_bp}-{overlap}={ans}</think><ans>{ans}</ans>"
             gold = str(ans)
 
         else:

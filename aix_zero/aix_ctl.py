@@ -369,10 +369,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_cb.add_argument("--seq-lengths", default="512,2048,4096")
     p_cb.add_argument("--attention-window", type=int, default=None)
 
-    p_dc = sub.add_parser("doctor-ci", help="Run the core AIX CI unit test suite (#558, #617, #618, #645)")
+    p_dc = sub.add_parser("doctor-ci", help="Run the core AIX CI unit test suite (#558, #617, #618, #645, #654)")
     p_dc.add_argument("--jobs", "-j", type=int, default=min(4, os.cpu_count() or 1), help="Parallel worker processes")
     p_dc.add_argument("--fast", action="store_true", help="Run fast smoke subset only (#618)")
     p_dc.add_argument("--changed-only", action="store_true", help="Run only test suites affected by git diff (#645)")
+    p_dc.add_argument("--fail-fast", action="store_true", help="Stop scheduling remaining suites on first failure (#654)")
     p_dc.add_argument("--json-report", type=Path, default=None, help="Optional JSON timing report path")
 
     p_scratch = sub.add_parser("train-scratch", help="Run reproducible random-initialized reasoning baseline (#448 / Goal #5)")
@@ -1688,10 +1689,16 @@ def main(argv: Optional[List[str]] = None) -> int:
         t_wall0 = time.perf_counter()
         results: List[Dict[str, Any]] = []
         with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
-            for res in pool.map(_run_suite, suites):
+            futs = {pool.submit(_run_suite, s): s for s in suites}
+            for fut in concurrent.futures.as_completed(futs):
+                res = fut.result()
                 results.append(res)
                 tag = "PASS" if res["returncode"] == 0 else "FAIL"
                 print(f"[{tag}] {res['suite']} ({res['elapsed_sec']:.2f}s)", flush=True)
+                if bool(args.fail_fast) and res["returncode"] != 0:
+                    for pending in futs:
+                        pending.cancel()
+                    break
         wall_sec = round(time.perf_counter() - t_wall0, 3)
         cpu_sum = round(sum(r["elapsed_sec"] for r in results), 3)
         failed = [r for r in results if r["returncode"] != 0]

@@ -1234,6 +1234,12 @@ class AIXZeroModel(nn.Module):
 
         for c_idx in range(num_candidates):
             seq = torch.tensor([prompt_ids], dtype=torch.long, device=device)
+            prompt_len = len(prompt_ids)
+            prompt_text_cached = (
+                tokenizer.decode(prompt_ids, skip_special=False)
+                if (inflight_alu and tokenizer is not None)
+                else ""
+            )
             ponder_last = 0.0
             last_alu_result: Optional[str] = None
             alu_guard_steps = 0
@@ -1277,7 +1283,11 @@ class AIXZeroModel(nn.Module):
                     break
 
                 if inflight_alu and tokenizer is not None:
-                    decoded_so_far = tokenizer.decode(seq[0].tolist(), skip_special=False)
+                    if seq.shape[1] >= prompt_len:
+                        suffix_text = tokenizer.decode(seq[0, prompt_len:].tolist(), skip_special=False)
+                        decoded_so_far = prompt_text_cached + suffix_text
+                    else:
+                        decoded_so_far = tokenizer.decode(seq[0].tolist(), skip_special=False)
                     for sp in ("<bos>", "<pad>", "<eos>"):
                         decoded_so_far = decoded_so_far.replace(sp, "")
                     if "<think>" in decoded_so_far and (

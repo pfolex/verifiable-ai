@@ -268,8 +268,19 @@ def run_scaled_30m_pretraining(
             from aix_zero.bpe_tokenizer import AIXSubwordTokenizer
             tokenizer = AIXSubwordTokenizer.load(tok_path)
         else:
-            tokenizer = build_default_bpe_tokenizer(repo_root=repo_root, target_vocab_size=int(target_vocab_size))
-            tokenizer.save(tok_path)
+            cache_tok = Path.home() / ".cache" / "aix_zero" / f"bpe_default_{int(target_vocab_size)}.json"
+            if cache_tok.is_file():
+                from aix_zero.bpe_tokenizer import AIXSubwordTokenizer
+                tokenizer = AIXSubwordTokenizer.load(cache_tok)
+                tokenizer.save(tok_path)
+            else:
+                tokenizer = build_default_bpe_tokenizer(repo_root=repo_root, target_vocab_size=int(target_vocab_size))
+                tokenizer.save(tok_path)
+                try:
+                    cache_tok.parent.mkdir(parents=True, exist_ok=True)
+                    tokenizer.save(cache_tok)
+                except OSError:
+                    pass
     elif tokenizer_mode == "v11":
         tokenizer = build_v11_tokenizer()
     else:
