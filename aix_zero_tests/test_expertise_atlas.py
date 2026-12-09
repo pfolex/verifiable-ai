@@ -19,29 +19,32 @@ from aix_zero.sme_shard_retriever import SMEShardRetriever, route_query_to_bins
 
 
 class ExpertiseAtlasTests(unittest.TestCase):
-    def test_three_twenty_skills_and_disjoint_splits(self) -> None:
-        self.assertEqual(len(DISCIPLINES), 32)
-        self.assertEqual(len(ALL_ATLAS_SKILLS), 320)
-        train_rows = build_expertise_atlas_rows("train", count=640, seed=202)
-        eval_rows = build_expertise_atlas_rows("heldout_eval", count=320, seed=8888)
+    def test_three_sixty_skills_and_disjoint_splits(self) -> None:
+        self.assertEqual(len(DISCIPLINES), 36)
+        self.assertEqual(len(ALL_ATLAS_SKILLS), 360)
+        train_rows = build_expertise_atlas_rows("train", count=720, seed=202)
+        eval_rows = build_expertise_atlas_rows("heldout_eval", count=360, seed=8888)
         self.assertEqual({(r["discipline"], r["skill"]) for r in eval_rows}, set(ALL_ATLAS_SKILLS))
         train_text = " ".join(r["prompt"] + " " + r["completion"] for r in train_rows)
         for tag in ("alpha", "omega", "delta", "kappa", "sigma", "gamma", "zeta", "theta", "lambda", "tau"):
             self.assertNotIn(f"={tag}", train_text)
             self.assertNotIn(f'"{tag}"', train_text)
 
-    def test_seed_three_twenty_atlas_shards_and_memory_tools(self) -> None:
+    def test_seed_three_sixty_atlas_shards_and_memory_tools(self) -> None:
         from aix_zero.sme_shard_retriever import compress_prompt_history, pack_context_shards
         from aix_zero.bpe_tokenizer import AIXSubwordTokenizer
 
         with tempfile.TemporaryDirectory() as tmp:
             db_path = Path(tmp) / "atlas.sqlite3"
             inserted = seed_expertise_atlas_shards(db_path)
-            self.assertEqual(inserted, 320)
+            self.assertEqual(inserted, 360)
             store = SMEShardRetriever(db_path)
             counts = store.list_shard_counts()
-            self.assertEqual(len(counts), 32)
-            self.assertEqual(sum(counts.values()), 320)
+            self.assertEqual(len(counts), 36)
+            self.assertEqual(sum(counts.values()), 360)
+            self.assertEqual(len(store.list_disciplines()), 36)
+            exp_n = store.export_jsonl(Path(tmp) / "export.jsonl", shard_id="atlas_aerospace_orbital")
+            self.assertEqual(exp_n, 10)
             self.assertFalse(store.vacuum_if_needed(max_freelist_ratio=0.15))
             disc_hits = store.search_by_discipline("thermodynamics", "carnot", top_k=2)
             self.assertGreaterEqual(len(disc_hits), 1)
@@ -63,6 +66,7 @@ class ExpertiseAtlasTests(unittest.TestCase):
             # #661: Synonym expansion maps "latency" -> "rtt"
             syn_hits = store.query("latency", shard_filters=["atlas_networking_http"], top_k=2)
             self.assertGreaterEqual(len(syn_hits), 1)
+            self.assertEqual(store.prune_old_records(max_per_shard=8), 36 * 2)
             routed_res = store.query_routed("Compute physics force from mass", top_k=3, max_per_shard=2)
             self.assertEqual(routed_res["routed_bins"], ["atlas_physics_engineering"])
             self.assertLessEqual(len(routed_res["hits"]), 2)
@@ -146,9 +150,10 @@ class ExpertiseAtlasTests(unittest.TestCase):
                     "--batch-size",
                     "4",
                     "--train-count",
-                    "320",
+                    "360",
                     "--eval-count",
-                    "32",
+                    "36",
+                    "--skip-eval-before",
                     "--output-dir",
                     str(out_dir),
                 ],
@@ -158,7 +163,8 @@ class ExpertiseAtlasTests(unittest.TestCase):
             )
             self.assertEqual(proc.returncode, 0, msg=proc.stderr)
             rep = json.loads(proc.stdout)
-            self.assertEqual(rep["skills_count"], 320)
+            self.assertEqual(rep["skills_count"], 360)
+            self.assertTrue(rep["eval_before"].get("skipped"))
             self.assertEqual(set(rep["eval_after_alu"]["per_discipline"].keys()), set(DISCIPLINES))
             self.assertTrue(Path(rep["checkpoint_path"]).exists())
 

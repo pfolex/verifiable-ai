@@ -190,8 +190,8 @@ class ReasoningBudgetTests(unittest.TestCase):
         diff = (res_full["logits"][:, -1, :] - res_chunk["logits"][:, -1, :]).abs().max().item()
         self.assertLess(diff, 1e-4)
 
-    def test_1m_ntk_windowed_pointer_copy_int8_kv(self) -> None:
-        from aix_zero.decoding_stages import dequantize_past_kv_int8, quantize_past_kv_int8
+    def test_2m_ntk_windowed_pointer_copy_int8_kv(self) -> None:
+        from aix_zero.decoding_stages import dequantize_past_kv_int8, estimate_kv_cache_mb, quantize_past_kv_int8, sliding_window_kv_trim
 
         torch.manual_seed(1)
         cfg = AIXZeroConfig(
@@ -202,8 +202,11 @@ class ReasoningBudgetTests(unittest.TestCase):
             use_vocab_copy_head=True,
         )
         m = AIXZeroModel(cfg).eval()
-        m.extend_context(1048576)
-        self.assertEqual(m.config.max_seq_len, 1048576)
+        m.extend_context(2097152)
+        self.assertEqual(m.config.max_seq_len, 2097152)
+        self.assertLess(estimate_kv_cache_mb(2097152, cfg, use_int8_kv=True), estimate_kv_cache_mb(2097152, cfg, use_int8_kv=False))
+        trimmed = sliding_window_kv_trim(torch.randn(1, 2, 64, 16), 32)
+        self.assertEqual(trimmed.shape[2], 32)
         g_ids, _, _ = m.generate_verified(
             [1, 2, 3, 4, 5], eos_id=2, max_new_tokens=3, temperature=0.0, use_cache=True, prefill_chunk_size=2
         )

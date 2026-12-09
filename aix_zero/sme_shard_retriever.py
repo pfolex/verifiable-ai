@@ -416,6 +416,52 @@ class SMEShardRetriever:
             conn.execute("VACUUM")
         return True
 
+    def prune_old_records(self, *, max_per_shard: int = 200) -> int:
+        """Keep at most `max_per_shard` newest records per `shard_id` (#687)."""
+        cap = max(1, int(max_per_shard))
+        removed = 0
+        with self._connect() as conn:
+            shards = [r[0] for r in conn.execute("SELECT DISTINCT shard_id FROM sme_records").fetchall()]
+            for sid in shards:
+                cur = conn.execute(
+                    "DELETE FROM sme_records WHERE shard_id = ? AND id NOT IN "
+                    "(SELECT id FROM sme_records WHERE shard_id = ? ORDER BY id DESC LIMIT ?)",
+                    (sid, sid, cap),
+                )
+                removed += int(cur.rowcount or 0)
+            if removed and self._fts5_enabled:
+                conn.execute("INSERT INTO sme_fts(sme_fts) VALUES('rebuild')")
+        return removed
+
+    def list_disciplines(self) -> List[str]:
+        """Return atlas discipline names extracted from `atlas_<disc>` shard IDs (#691)."""
+        return [s[len("atlas_") :] for s in self.list_shards() if s.startswith("atlas_")]
+
+    def export_jsonl(self, out_path: Path, *, shard_id: Optional[str] = None) -> int:
+        """Export SME shard records to a portable JSONL file (#691)."""
+        out = Path(out_path)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        with self._connect() as conn:
+            if shard_id is not None:
+                rows = conn.execute(
+                    "SELECT shard_id, record_id, title, body, source FROM sme_records WHERE shard_id = ? ORDER BY id",
+                    (str(shard_id),),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT shard_id, record_id, title, body, source FROM sme_records ORDER BY id"
+                ).fetchall()
+        with out.open("w", encoding="utf-8") as f:
+            for sid, rid, title, body, src in rows:
+                f.write(
+                    json.dumps(
+                        {"shard_id": sid, "record_id": rid, "title": title, "body": body, "source": src},
+                        ensure_ascii=False,
+                    )
+                    + "\n"
+                )
+        return len(rows)
+
     def list_shards(self) -> List[str]:
         """Return distinct `shard_id` bins currently indexed in the SQLite store (#607)."""
         with self._connect() as conn:
@@ -619,7 +665,7 @@ class SMEShardRetriever:
 
 
 _DOMAIN_BIN_KEYWORDS: Tuple[Tuple[Tuple[str, ...], Tuple[str, ...]], ...] = (
-    (("python", "ast", "code", "bug", "syntax", "repair", "def", "function", "operator"), ("code", "py", "ast")),
+    (("python", "ast", "code", "bug", "syntax", "repair", "def", "function", "operator"), ("code", "py", "code_ast")),
     (("sql", "table", "sum", "max", "min", "count", "where", "having", "join"), ("sql", "data")),
     (("physics", "newton", "force", "power", "watt", "volt", "ohm", "velocity", "mass", "energy", "momentum"), ("physics", "phys")),
     (("finance", "profit", "margin", "cost", "price", "revenue", "tax", "roi", "burn", "break_even"), ("finance", "fin")),
@@ -651,6 +697,10 @@ _DOMAIN_BIN_KEYWORDS: Tuple[Tuple[Tuple[str, ...], Tuple[str, ...]], ...] = (
     (("pcm", "midi", "acoustics", "reverb", "spl", "bitrate", "stereo_kb"), ("audio_acoustics",)),
     (("optics", "photonics", "focal", "aperture", "refract", "photon", "grating"), ("optics_photonics",)),
     (("thermo", "thermodynamics", "carnot", "latent_heat", "kelvin", "ideal_pv", "conduction"), ("thermodynamics",)),
+    (("orbital", "delta_v", "apogee", "perigee", "aerospace", "thrust", "kepler"), ("aerospace_orbital",)),
+    (("stoich", "molar", "avogadro", "chemistry", "ph_val", "titration", "enthalpy"), ("chemistry_stoich",)),
+    (("parsec", "luminosity", "redshift", "astronomy", "hubble", "magnitude", "perihelion"), ("astronomy_astro",)),
+    (("gdp", "inflation", "macro", "elasticity", "cpi", "economics", "multiplier"), ("economics_macro",)),
 )
 
 

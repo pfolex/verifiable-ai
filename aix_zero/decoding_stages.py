@@ -307,6 +307,47 @@ def kv_cache_memory_bytes(obj: Any) -> int:
     return 0
 
 
+def estimate_kv_cache_mb(
+    seq_len: int,
+    cfg: Any,
+    *,
+    use_int8_kv: bool = True,
+) -> float:
+    """Estimate KV-cache RAM in MiB for `seq_len` (capped by `attention_window`) (#686)."""
+    win = getattr(cfg, "attention_window", None)
+    eff_len = min(int(seq_len), int(win)) if (win is not None and int(win) > 0) else int(seq_len)
+    n_layers = int(getattr(cfg, "n_encoder_layers", 1)) + int(getattr(cfg, "n_decoder_layers", 1))
+    n_kv_heads = int(getattr(cfg, "n_kv_heads", getattr(cfg, "n_heads", 4)))
+    head_dim = int(getattr(cfg, "d_model", 64)) // max(1, int(getattr(cfg, "n_heads", 4)))
+    bytes_per_elem = 1.0 if use_int8_kv else 4.0
+    total_bytes = 2.0 * n_layers * eff_len * n_kv_heads * head_dim * bytes_per_elem
+    return round(total_bytes / (1024.0 * 1024.0), 4)
+
+
+def sliding_window_kv_trim(obj: Any, window_size: int) -> Any:
+    """Trim 4D KV-cache tensors `[B, H, T, D]` to the most recent `window_size` tokens (#689)."""
+    w = max(1, int(window_size))
+    if isinstance(obj, torch.Tensor):
+        if obj.ndim == 4 and obj.shape[2] > w:
+            return obj[:, :, -w:, :]
+        return obj
+    if isinstance(obj, dict):
+        if obj.get("__int8_kv__"):
+            q = obj["q"]
+            s = obj["scale"]
+            if isinstance(q, torch.Tensor) and q.ndim == 4 and q.shape[2] > w:
+                q = q[:, :, -w:, :]
+            if isinstance(s, torch.Tensor) and s.ndim == 4 and s.shape[2] > w:
+                s = s[:, :, -w:, :]
+            return {**obj, "q": q, "scale": s}
+        return {k: sliding_window_kv_trim(v, w) for k, v in obj.items()}
+    if isinstance(obj, tuple):
+        return tuple(sliding_window_kv_trim(v, w) for v in obj)
+    if isinstance(obj, list):
+        return [sliding_window_kv_trim(v, w) for v in obj]
+    return obj
+
+
 def dequantize_past_kv_int8(obj: Any) -> Any:
     """Reconstruct float KV-cache tensors from `quantize_past_kv_int8` payloads (#538)."""
     if isinstance(obj, dict) and obj.get("__int8_kv__"):

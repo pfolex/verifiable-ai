@@ -327,6 +327,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_atlas.add_argument("--batch-size", type=int, default=12)
     p_atlas.add_argument("--train-count", type=int, default=800)
     p_atlas.add_argument("--eval-count", type=int, default=80)
+    p_atlas.add_argument("--skip-eval-before", action="store_true", help="Skip pre-training eval rollout (#685)")
     p_atlas.add_argument("--output-dir", type=Path, default=None)
 
     p_qb = sub.add_parser("quant-bench", help="Benchmark fp32 vs int4 + native int4-LoRA across tiers (#525)")
@@ -1399,6 +1400,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             batch_size=int(args.batch_size),
             train_count=int(args.train_count),
             eval_count=int(args.eval_count),
+            skip_eval_before=bool(args.skip_eval_before),
         )
         print(json.dumps(rep, indent=2))
         return 0
@@ -1668,8 +1670,11 @@ def main(argv: Optional[List[str]] = None) -> int:
             env = dict(os.environ)
             if jobs > 1:
                 threads_per_worker = 1 if jobs >= 4 else max(1, (os.cpu_count() or 1) // jobs)
-                env["OMP_NUM_THREADS"] = str(threads_per_worker)
-                env["MKL_NUM_THREADS"] = str(threads_per_worker)
+                t_str = str(threads_per_worker)
+                env["OMP_NUM_THREADS"] = t_str
+                env["MKL_NUM_THREADS"] = t_str
+                env["OPENBLAS_NUM_THREADS"] = t_str
+                env["VECLIB_MAXIMUM_THREADS"] = t_str
             t0 = time.perf_counter()
             proc = subprocess.run(
                 [sys.executable, "-m", "unittest", suite],

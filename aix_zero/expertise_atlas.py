@@ -61,6 +61,10 @@ DISCIPLINES: Tuple[str, ...] = (
     "audio_acoustics",
     "optics_photonics",
     "thermodynamics",
+    "aerospace_orbital",
+    "chemistry_stoich",
+    "astronomy_astro",
+    "economics_macro",
 )
 
 # 10 distinct verifiable skills per discipline = 80 total skills (#605)
@@ -192,6 +196,22 @@ ATLAS_SKILLS: Dict[str, Tuple[str, ...]] = {
     "thermodynamics": (
         "ideal_pv", "heat_cap", "carnot_num", "entropy_ds", "conduction_q",
         "latent_heat", "boyle_p2", "kelvin_shift", "joule_work", "flux_wall",
+    ),
+    "aerospace_orbital": (
+        "delta_v_sum", "apogee_alt", "perigee_alt", "thrust_net", "isp_burn",
+        "orbit_period", "drag_force", "mach_speed", "stage_mass", "glide_dist",
+    ),
+    "chemistry_stoich": (
+        "molar_mass", "mol_count", "dilution_v2", "yield_pct", "enthalpy_dh",
+        "gas_moles", "mass_frac", "ppm_conc", "rate_order", "ph_shift",
+    ),
+    "astronomy_astro": (
+        "parsec_ly", "flux_inv", "hubble_v", "mag_diff", "escape_v2",
+        "kepler_a3", "albedo_flux", "epoch_jd", "arcsec_dist", "transit_depth",
+    ),
+    "economics_macro": (
+        "gdp_sum", "cpi_index", "real_wage", "tax_rev", "fiscal_mult",
+        "trade_bal", "elasticity_q", "savings_net", "unemp_gap", "yield_spread",
     ),
 }
 
@@ -691,6 +711,50 @@ def build_expertise_atlas_rows(
             comp = f"<think>th:{mass}*{cp}={mc};{mc}*{dt}={ans}</think><ans>{ans}</ans>"
             gold = str(ans)
 
+        elif disc == "aerospace_orbital":
+            isp = rng.randint(2, 9)
+            burn = rng.randint(5, 20)
+            coast = rng.randint(3, 15)
+            dv = isp * burn
+            ans = dv + coast
+            ctx = f"[SME_SHARD_CONTEXT]\n- (AERO): accel={isp}; burn={burn}; coast={coast}; dv=accel*burn+coast\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:Aero({skill}): Delta-v?"
+            comp = f"<think>aer:{isp}*{burn}={dv};{dv}+{coast}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "chemistry_stoich":
+            moles = rng.randint(2, 8)
+            mw = rng.randint(10, 40)
+            hydrate = rng.randint(2, 18)
+            base_g = moles * mw
+            ans = base_g + hydrate
+            ctx = f"[SME_SHARD_CONTEXT]\n- (CHEM): moles={moles}; mw={mw}; hydrate={hydrate}; mass=moles*mw+hydrate\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:Chem({skill}): Mass g?"
+            comp = f"<think>ch:{moles}*{mw}={base_g};{base_g}+{hydrate}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "astronomy_astro":
+            h0 = rng.randint(60, 75)
+            d_mpc = rng.randint(2, 12)
+            peculiar = rng.randint(10, 90)
+            rec = h0 * d_mpc
+            ans = rec + peculiar
+            ctx = f"[SME_SHARD_CONTEXT]\n- (ASTRO): h0={h0}; dist_mpc={d_mpc}; v_pec={peculiar}; v=h0*dist_mpc+v_pec\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:Astro({skill}): Velocity?"
+            comp = f"<think>ast:{h0}*{d_mpc}={rec};{rec}+{peculiar}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "economics_macro":
+            c = rng.randint(40, 120)
+            inv = rng.randint(10, 50)
+            gov = rng.randint(15, 45)
+            c_i = c + inv
+            ans = c_i + gov
+            ctx = f"[SME_SHARD_CONTEXT]\n- (ECON): C={c}; I={inv}; G={gov}; GDP=C+I+G\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:Econ({skill}): Compute GDP?"
+            comp = f"<think>ec:{c}+{inv}={c_i};{c_i}+{gov}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
         else:
             # finance_ops: 2-step ';' ALU traces
             p = rng.randint(10, 28)
@@ -779,6 +843,7 @@ def run_expertise_atlas_study(
     payload_weight: float = 2.5,
     ans_weight: float = 3.5,
     use_vocab_copy_head: bool = True,
+    skip_eval_before: bool = False,
 ) -> Dict[str, Any]:
     """Train and evaluate an AIX model across all 80 verifiable Atlas skills (#605, #606)."""
     from safetensors.torch import save_file
@@ -822,7 +887,11 @@ def run_expertise_atlas_study(
 
     model = AIXZeroModel(cfg)
     model.set_expert_dispatch("sparse")
-    eval_before = evaluate_expertise_atlas(model, tok, eval_rows, inflight_alu=True)
+    eval_before = (
+        {"correct": 0, "total": len(eval_rows), "accuracy": 0.0, "format_rate": 0.0, "skipped": True}
+        if bool(skip_eval_before)
+        else evaluate_expertise_atlas(model, tok, eval_rows, inflight_alu=True)
+    )
 
     tag_ids = set(tok.encode("<think></think><ans></ans>", add_bos=False, add_eos=True))
     ans_open_id = tok.token_to_id.get("<ans>")
