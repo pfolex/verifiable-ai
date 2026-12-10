@@ -410,6 +410,20 @@ def benchmark_batch_greedy_tok_per_sec(
     }
 
 
+def estimate_prefill_eta_sec(seq_len: int, tokens_per_sec: float) -> float:
+    """Estimate chunked prefill wall time in seconds (#820)."""
+    return round(float(seq_len) / max(float(tokens_per_sec), 1e-6), 4)
+
+
+def estimate_kv_bytes_per_token(cfg: Any, *, use_int8_kv: bool = True) -> int:
+    """Return exact KV-cache bytes per token in int8 vs fp32 (#821)."""
+    n_layers = int(getattr(cfg, "n_encoder_layers", 1)) + int(getattr(cfg, "n_decoder_layers", 1))
+    n_kv_heads = int(getattr(cfg, "n_kv_heads", getattr(cfg, "n_heads", 4)))
+    head_dim = int(getattr(cfg, "d_model", 64)) // max(1, int(getattr(cfg, "n_heads", 4)))
+    bytes_per_elem = 1 if use_int8_kv else 4
+    return 2 * n_layers * n_kv_heads * head_dim * bytes_per_elem
+
+
 def sliding_window_kv_trim(obj: Any, window_size: int) -> Any:
     """Trim 4D KV-cache tensors `[B, H, T, D]` to the most recent `window_size` tokens (#689)."""
     w = max(1, int(window_size))

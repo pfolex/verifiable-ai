@@ -963,6 +963,10 @@ _DOMAIN_BIN_KEYWORDS: Tuple[Tuple[Tuple[str, ...], Tuple[str, ...]], ...] = (
     (("subgoal_cnt", "dag_depth", "multi_step_planning", "crit_path", "slack_time"), ("multi_step_planning",)),
     (("ctx_64b", "q8_bytes_64b", "kv_streaming_64b", "stream_tok_s", "rope_64b"), ("kv_streaming_64b",)),
     (("forbid_chk", "hunk_scope", "code_patch_safety", "skip_zero_ok", "pr_audit"), ("code_patch_safety",)),
+    (("ddp_allreduce", "grad_bucket", "distributed_training", "pipe_bubble", "sharded_opt"), ("distributed_training",)),
+    (("gqa_ratio", "flash_tile", "attention_mechanisms", "sdpa_mem", "qk_dot"), ("attention_mechanisms",)),
+    (("ctx_128b", "q8_bytes_128b", "kv_streaming_128b", "tok_s_128b", "rope_128b"), ("kv_streaming_128b",)),
+    (("simd_width", "unroll_fac", "compiler_vectorization", "vec_lanes", "fma_ops"), ("compiler_vectorization",)),
 )
 
 

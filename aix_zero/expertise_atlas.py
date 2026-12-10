@@ -113,6 +113,10 @@ DISCIPLINES: Tuple[str, ...] = (
     "multi_step_planning",
     "kv_streaming_64b",
     "code_patch_safety",
+    "distributed_training",
+    "attention_mechanisms",
+    "kv_streaming_128b",
+    "compiler_vectorization",
 )
 
 # 10 distinct verifiable skills per discipline = 80 total skills (#605)
@@ -452,6 +456,22 @@ ATLAS_SKILLS: Dict[str, Tuple[str, ...]] = {
     "code_patch_safety": (
         "forbid_chk", "ast_ok", "hunk_scope", "skip_zero_ok", "sha_match",
         "worktree_rm", "diff_clean", "regress_chk", "gate_pass", "pr_audit",
+    ),
+    "distributed_training": (
+        "ddp_allreduce", "grad_bucket", "zero_stage", "pipe_bubble", "ring_bw",
+        "world_ranks", "sync_barrier", "sharded_opt", "micro_batch", "comm_overlap",
+    ),
+    "attention_mechanisms": (
+        "gqa_ratio", "flash_tile", "causal_mask", "softmax_scale", "qk_dot",
+        "head_dim_sz", "kv_proj_dim", "attn_flops", "rope_theta", "sdpa_mem",
+    ),
+    "kv_streaming_128b": (
+        "ctx_128b", "q8_bytes_128b", "win_128b", "tok_s_128b", "rope_128b",
+        "chunk_128b", "trim_128b", "cap_128b", "eos_128b", "batch_128b",
+    ),
+    "compiler_vectorization": (
+        "simd_width", "unroll_fac", "loop_trip", "align_bytes", "vec_lanes",
+        "fma_ops", "stride_one", "mask_tail", "reg_pressure", "ilp_chains",
     ),
 }
 
@@ -1499,6 +1519,42 @@ def build_expertise_atlas_rows(
             comp = f"<think>safe:{files_n}*{checks}={ans}</think><ans>{ans}</ans>"
             gold = str(ans)
 
+        elif disc == "distributed_training":
+            ranks = rng.randint(2, 8)
+            mb = rng.randint(2, 6)
+            ans = ranks * mb
+            ctx = f"[SME_SHARD_CONTEXT]\n- (DistTrain): ranks={ranks}; micro={mb}; global=ranks*micro\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:DistTrain({skill}): Global batch?"
+            comp = f"<think>dist:{ranks}*{mb}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "attention_mechanisms":
+            q_h = rng.randint(4, 16)
+            kv_h = rng.choice([1, 2, 4])
+            ans = q_h // kv_h
+            ctx = f"[SME_SHARD_CONTEXT]\n- (AttnMech): q_heads={q_h}; kv_heads={kv_h}; ratio=q_heads//kv_heads\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:AttnMech({skill}): GQA ratio?"
+            comp = f"<think>gqa:{q_h}//{kv_h}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "kv_streaming_128b":
+            win = rng.randint(16, 64)
+            layers = rng.randint(2, 5)
+            ans = win * layers
+            ctx = f"[SME_SHARD_CONTEXT]\n- (KV128B): win={win}; layers={layers}; slots=win*layers\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:KV128B({skill}): Total slots?"
+            comp = f"<think>kv128b:{win}*{layers}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "compiler_vectorization":
+            trip = rng.randint(16, 64)
+            lanes = rng.choice([4, 8])
+            ans = trip // lanes
+            ctx = f"[SME_SHARD_CONTEXT]\n- (VecOpt): trip={trip}; lanes={lanes}; iters=trip//lanes\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:VecOpt({skill}): Vector iters?"
+            comp = f"<think>vec:{trip}//{lanes}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
         else:
             # finance_ops: 2-step ';' ALU traces
             p = rng.randint(10, 28)
@@ -1978,3 +2034,43 @@ def run_iterative_self_improvement(
         "accuracy_delta": round(float(cur_eval["accuracy"]) - float(before["accuracy"]), 4),
         "rounds": history,
     }
+
+
+def run_self_improve_curriculum(
+    model: AIXZeroModel,
+    tokenizer: AIXSubwordTokenizer,
+    weak_disciplines: Sequence[str],
+    *,
+    steps: int = 4,
+    lr: float = 5e-4,
+    seed: int = 202,
+) -> Dict[str, Any]:
+    """Focused CosineAnnealingLR training on weakest + self-optimization disciplines (#814)."""
+    target_discs = list(dict.fromkeys(list(weak_disciplines) + ["aix_self_optimize", "python_perf_opt"]))
+    all_rows = build_expertise_atlas_rows("train", count=len(ALL_ATLAS_SKILLS) * 2, seed=int(seed))
+    focus_rows = [r for r in all_rows if r["discipline"] in set(target_discs)]
+    if not focus_rows:
+        return {"steps": 0, "final_loss": None, "disciplines": target_discs}
+    trainable = [p for p in model.parameters() if p.requires_grad]
+    if not trainable:
+        return {"steps": 0, "final_loss": None, "disciplines": target_discs}
+    opt = torch.optim.AdamW(trainable, lr=float(lr), weight_decay=0.01)
+    n_steps = max(1, int(steps))
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=n_steps, eta_min=float(lr) * 0.1)
+    model.train()
+    last_loss: Optional[float] = None
+    for s_i in range(n_steps):
+        r = focus_rows[s_i % len(focus_rows)]
+        p_ids = tokenizer.encode(r["prompt"], add_bos=True, add_eos=False)
+        c_ids = tokenizer.encode(r["completion"], add_bos=False, add_eos=True)
+        xb = torch.tensor([p_ids + c_ids], dtype=torch.long)
+        yb = torch.tensor([[0] * len(p_ids) + c_ids], dtype=torch.long)
+        opt.zero_grad(set_to_none=True)
+        loss = model(xb, labels=yb)["loss"]
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(trainable, 1.0)
+        opt.step()
+        sched.step()
+        last_loss = round(float(loss.detach().item()), 6)
+    model.eval()
+    return {"steps": n_steps, "final_loss": last_loss, "disciplines": target_discs}

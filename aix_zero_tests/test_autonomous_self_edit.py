@@ -6,6 +6,7 @@ import tempfile
 import unittest
 
 from aix_zero.autonomous_self_edit import (
+    explain_self_improvement_plan,
     generate_codebase_recommendations,
     propose_and_apply_verified_perf_batch,
     propose_and_verify_self_edit,
@@ -132,6 +133,8 @@ class AutonomousSelfEditTests(unittest.TestCase):
             self.assertTrue(auto_res["changed"])
             batch_res = propose_and_apply_verified_perf_batch(root, ["pkg/fast.py"], state_dir=root / "state")
             self.assertEqual(batch_res["accepted"], 1)
+            plan_rep = explain_self_improvement_plan(repo_real, db_path=Path(tmp) / "plan.sqlite3", top_k=3)
+            self.assertGreaterEqual(plan_rep["total_steps"], 1)
 
 
 if __name__ == "__main__":

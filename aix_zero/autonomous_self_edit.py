@@ -431,3 +431,28 @@ def propose_and_apply_verified_perf_batch(
             accepted += 1
         results.append({"file": str(rel), "accepted": bool(rep.get("accepted")), "reason": rep.get("reason")})
     return {"checked": len(results), "accepted": accepted, "results": results}
+
+
+def explain_self_improvement_plan(
+    repo_root: Path,
+    *,
+    db_path: Optional[Path] = None,
+    top_k: int = 5,
+) -> Dict[str, Any]:
+    """Build a prioritized self-improvement plan from AST findings and CI timings (#816)."""
+    rec_rep = generate_codebase_recommendations(repo_root, db_path=db_path, top_k=int(top_k))
+    steps: List[Dict[str, Any]] = []
+    for idx, r in enumerate(rec_rep.get("recommendations", []), start=1):
+        steps.append(
+            {
+                "priority": idx,
+                "target": r["title"],
+                "action": r["recommendation"],
+                "score": r["score"],
+            }
+        )
+    return {
+        "total_steps": len(steps),
+        "ast_findings": rec_rep["indexed"]["findings"],
+        "plan": steps,
+    }

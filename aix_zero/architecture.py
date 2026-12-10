@@ -1380,7 +1380,7 @@ class AIXZeroModel(nn.Module):
             return {key: AIXZeroModel._expand_kv_cache(val, k) for key, val in obj.items()}
         return obj
 
-    @torch.no_grad()
+    @torch.inference_mode()
     def generate_batched_candidates(
         self,
         prompt_ids: List[int],
@@ -1604,7 +1604,7 @@ class AIXZeroModel(nn.Module):
         }
 
 
-@torch.no_grad()
+@torch.inference_mode()
 def profile_moe_dispatch_breakdown(
     model: AIXZeroModel,
     input_ids: torch.Tensor,
