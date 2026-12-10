@@ -1553,6 +1553,28 @@ class AIXZeroModel(nn.Module):
                 break
         return ids
 
+    @torch.inference_mode()
+    def prefill_and_generate_batch(
+        self,
+        prompt_batch: Sequence[Sequence[int]],
+        *,
+        eos_id: int = 2,
+        max_new_tokens: int = 32,
+        chunk_size: int = 512,
+        use_int8_kv: bool = True,
+    ) -> List[List[int]]:
+        """Long-context chunked prefill + generation across a batch of prompts (#780)."""
+        return [
+            self.prefill_and_generate(
+                p,
+                eos_id=int(eos_id),
+                max_new_tokens=int(max_new_tokens),
+                chunk_size=int(chunk_size),
+                use_int8_kv=bool(use_int8_kv),
+            )
+            for p in prompt_batch
+        ]
+
     def active_parameter_ratio(self) -> Dict[str, Any]:
         """Report active parameters per token vs total parameters for sparse MoE (#709)."""
         total = sum(p.numel() for p in self.parameters())

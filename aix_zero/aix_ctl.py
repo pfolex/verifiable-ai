@@ -385,6 +385,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_si = sub.add_parser("self-improve", help="Diagnose bottlenecks, KV/INT4 budgets, and Atlas coverage (#756)")
     p_si.add_argument("--context-tokens", type=int, default=2147483648, help="Target context length for KV savings analysis")
     p_si.add_argument("--verify-patch", action="store_true", help="Run a self-check of benchmark-gated self-edit synthesis (#766)")
+    p_si.add_argument("--run-cycle", action="store_true", help="Run closed-loop weakest-discipline self-distillation cycle (#775)")
 
     p_scratch = sub.add_parser("train-scratch", help="Run reproducible random-initialized reasoning baseline (#448 / Goal #5)")
     p_scratch.add_argument("--output-dir", type=Path, default=Path("aix_zero/autopilot_state/scratch_baseline"))
@@ -1819,6 +1820,13 @@ def main(argv: Optional[List[str]] = None) -> int:
 
             sample_diff = synthesize_self_edit_diff("aix_zero/sample.py", "x = 1\n", "x = 2\n")
             report["verify_patch_ready"] = bool(sample_diff.startswith("--- a/aix_zero/sample.py"))
+        if bool(args.run_cycle):
+            from aix_zero.autonomous_self_edit import run_autonomous_self_improve_cycle
+            from aix_zero.bpe_tokenizer import AIXSubwordTokenizer
+
+            tok_si = AIXSubwordTokenizer.train_from_texts(["m=2; a=3 <think>2*3=6</think><ans>6</ans>"], target_vocab_size=256)
+            fake_eval = {"per_discipline": {d: {"accuracy": 0.0, "total": 2} for d in DISCIPLINES[:4]}}
+            report["self_improve_cycle"] = run_autonomous_self_improve_cycle(m, tok_si, fake_eval, top_k_weak=2, distill_steps=1)
         print(json.dumps(report, indent=2))
         return 0
 

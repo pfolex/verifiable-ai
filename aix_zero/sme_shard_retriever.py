@@ -813,6 +813,10 @@ _DOMAIN_BIN_KEYWORDS: Tuple[Tuple[Tuple[str, ...], Tuple[str, ...]], ...] = (
     (("draft_accept", "kv_rollback", "speculative_decoding", "spec_speedup", "draft_depth"), ("speculative_decoding",)),
     (("expert_balance", "topk_flops", "moe_routing_opt", "router_entropy", "aux_z_loss"), ("moe_routing_opt",)),
     (("hunk_count", "hunk_delta", "ast_patch_synthesis", "worktree_iso", "bench_gate"), ("ast_patch_synthesis",)),
+    (("kv_q8_err", "kv_win_hit", "kv_compression_opt", "kv_ratio_8b", "win_stride"), ("kv_compression_opt",)),
+    (("early_stop_ok", "vote_margin", "reasoning_budget_opt", "tier_deduce", "eff_tok_acc"), ("reasoning_budget_opt",)),
+    (("alu_steps", "ground_ratio", "symbolic_verification", "tag_balance", "syntax_score"), ("symbolic_verification",)),
+    (("simd_tile", "l1_fit_kb", "hardware_aware_kernels", "int4_unpack", "blas_gflops"), ("hardware_aware_kernels",)),
 )
 
 

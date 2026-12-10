@@ -342,6 +342,16 @@ def estimate_kv_cache_savings(seq_len: int, cfg: Any) -> Dict[str, Any]:
     }
 
 
+def release_kv_cache(past_kv: Any) -> int:
+    """Release tensors inside a KV-cache structure and return bytes freed (#781)."""
+    freed = kv_cache_memory_bytes(past_kv)
+    if isinstance(past_kv, dict):
+        past_kv.clear()
+    elif isinstance(past_kv, list):
+        past_kv.clear()
+    return freed
+
+
 def sliding_window_kv_trim(obj: Any, window_size: int) -> Any:
     """Trim 4D KV-cache tensors `[B, H, T, D]` to the most recent `window_size` tokens (#689)."""
     w = max(1, int(window_size))

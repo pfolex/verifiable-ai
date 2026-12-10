@@ -744,6 +744,20 @@ def estimate_moe_active_ram_mb(model: nn.Module) -> Dict[str, float]:
     }
 
 
+def checkpoint_disk_savings_mb(model: nn.Module) -> Dict[str, float]:
+    """Compare FP32 vs FP16 vs INT4 checkpoint disk footprint in MiB (#781)."""
+    base = estimate_int4_ram_mb(model)
+    fp32_mb = max(base["fp32_equiv_mb"], 1e-6)
+    fp16_mb = round(fp32_mb * 0.5, 4)
+    int4_mb = base["int4_weights_mb"]
+    return {
+        "fp32_mb": fp32_mb,
+        "fp16_mb": fp16_mb,
+        "int4_mb": int4_mb,
+        "int4_vs_fp32_ratio": round(fp32_mb / max(int4_mb, 1e-6), 2),
+    }
+
+
 class BinLoRAAdapterBank:
     """In-memory / safetensors bank of hot-swappable per-domain int4-LoRA adapters (#611, #620, #630)."""
 

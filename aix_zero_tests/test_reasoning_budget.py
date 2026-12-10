@@ -216,6 +216,7 @@ class ReasoningBudgetTests(unittest.TestCase):
             measure_decode_tok_per_sec,
             measure_prefill_tok_per_sec,
             quantize_past_kv_int8,
+            release_kv_cache,
             sliding_window_kv_trim,
         )
 
@@ -232,13 +233,16 @@ class ReasoningBudgetTests(unittest.TestCase):
             use_vocab_copy_head=True,
         )
         m = AIXZeroModel(cfg).eval()
-        m.extend_context(4294967296)
-        self.assertEqual(m.config.max_seq_len, 4294967296)
-        savings = estimate_kv_cache_savings(4294967296, cfg)
-        self.assertGreater(savings["compression_ratio"], 500000000.0)
-        self.assertLess(estimate_kv_cache_mb(4294967296, cfg, use_int8_kv=True), estimate_kv_cache_mb(4294967296, cfg, use_int8_kv=False))
+        m.extend_context(8589934592)
+        self.assertEqual(m.config.max_seq_len, 8589934592)
+        savings = estimate_kv_cache_savings(8589934592, cfg)
+        self.assertGreater(savings["compression_ratio"], 1000000000.0)
+        self.assertLess(estimate_kv_cache_mb(8589934592, cfg, use_int8_kv=True), estimate_kv_cache_mb(8589934592, cfg, use_int8_kv=False))
         bg = m.generate_batch_greedy([[1, 2, 3], [4, 5]], max_new_tokens=4, use_int8_kv=True)
         self.assertEqual(len(bg), 2)
+        pgb = m.prefill_and_generate_batch([[1, 2, 3], [4, 5]], max_new_tokens=3, chunk_size=2, use_int8_kv=True)
+        self.assertEqual(len(pgb), 2)
+        self.assertGreaterEqual(release_kv_cache({"a": torch.zeros(1, 2)}), 0)
         pg = m.prefill_and_generate([1, 2, 3, 4], max_new_tokens=3, chunk_size=2, use_int8_kv=True)
         self.assertGreaterEqual(len(pg), 5)
         trimmed = sliding_window_kv_trim(torch.randn(1, 2, 64, 16), 32)

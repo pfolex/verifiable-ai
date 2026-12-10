@@ -9,6 +9,7 @@ from aix_zero.autonomous_self_edit import (
     propose_and_verify_self_edit,
     propose_benchmark_gated_self_edit,
     prune_old_proposals,
+    run_autonomous_self_improve_cycle,
     synthesize_self_edit_diff,
 )
 
@@ -110,6 +111,12 @@ class AutonomousSelfEditTests(unittest.TestCase):
             diff2 = synthesize_self_edit_diff("pkg/calc.py", old_src, new_src)
             self.assertEqual(diff2, diff)
             self.assertEqual(prune_old_proposals(root / "state", keep_last=10), 0)
+            from aix_zero.architecture import AIXZeroConfig, AIXZeroModel
+            from aix_zero.bpe_tokenizer import AIXSubwordTokenizer
+            m_si = AIXZeroModel(AIXZeroConfig(vocab_size=160, d_model=32, n_heads=4, n_kv_heads=2, d_ff=64, max_seq_len=128))
+            tok_si = AIXSubwordTokenizer.train_from_texts(["m=2; a=3 <think>2*3=6</think><ans>6</ans>"], target_vocab_size=160)
+            cyc = run_autonomous_self_improve_cycle(m_si, tok_si, {"per_discipline": {"physics_engineering": {"accuracy": 0.0, "total": 2}}}, state_dir=root / "state", top_k_weak=1, distill_steps=1)
+            self.assertEqual(cyc["weakest_disciplines"], ["physics_engineering"])
 
 
 if __name__ == "__main__":

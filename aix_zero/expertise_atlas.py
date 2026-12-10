@@ -97,6 +97,10 @@ DISCIPLINES: Tuple[str, ...] = (
     "speculative_decoding",
     "moe_routing_opt",
     "ast_patch_synthesis",
+    "kv_compression_opt",
+    "reasoning_budget_opt",
+    "symbolic_verification",
+    "hardware_aware_kernels",
 )
 
 # 10 distinct verifiable skills per discipline = 80 total skills (#605)
@@ -372,6 +376,22 @@ ATLAS_SKILLS: Dict[str, Tuple[str, ...]] = {
     "ast_patch_synthesis": (
         "hunk_count", "hunk_delta", "syntax_valid", "worktree_iso", "bench_gate",
         "rel_gain_min", "diff_sha_ok", "scope_guard", "skip_zero", "pr_ready",
+    ),
+    "kv_compression_opt": (
+        "kv_q8_err", "kv_win_hit", "prefix_reuse", "chunk_rss_mb", "kv_ratio_8b",
+        "evict_lru", "dequant_ms", "kv_bytes_layer", "win_stride", "kv_cache_cap",
+    ),
+    "reasoning_budget_opt": (
+        "tok_savings", "early_stop_ok", "vote_margin", "pareto_ms", "tier_lookup",
+        "tier_deduce", "tier_code", "pass2_retry", "budget_cap", "eff_tok_acc",
+    ),
+    "symbolic_verification": (
+        "ast_nodes", "alu_steps", "type_check", "ground_ratio", "expr_fold",
+        "tag_balance", "eos_clean", "syntax_score", "verify_ms", "gold_match",
+    ),
+    "hardware_aware_kernels": (
+        "simd_tile", "l1_fit_kb", "cblas_gemm", "omp_scale", "contig_ok",
+        "cache_line", "int4_unpack", "blas_gflops", "rss_peak_mb", "worker_cores",
     ),
 }
 
@@ -1270,6 +1290,44 @@ def build_expertise_atlas_rows(
             comp = f"<think>patch:{hunks}*{lines}={base_l};{base_l}+2={ans}</think><ans>{ans}</ans>"
             gold = str(ans)
 
+        elif disc == "kv_compression_opt":
+            win = rng.randint(16, 64)
+            layers = rng.randint(2, 6)
+            wl = win * layers
+            ans = wl * 2
+            ctx = f"[SME_SHARD_CONTEXT]\n- (KVComp): win={win}; layers={layers}; slots=win*layers*2\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:KVComp({skill}): KV slots?"
+            comp = f"<think>kvcomp:{win}*{layers}={wl};{wl}*2={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "reasoning_budget_opt":
+            base_t = rng.randint(32, 96)
+            saved = rng.randint(8, 24)
+            ans = base_t - saved
+            ctx = f"[SME_SHARD_CONTEXT]\n- (BudgetOpt): base={base_t}; saved={saved}; used=base-saved\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:BudgetOpt({skill}): Tokens used?"
+            comp = f"<think>budget:{base_t}-{saved}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "symbolic_verification":
+            nodes = rng.randint(4, 16)
+            checks = rng.randint(2, 6)
+            nc = nodes * checks
+            ans = nc + 1
+            ctx = f"[SME_SHARD_CONTEXT]\n- (SymVerify): nodes={nodes}; checks={checks}; ops=nodes*checks+1\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:SymVerify({skill}): Verify ops?"
+            comp = f"<think>sym:{nodes}*{checks}={nc};{nc}+1={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "hardware_aware_kernels":
+            tiles = rng.randint(4, 16)
+            rows_t = rng.randint(8, 32)
+            ans = tiles * rows_t
+            ctx = f"[SME_SHARD_CONTEXT]\n- (HWKernel): tiles={tiles}; rows={rows_t}; total=tiles*rows\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:HWKernel({skill}): Total rows?"
+            comp = f"<think>hw:{tiles}*{rows_t}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
         else:
             # finance_ops: 2-step ';' ALU traces
             p = rng.randint(10, 28)
@@ -1331,8 +1389,9 @@ def evaluate_expertise_atlas(
     max_new_tokens: int = 44,
     inflight_alu: bool = True,
     best_of_k: int = 1,
+    batch_size: int = 8,
 ) -> Dict[str, Any]:
-    """Evaluate overall & per-discipline held-out accuracy across the Atlas (#605, #606)."""
+    """Evaluate overall & per-discipline held-out accuracy across the Atlas (#605, #606, #778)."""
     model.eval()
     correct = 0
     format_ok = 0
@@ -1340,34 +1399,50 @@ def evaluate_expertise_atlas(
     samples: List[Dict[str, Any]] = []
     k_samples = max(1, int(best_of_k))
 
-    for row in rows:
+    batched_comps: Optional[List[str]] = None
+    if k_samples == 1 and not inflight_alu and len(rows) > 1 and hasattr(model, "generate_batch_greedy"):
+        batched_comps = []
+        bs = max(1, int(batch_size))
+        for start in range(0, len(rows), bs):
+            chunk = rows[start : start + bs]
+            p_batch = [tokenizer.encode(r["prompt"], add_bos=True, add_eos=False) for r in chunk]
+            out_batch = model.generate_batch_greedy(
+                p_batch, eos_id=tokenizer.eos_id, max_new_tokens=int(max_new_tokens)
+            )
+            for g_ids in out_batch:
+                batched_comps.append(tokenizer.decode(g_ids, skip_special=False))
+
+    for row_idx, row in enumerate(rows):
         disc = str(row["discipline"])
-        p_ids = tokenizer.encode(row["prompt"], add_bos=True, add_eos=False)
-        if k_samples > 1:
-            scored = []
-            for c_i in range(k_samples):
+        if batched_comps is not None:
+            comp = batched_comps[row_idx]
+        else:
+            p_ids = tokenizer.encode(row["prompt"], add_bos=True, add_eos=False)
+            if k_samples > 1:
+                scored = []
+                for c_i in range(k_samples):
+                    g_ids = _sample_rollout(
+                        model,
+                        tokenizer,
+                        p_ids,
+                        max_new_tokens=int(max_new_tokens),
+                        temperature=(0.0 if c_i == 0 else 0.35),
+                        inflight_alu=bool(inflight_alu),
+                    )
+                    txt = tokenizer.decode(g_ids[len(p_ids) :], skip_special=False)
+                    scored.append((verify_atlas_candidate(row["prompt"], txt, disc), -c_i, txt))
+                scored.sort(key=lambda x: (x[0], x[1]), reverse=True)
+                comp = scored[0][2]
+            else:
                 g_ids = _sample_rollout(
                     model,
                     tokenizer,
                     p_ids,
                     max_new_tokens=int(max_new_tokens),
-                    temperature=(0.0 if c_i == 0 else 0.35),
+                    temperature=0.0,
                     inflight_alu=bool(inflight_alu),
                 )
-                txt = tokenizer.decode(g_ids[len(p_ids) :], skip_special=False)
-                scored.append((verify_atlas_candidate(row["prompt"], txt, disc), -c_i, txt))
-            scored.sort(key=lambda x: (x[0], x[1]), reverse=True)
-            comp = scored[0][2]
-        else:
-            g_ids = _sample_rollout(
-                model,
-                tokenizer,
-                p_ids,
-                max_new_tokens=int(max_new_tokens),
-                temperature=0.0,
-                inflight_alu=bool(inflight_alu),
-            )
-            comp = tokenizer.decode(g_ids[len(p_ids) :], skip_special=False)
+                comp = tokenizer.decode(g_ids[len(p_ids) :], skip_special=False)
         pred = _extract_ans(comp)
         if "<think>" in comp and "</think>" in comp and "<ans>" in comp and "</ans>" in comp:
             format_ok += 1
@@ -1681,3 +1756,13 @@ def run_self_distillation_step(
         "distill_steps": max(1, int(steps)),
         "final_loss": last_loss,
     }
+
+
+def select_weakest_disciplines(eval_report: Dict[str, Any], *, top_k: int = 4) -> List[str]:
+    """Return the lowest-accuracy disciplines from an Atlas eval report for targeted self-distillation (#776)."""
+    per_disc = eval_report.get("per_discipline", {})
+    ranked = sorted(
+        per_disc.items(),
+        key=lambda kv: (float(kv[1].get("accuracy", 0.0)), -int(kv[1].get("total", 0))),
+    )
+    return [d for d, _ in ranked[: max(1, int(top_k))]]

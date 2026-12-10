@@ -304,3 +304,41 @@ def prune_old_proposals(state_dir: Path, *, keep_last: int = 10) -> int:
             patch_p.unlink(missing_ok=True)
             removed += 1
     return removed
+
+
+def run_autonomous_self_improve_cycle(
+    model: Any,
+    tokenizer: Any,
+    eval_report: Dict[str, Any],
+    *,
+    state_dir: Optional[Path] = None,
+    top_k_weak: int = 2,
+    distill_steps: int = 2,
+    seed: int = 202,
+) -> Dict[str, Any]:
+    """Closed-loop cycle: find weakest Atlas skills, run self-distillation, and prune old proposals (#775)."""
+    from aix_zero.expertise_atlas import (
+        build_expertise_atlas_rows,
+        run_self_distillation_step,
+        select_weakest_disciplines,
+    )
+
+    weakest = select_weakest_disciplines(eval_report, top_k=int(top_k_weak))
+    train_rows = [
+        r for r in build_expertise_atlas_rows("train", count=len(weakest) * 4, seed=int(seed))
+        if r["discipline"] in set(weakest)
+    ]
+    distill_rep = run_self_distillation_step(
+        model,
+        tokenizer,
+        train_rows[: max(1, int(top_k_weak) * 2)],
+        max_new_tokens=16,
+        n_samples=2,
+        steps=int(distill_steps),
+    )
+    pruned = prune_old_proposals(Path(state_dir), keep_last=10) if state_dir is not None else 0
+    return {
+        "weakest_disciplines": weakest,
+        "self_distillation": distill_rep,
+        "proposals_pruned": pruned,
+    }

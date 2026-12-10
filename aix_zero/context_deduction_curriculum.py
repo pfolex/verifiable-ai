@@ -292,6 +292,7 @@ def evaluate_context_deduction(
     }
 
 
+@torch.inference_mode()
 def _sample_rollout(
     model: AIXZeroModel,
     tokenizer: AIXSubwordTokenizer,
@@ -320,6 +321,11 @@ def _sample_rollout(
     seq = torch.tensor([list(prompt_ids)], dtype=torch.long, device=device)
     past_kv = None
     last_alu_result: Optional[str] = None
+    trigger_ids = (
+        {tid for tok_s, tid in tokenizer.token_to_id.items() if "=" in tok_s or ">" in tok_s}
+        if inflight_alu
+        else set()
+    )
     steps_taken = 0
     while steps_taken < int(max_new_tokens) and seq.shape[1] < model.config.max_seq_len:
         step_in = seq if past_kv is None else seq[:, -1:]
@@ -327,11 +333,12 @@ def _sample_rollout(
         logits = res["logits"][:, -1, :] / float(temperature)
         probs = torch.softmax(logits, dim=-1)
         next_tok = torch.multinomial(probs, num_samples=1)
+        next_tid = int(next_tok.item())
         seq = torch.cat([seq, next_tok], dim=1)
         steps_taken += 1
-        if int(next_tok.item()) == tokenizer.eos_id:
+        if next_tid == tokenizer.eos_id:
             break
-        if inflight_alu:
+        if inflight_alu and next_tid in trigger_ids:
             decoded_so_far = tokenizer.decode(seq[0].tolist(), skip_special=False)
             for sp in ("<bos>", "<pad>", "<eos>"):
                 decoded_so_far = decoded_so_far.replace(sp, "")
