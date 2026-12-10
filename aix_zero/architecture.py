@@ -1149,7 +1149,7 @@ class AIXZeroModel(nn.Module):
             "rope_modules_rebuilt": rebuilt,
         }
 
-    @torch.no_grad()
+    @torch.inference_mode()
     def forward_step_cached(
         self,
         input_ids: torch.Tensor,

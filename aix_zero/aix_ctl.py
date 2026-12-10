@@ -382,6 +382,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_dc.add_argument("--profile-slowest", type=int, default=3, help="Print top-N slowest suites (#707)")
     p_dc.add_argument("--json-report", type=Path, default=None, help="Optional JSON timing report path")
 
+    p_si = sub.add_parser("self-improve", help="Diagnose bottlenecks, KV/INT4 budgets, and Atlas coverage (#756)")
+    p_si.add_argument("--context-tokens", type=int, default=2147483648, help="Target context length for KV savings analysis")
+
     p_scratch = sub.add_parser("train-scratch", help="Run reproducible random-initialized reasoning baseline (#448 / Goal #5)")
     p_scratch.add_argument("--output-dir", type=Path, default=Path("aix_zero/autopilot_state/scratch_baseline"))
     p_scratch.add_argument("--steps", type=int, default=20)
@@ -1777,6 +1780,41 @@ def main(argv: Optional[List[str]] = None) -> int:
                 encoding="utf-8",
             )
         return 1 if failed else 0
+
+    if args.command == "self-improve":
+        from aix_zero.architecture import AIXZeroConfig, AIXZeroModel
+        from aix_zero.decoding_stages import estimate_kv_cache_savings
+        from aix_zero.expertise_atlas import ALL_ATLAS_SKILLS, DISCIPLINES
+        from aix_zero.int4_quantization import estimate_int4_ram_mb, quantize_aix_model_int4
+
+        timings_path = Path(".aix_ci_timings.json")
+        slowest_suites: List[Dict[str, Any]] = []
+        if timings_path.is_file():
+            try:
+                raw_t = json.loads(timings_path.read_text(encoding="utf-8"))
+                slowest_suites = [
+                    {"suite": k, "elapsed_sec": float(v)}
+                    for k, v in sorted(raw_t.items(), key=lambda kv: float(kv[1]), reverse=True)[:5]
+                ]
+            except Exception:
+                pass
+        cfg = AIXZeroConfig(vocab_size=256, d_model=64, n_heads=4, n_kv_heads=2, d_ff=128, max_seq_len=256, attention_window=32)
+        m = AIXZeroModel(cfg)
+        quantize_aix_model_int4(m, group_size=32)
+        report = {
+            "atlas_disciplines": len(DISCIPLINES),
+            "atlas_skills": len(ALL_ATLAS_SKILLS),
+            "kv_savings": estimate_kv_cache_savings(int(args.context_tokens), cfg),
+            "int4_footprint": estimate_int4_ram_mb(m),
+            "slowest_ci_suites": slowest_suites,
+            "recommended_targets": [
+                "Use torch.inference_mode() and batched eval rollouts for slowest CI suites",
+                "Keep lazy bounded RoPE cache <= 4096 and O(W) + int8 KV for multi-billion-token context",
+                "Run propose_benchmark_gated_self_edit() in isolated worktree before merging patches",
+            ],
+        }
+        print(json.dumps(report, indent=2))
+        return 0
 
     return 1
 

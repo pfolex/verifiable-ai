@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 import unittest
 
-from aix_zero.autonomous_self_edit import propose_and_verify_self_edit
+from aix_zero.autonomous_self_edit import propose_and_verify_self_edit, propose_benchmark_gated_self_edit
 
 
 class AutonomousSelfEditTests(unittest.TestCase):
@@ -71,6 +71,37 @@ class AutonomousSelfEditTests(unittest.TestCase):
             # Live repo remains untouched until PR review
             self.assertEqual((root / "pkg" / "calc.py").read_text(encoding="utf-8"), old_src)
             self.assertTrue(Path(res["patch_artifact"]).exists())
+
+    def test_benchmark_gated_self_edit_enforces_measurable_gain(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._init_temp_repo(root)
+            old_src = "def double(x: int) -> int:\n    return x + 1\n"
+            new_src = "def double(x: int) -> int:\n    return x * 2\n"
+            diff = "".join(
+                difflib.unified_diff(
+                    old_src.splitlines(keepends=True),
+                    new_src.splitlines(keepends=True),
+                    fromfile="a/pkg/calc.py",
+                    tofile="b/pkg/calc.py",
+                )
+            )
+            bench = lambda wt: 10.0 if "* 2" in (wt / "pkg" / "calc.py").read_text(encoding="utf-8") else 20.0
+            res_ok = propose_benchmark_gated_self_edit(
+                root,
+                diff_text=diff,
+                title="speed up double",
+                rationale="50% lower cost",
+                allowed_target_files=["pkg/calc.py"],
+                test_modules=["pkg/test_calc.py"],
+                benchmark_fn=bench,
+                higher_is_better=False,
+                min_rel_improvement=0.25,
+                state_dir=root / "state",
+            )
+            self.assertTrue(res_ok["accepted"])
+            self.assertTrue(res_ok["benchmark_improved"])
+            self.assertEqual(res_ok["relative_improvement"], 0.5)
 
 
 if __name__ == "__main__":

@@ -89,6 +89,10 @@ DISCIPLINES: Tuple[str, ...] = (
     "numerical_analysis",
     "cryptography",
     "compiler_theory",
+    "aix_self_optimize",
+    "kv_memory_math",
+    "quantization_systems",
+    "parallel_ci_scheduling",
 )
 
 # 10 distinct verifiable skills per discipline = 80 total skills (#605)
@@ -332,6 +336,22 @@ ATLAS_SKILLS: Dict[str, Tuple[str, ...]] = {
     "compiler_theory": (
         "const_fold", "dce_saved", "first_set_sz", "follow_set_sz", "reg_color_k",
         "cfg_edges", "ssa_phi_cnt", "inline_gain", "loop_unroll", "ast_depth",
+    ),
+    "aix_self_optimize": (
+        "rope_cache_mb", "lpt_speedup", "lora_flops", "batch_throughput", "step_latency",
+        "grad_accum_eff", "token_budget", "eval_wall_s", "cache_hit_pct", "diff_scope_ok",
+    ),
+    "kv_memory_math": (
+        "kv_fp32_mb", "kv_int8_mb", "kv_win_ratio", "kv_bytes_tok", "kv_layers_tot",
+        "kv_heads_eff", "kv_1b_saved", "kv_chunk_peak", "kv_trim_len", "kv_quant_err",
+    ),
+    "quantization_systems": (
+        "int4_weight_mb", "int4_ratio", "group_scales", "lora_rank_mb", "fp16_cast_mb",
+        "dequant_tile", "cblas_gflops", "pack_nibble", "zero_pt_off", "ram_budget_mb",
+    ),
+    "parallel_ci_scheduling": (
+        "ci_wall_s", "ci_cpu_sum", "ci_speedup", "lpt_straggler", "omp_threads",
+        "worker_jobs", "fast_subset_s", "wal_fsync_ms", "skip_eval_s", "ci_pass_rate",
     ),
 }
 
@@ -1145,6 +1165,50 @@ def build_expertise_atlas_rows(
             comp = f"<think>fold:{a}*{b}={ab};{ab}+{c}={ans}</think><ans>{ans}</ans>"
             gold = str(ans)
 
+        elif disc == "aix_self_optimize":
+            w_old = rng.randint(40, 120)
+            j = rng.randint(2, 5)
+            o = rng.randint(2, 8)
+            q = w_old // j
+            ans = q + o
+            ctx = f"[SME_SHARD_CONTEXT]\n- (SelfOpt): wall={w_old}; jobs={j}; overhead={o}; target=wall//jobs+overhead\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:SelfOpt({skill}): Target wall?"
+            comp = f"<think>selfopt:{w_old}//{j}={q};{q}+{o}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "kv_memory_math":
+            layers = rng.randint(2, 8)
+            win = rng.randint(8, 32)
+            heads = rng.randint(2, 6)
+            lw = 2 * layers * win
+            ans = lw * heads
+            ctx = f"[SME_SHARD_CONTEXT]\n- (KVMath): layers={layers}; win={win}; heads={heads}; kv=2*layers*win*heads\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:KVMath({skill}): KV elements?"
+            comp = f"<think>kv:2*{layers}*{win}={lw};{lw}*{heads}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "quantization_systems":
+            fp32_mb = rng.randint(16, 128)
+            r = rng.randint(4, 8)
+            oh = rng.randint(1, 4)
+            q_mb = fp32_mb // r
+            ans = q_mb + oh
+            ctx = f"[SME_SHARD_CONTEXT]\n- (QuantSys): fp32={fp32_mb}; ratio={r}; scales={oh}; ram=fp32//ratio+scales\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:QuantSys({skill}): INT4 RAM?"
+            comp = f"<think>quant:{fp32_mb}//{r}={q_mb};{q_mb}+{oh}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "parallel_ci_scheduling":
+            cpu_s = rng.randint(60, 240)
+            jobs = rng.randint(2, 4)
+            straggler = rng.randint(3, 12)
+            base_w = cpu_s // jobs
+            ans = base_w + straggler
+            ctx = f"[SME_SHARD_CONTEXT]\n- (ParallelCI): cpu={cpu_s}; jobs={jobs}; tail={straggler}; wall=cpu//jobs+tail\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:ParallelCI({skill}): Wall sec?"
+            comp = f"<think>ci:{cpu_s}//{jobs}={base_w};{base_w}+{straggler}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
         else:
             # finance_ops: 2-step ';' ALU traces
             p = rng.randint(10, 28)
@@ -1197,6 +1261,7 @@ def verify_atlas_candidate(prompt: str, completion: str, discipline: str) -> flo
     return score
 
 
+@torch.inference_mode()
 def evaluate_expertise_atlas(
     model: AIXZeroModel,
     tokenizer: AIXSubwordTokenizer,

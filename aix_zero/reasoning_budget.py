@@ -381,3 +381,43 @@ def evaluate_budget_pareto(
             4,
         ),
     }
+
+
+def generate_self_improve_reranked(
+    model: AIXZeroModel,
+    tokenizer,
+    prompt: str,
+    *,
+    max_new_tokens: int = 64,
+    n_samples: int = 4,
+    verifier_mode: str = "auto",
+) -> Dict[str, Any]:
+    """Two-pass verifier-guided self-correction rollout (#761)."""
+    pass1 = generate_verified_reranked(
+        model,
+        tokenizer,
+        prompt,
+        max_new_tokens=int(max_new_tokens),
+        n_samples=int(n_samples),
+        verifier_mode=verifier_mode,
+        inflight_alu=True,
+    )
+    top1 = pass1["candidates"][0] if pass1.get("candidates") else {}
+    if top1.get("ast_ok") and float(top1.get("score", 0.0)) >= 1.5:
+        return {**pass1, "self_corrected": False, "passes": 1}
+    hint = (
+        f"{prompt}\n[SELF_IMPROVE_HINT: fix format <think>...</think><ans>...</ans> "
+        f"and verify grounded operands (prev_score={top1.get('score', 0.0)})]"
+    )
+    pass2 = generate_verified_reranked(
+        model,
+        tokenizer,
+        hint,
+        max_new_tokens=int(max_new_tokens),
+        n_samples=int(n_samples),
+        verifier_mode=verifier_mode,
+        inflight_alu=True,
+    )
+    top2 = pass2["candidates"][0] if pass2.get("candidates") else {}
+    chosen = pass2 if float(top2.get("score", 0.0)) >= float(top1.get("score", 0.0)) else pass1
+    return {**chosen, "self_corrected": True, "passes": 2}

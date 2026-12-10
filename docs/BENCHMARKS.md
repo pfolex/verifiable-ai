@@ -134,6 +134,9 @@ Measured on `8m` (`aix_ctl.py context-bench --tier 8m`):
 - **1B (`1,073,741,824`) NTK Context + Lazy Bounded RoPE + `estimate_kv_cache_savings` (`#744`, `#745`, `#747`):** `extend_context(1073741824)` runs in **`2.017 ms`** with `O(1)` RoPE RAM; `int8` + `O(W=32)` KV reduces `1B`-token KV cache from `262,144.0 MB` (FP32 unbounded) to **`0.002 MB`** (**`131,072,000x`** compression).
 - **`600`-Skill `8m` Expertise Atlas (`#749`, `#752`):** `360` steps, `120` stratified eval across `60` disciplines (`600` verifiable skills): **`9/120` (`7.50%`)**, `format_rate: 0.8917`, `final_loss: 0.551121`, `elapsed_seconds: 562.24` (vs `5/112` = `4.46%` and `737.28s` at `560` skills).
 - **Full `doctor-ci --jobs 4` after Lazy Bounded RoPE (`#744`, `#746`, `#753`):** `10/10` suites passed in **`38.01s`** wall (`150.13s` cumulative, **`3.95x`** parallel speedup; `test_reasoning_budget.py` dropped from `113.71s` to **`9.00s`**, **`12.63x`** faster).
+- **2B (`2,147,483,648`) NTK Context + `self-improve` Diagnostics (`#756`, `#759`):** `extend_context(2147483648)` + `int8`/`O(W=32)` KV reduces `2B`-token KV cache from `1,048,576.0 MB` (FP32 unbounded) to **`0.0039 MB`** (**`268,865,641.03x`** compression); `tiny` `int4` footprint **`0.0605 MB`** weights vs `0.4301 MB` FP32 equiv.
+- **`640`-Skill `8m` Expertise Atlas (`#754`, `#762`):** `360` steps, `128` stratified eval across `64` disciplines (`640` verifiable skills, including 4 self-optimization disciplines): **`9/128` (`7.03%`)**, `format_rate: 0.9297` (up from `0.8917`), `final_loss: 0.546871` (down from `0.551121`), `elapsed_seconds: 1389.83`.
+- **Full `doctor-ci --jobs 4` after Self-Improvement Upgrade (`#754`–`#763`):** `10/10` suites passed in **`89.78s`** wall (`349.85s` cumulative, **`3.90x`** parallel speedup) + `test_autonomous_self_edit.py` `3/3` passed (`4.682s`).
 
 ## 9. Fast Core CI Suite (35+ tests via `aix_ctl.py doctor-ci`)
 

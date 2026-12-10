@@ -433,6 +433,14 @@ class SMEShardRetriever:
                 conn.execute("INSERT INTO sme_fts(sme_fts) VALUES('rebuild')")
         return removed
 
+    def compact_all_shards(self) -> Dict[str, int]:
+        """Deduplicate records, checkpoint WAL, and VACUUM SQLite shards (#760)."""
+        removed = self.deduplicate_all_shards()
+        with self._connect() as conn:
+            conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            conn.execute("VACUUM")
+        return {"deduplicated": removed, "vacuumed": 1}
+
     def prune_old_records(self, *, max_per_shard: int = 200) -> int:
         """Keep at most `max_per_shard` newest records per `shard_id` (#687)."""
         cap = max(1, int(max_per_shard))
@@ -449,6 +457,14 @@ class SMEShardRetriever:
             if removed and self._fts5_enabled:
                 conn.execute("INSERT INTO sme_fts(sme_fts) VALUES('rebuild')")
         return removed
+
+    def compact_all_shards(self) -> Dict[str, int]:
+        """Deduplicate records, checkpoint WAL, and VACUUM SQLite shards (#760)."""
+        removed = self.deduplicate_all_shards()
+        with self._connect() as conn:
+            conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            conn.execute("VACUUM")
+        return {"deduplicated": removed, "vacuumed": 1}
 
     def list_disciplines(self) -> List[str]:
         """Return atlas discipline names extracted from `atlas_<disc>` shard IDs (#691)."""
@@ -789,6 +805,10 @@ _DOMAIN_BIN_KEYWORDS: Tuple[Tuple[Tuple[str, ...], Tuple[str, ...]], ...] = (
     (("newton_step", "simpson_rule", "horner_eval", "numerical_analysis", "bisection_err"), ("numerical_analysis",)),
     (("rsa_totient", "caesar_shift", "affine_enc", "xor_pad", "feistel_rounds", "elgamal_mask"), ("cryptography",)),
     (("const_fold", "dce_saved", "reg_color_k", "compiler_theory", "ssa_phi_cnt"), ("compiler_theory",)),
+    (("rope_cache_mb", "lpt_speedup", "aix_self_optimize", "diff_scope_ok", "lora_flops"), ("aix_self_optimize",)),
+    (("kv_fp32_mb", "kv_int8_mb", "kv_win_ratio", "kv_memory_math", "kv_1b_saved"), ("kv_memory_math",)),
+    (("int4_weight_mb", "quantization_systems", "dequant_tile", "cblas_gflops", "pack_nibble"), ("quantization_systems",)),
+    (("ci_wall_s", "ci_speedup", "lpt_straggler", "parallel_ci_scheduling", "wal_fsync_ms"), ("parallel_ci_scheduling",)),
 )
 
 

@@ -199,3 +199,72 @@ def propose_and_verify_self_edit(
     }
     write_json(report, proposals_dir / f"{proposal_id}.json")
     return report
+
+
+def propose_benchmark_gated_self_edit(
+    repo_root: Path,
+    *,
+    diff_text: str,
+    title: str,
+    rationale: str,
+    allowed_target_files: Sequence[str],
+    test_modules: Sequence[str],
+    benchmark_fn: Any,
+    higher_is_better: bool = False,
+    min_rel_improvement: float = 0.0,
+    state_dir: Optional[Path] = None,
+) -> Dict[str, Any]:
+    """Verify a self-edit in an isolated worktree and gate acceptance on measurable benchmark gain (#755)."""
+    repo_root = Path(repo_root).resolve()
+    before_score = float(benchmark_fn(repo_root))
+    base_report = propose_and_verify_self_edit(
+        repo_root,
+        diff_text=diff_text,
+        title=title,
+        rationale=rationale,
+        allowed_target_files=allowed_target_files,
+        test_modules=test_modules,
+        state_dir=state_dir,
+        open_pr=False,
+    )
+    if not base_report.get("accepted"):
+        base_report["benchmark_before"] = before_score
+        base_report["benchmark_after"] = None
+        base_report["benchmark_improved"] = False
+        return base_report
+
+    head_sha = str(base_report["base_head_sha"])
+    tmp_root = Path(tempfile.mkdtemp(prefix="aix-bench-edit-"))
+    worktree_dir = tmp_root / "worktree"
+    after_score = before_score
+    try:
+        subprocess.check_call(
+            ["git", "-C", str(repo_root), "worktree", "add", "--detach", str(worktree_dir), head_sha],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        patch_file = tmp_root / "candidate.patch"
+        patch_file.write_text(diff_text, encoding="utf-8")
+        subprocess.check_call(["git", "-C", str(worktree_dir), "apply", str(patch_file)])
+        after_score = float(benchmark_fn(worktree_dir))
+    finally:
+        subprocess.run(
+            ["git", "-C", str(repo_root), "worktree", "remove", "--force", str(worktree_dir)],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        shutil.rmtree(tmp_root, ignore_errors=True)
+
+    if higher_is_better:
+        rel_gain = (after_score - before_score) / max(abs(before_score), 1e-9)
+    else:
+        rel_gain = (before_score - after_score) / max(abs(before_score), 1e-9)
+    improved = rel_gain >= float(min_rel_improvement)
+    base_report["benchmark_before"] = round(before_score, 6)
+    base_report["benchmark_after"] = round(after_score, 6)
+    base_report["relative_improvement"] = round(rel_gain, 6)
+    base_report["benchmark_improved"] = bool(improved)
+    base_report["accepted"] = bool(base_report["tests_passed"] and improved)
+    if not improved:
+        base_report["reason"] = "benchmark_regression_or_insufficient_gain"
+    return base_report

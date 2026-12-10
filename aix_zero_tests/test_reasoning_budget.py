@@ -126,6 +126,13 @@ class ReasoningBudgetTests(unittest.TestCase):
                 use_vocab_copy_head=True,
             )
         )
+        from aix_zero.reasoning_budget import (
+            evaluate_budget_pareto,
+            generate_self_consistent,
+            generate_self_improve_reranked,
+            generate_verified_reranked,
+            route_reasoning_budget,
+        )
         rr = generate_verified_reranked(
             m_ast,
             tok_ast,
@@ -136,6 +143,15 @@ class ReasoningBudgetTests(unittest.TestCase):
         )
         self.assertEqual(rr["n_samples"], 4)
         self.assertIn("ast_ok", rr["candidates"][0])
+        si = generate_self_improve_reranked(
+            m_ast,
+            tok_ast,
+            "Q:Code: Linear: x+1<ans>",
+            n_samples=2,
+            max_new_tokens=10,
+            verifier_mode="ast",
+        )
+        self.assertIn(si["passes"], (1, 2))
 
     def test_int8_kv_and_windowed_kv_truncation(self) -> None:
         torch.manual_seed(0)
@@ -216,11 +232,11 @@ class ReasoningBudgetTests(unittest.TestCase):
             use_vocab_copy_head=True,
         )
         m = AIXZeroModel(cfg).eval()
-        m.extend_context(1073741824)
-        self.assertEqual(m.config.max_seq_len, 1073741824)
-        savings = estimate_kv_cache_savings(1073741824, cfg)
-        self.assertGreater(savings["compression_ratio"], 1000000.0)
-        self.assertLess(estimate_kv_cache_mb(1073741824, cfg, use_int8_kv=True), estimate_kv_cache_mb(1073741824, cfg, use_int8_kv=False))
+        m.extend_context(2147483648)
+        self.assertEqual(m.config.max_seq_len, 2147483648)
+        savings = estimate_kv_cache_savings(2147483648, cfg)
+        self.assertGreater(savings["compression_ratio"], 2000000.0)
+        self.assertLess(estimate_kv_cache_mb(2147483648, cfg, use_int8_kv=True), estimate_kv_cache_mb(2147483648, cfg, use_int8_kv=False))
         pg = m.prefill_and_generate([1, 2, 3, 4], max_new_tokens=3, chunk_size=2, use_int8_kv=True)
         self.assertGreaterEqual(len(pg), 5)
         trimmed = sliding_window_kv_trim(torch.randn(1, 2, 64, 16), 32)
