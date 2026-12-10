@@ -105,6 +105,10 @@ DISCIPLINES: Tuple[str, ...] = (
     "python_perf_opt",
     "ast_refactoring",
     "ci_bottleneck_diagnosis",
+    "auto_patch_verification",
+    "iterative_distill_opt",
+    "kv_streaming_32b",
+    "tensor_memory_layout",
 )
 
 # 10 distinct verifiable skills per discipline = 80 total skills (#605)
@@ -412,6 +416,22 @@ ATLAS_SKILLS: Dict[str, Tuple[str, ...]] = {
     "ci_bottleneck_diagnosis": (
         "straggler_pct", "lpt_order", "worker_omp", "smoke_budget", "fast_ci_s",
         "cum_cpu_s", "speedup_x", "skip_eval0", "warm_kernel", "fail_fast",
+    ),
+    "auto_patch_verification": (
+        "worktree_ms", "hunk_check", "zero_skip", "rollback_ok", "ast_lint",
+        "scope_allow", "diff_bytes", "bench_before", "bench_after", "pr_gated",
+    ),
+    "iterative_distill_opt": (
+        "round_delta", "trace_yield", "kl_penalty", "replay_mix", "weak_top_k",
+        "loss_drop", "eval_before", "eval_after", "grad_clip", "step_budget",
+    ),
+    "kv_streaming_32b": (
+        "ctx_32b", "q8_ratio", "win_stride", "chunk_prefill", "rope_ntk",
+        "headroom_tok", "kv_free_b", "tok_per_mb", "eos_stop", "batch_decode",
+    ),
+    "tensor_memory_layout": (
+        "contig_guard", "zero_copy_ok", "fp16_pack", "arena_reuse", "stride_align",
+        "nibble_pack", "tile_rows", "cache_line64", "rss_delta", "view_slice",
     ),
 }
 
@@ -1386,6 +1406,43 @@ def build_expertise_atlas_rows(
             comp = f"<think>ci:{slow_s}//{gain}={ans}</think><ans>{ans}</ans>"
             gold = str(ans)
 
+        elif disc == "auto_patch_verification":
+            total_t = rng.randint(10, 40)
+            skip_t = rng.randint(0, 3)
+            ans = total_t - skip_t
+            ctx = f"[SME_SHARD_CONTEXT]\n- (AutoPatch): tests={total_t}; skipped={skip_t}; active=tests-skipped\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:AutoPatch({skill}): Active tests?"
+            comp = f"<think>patch:{total_t}-{skip_t}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "iterative_distill_opt":
+            r1 = rng.randint(3, 12)
+            r2 = rng.randint(2, 8)
+            ans = r1 + r2
+            ctx = f"[SME_SHARD_CONTEXT]\n- (IterDistill): r1={r1}; r2={r2}; total=r1+r2\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:IterDistill({skill}): Total traces?"
+            comp = f"<think>iter:{r1}+{r2}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "kv_streaming_32b":
+            chunks = rng.randint(4, 16)
+            c_sz = rng.randint(16, 64)
+            ans = chunks * c_sz
+            ctx = f"[SME_SHARD_CONTEXT]\n- (KV32B): chunks={chunks}; size={c_sz}; tokens=chunks*size\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:KV32B({skill}): Streamed tokens?"
+            comp = f"<think>kv32b:{chunks}*{c_sz}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "tensor_memory_layout":
+            rows_m = rng.randint(8, 32)
+            cols_m = rng.randint(4, 16)
+            rc = rows_m * cols_m
+            ans = rc // 2
+            ctx = f"[SME_SHARD_CONTEXT]\n- (MemLayout): rows={rows_m}; cols={cols_m}; packed=rows*cols//2\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:MemLayout({skill}): Packed bytes?"
+            comp = f"<think>mem:{rows_m}*{cols_m}={rc};{rc}//2={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
         else:
             # finance_ops: 2-step ';' ALU traces
             p = rng.randint(10, 28)
@@ -1824,3 +1881,41 @@ def select_weakest_disciplines(eval_report: Dict[str, Any], *, top_k: int = 4) -
         key=lambda kv: (float(kv[1].get("accuracy", 0.0)), -int(kv[1].get("total", 0))),
     )
     return [d for d, _ in ranked[: max(1, int(top_k))]]
+
+
+def run_iterative_self_improvement(
+    model: AIXZeroModel,
+    tokenizer: AIXSubwordTokenizer,
+    eval_rows: Sequence[Dict[str, str]],
+    *,
+    rounds: int = 2,
+    top_k_weak: int = 2,
+    distill_steps: int = 2,
+    seed: int = 202,
+) -> Dict[str, Any]:
+    """Multi-round evaluate -> target weakest disciplines -> self-distill -> re-evaluate loop (#795)."""
+    before = evaluate_expertise_atlas(model, tokenizer, eval_rows, max_new_tokens=20, inflight_alu=False)
+    history: List[Dict[str, Any]] = []
+    cur_eval = before
+    for r_idx in range(max(1, int(rounds))):
+        weak = select_weakest_disciplines(cur_eval, top_k=int(top_k_weak))
+        train_rows = [
+            r for r in build_expertise_atlas_rows("train", count=len(weak) * 4, seed=int(seed) + r_idx)
+            if r["discipline"] in set(weak)
+        ]
+        distill = run_self_distillation_step(
+            model,
+            tokenizer,
+            train_rows[: max(1, int(top_k_weak) * 2)],
+            max_new_tokens=16,
+            n_samples=2,
+            steps=int(distill_steps),
+        )
+        cur_eval = evaluate_expertise_atlas(model, tokenizer, eval_rows, max_new_tokens=20, inflight_alu=False)
+        history.append({"round": r_idx + 1, "weak": weak, "distill": distill, "accuracy": cur_eval["accuracy"]})
+    return {
+        "before_accuracy": before["accuracy"],
+        "after_accuracy": cur_eval["accuracy"],
+        "accuracy_delta": round(float(cur_eval["accuracy"]) - float(before["accuracy"]), 4),
+        "rounds": history,
+    }

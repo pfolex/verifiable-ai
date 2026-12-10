@@ -62,7 +62,7 @@ def route_reasoning_budget(prompt: str) -> ReasoningBudget:
     )
 
 
-@torch.no_grad()
+@torch.inference_mode()
 def generate_with_budget(
     model: AIXZeroModel,
     tokenizer,
@@ -120,7 +120,7 @@ def generate_with_budget(
     }
 
 
-@torch.no_grad()
+@torch.inference_mode()
 def _infer_expected_answer_type(prompt: str) -> str:
     """Infer coarse expected answer type from structured prompt headers (#590)."""
     p = str(prompt)

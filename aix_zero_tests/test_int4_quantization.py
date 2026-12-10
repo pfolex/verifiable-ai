@@ -258,8 +258,9 @@ class Int4QuantizationTests(unittest.TestCase):
             bank.save_bin("b2", Path(tmp) / "b2.safetensors")
             self.assertEqual(bank.cached_bins(), ["b2"])
             self.assertEqual(bank.list_bins(), ["b1", "b2"])
-            from aix_zero.int4_quantization import estimate_lora_bank_mb
+            from aix_zero.int4_quantization import estimate_lora_bank_mb, estimate_total_system_ram_mb
             self.assertGreaterEqual(estimate_lora_bank_mb(bank)["cached_ram_mb"], 0.0)
+            self.assertGreater(estimate_total_system_ram_mb(lin_fp16, bank=bank)["combined_mb"], 0.0)
 
 
 if __name__ == "__main__":

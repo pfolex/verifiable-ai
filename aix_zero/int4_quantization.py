@@ -421,7 +421,7 @@ def apply_int4_lora(
     }
 
 
-@torch.no_grad()
+@torch.inference_mode()
 def benchmark_int4_vs_fp32(
     model: nn.Module,
     input_ids: torch.Tensor,
@@ -863,4 +863,22 @@ def estimate_lora_bank_mb(bank: BinLoRAAdapterBank) -> Dict[str, float]:
         "cached_bins": float(len(bank.cached_bins())),
         "total_bins": float(len(bank.list_bins())),
         "cached_ram_mb": round(total_bytes / (1024.0 * 1024.0), 4),
+    }
+
+
+def estimate_total_system_ram_mb(
+    model: nn.Module,
+    *,
+    bank: Optional[BinLoRAAdapterBank] = None,
+    retriever: Optional[Any] = None,
+) -> Dict[str, float]:
+    """Unified RAM/disk resource footprint across INT4 model, LoRA bank, and SQLite shards (#801)."""
+    m_fp = estimate_int4_ram_mb(model)
+    b_mb = estimate_lora_bank_mb(bank)["cached_ram_mb"] if bank is not None else 0.0
+    s_mb = retriever.estimate_sqlite_shard_disk_mb()["total_disk_mb"] if retriever is not None else 0.0
+    return {
+        "model_mb": m_fp["total_model_mb"],
+        "lora_bank_mb": b_mb,
+        "sqlite_shards_mb": s_mb,
+        "combined_mb": round(m_fp["total_model_mb"] + b_mb + s_mb, 4),
     }

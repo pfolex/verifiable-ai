@@ -387,6 +387,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_si.add_argument("--verify-patch", action="store_true", help="Run a self-check of benchmark-gated self-edit synthesis (#766)")
     p_si.add_argument("--run-cycle", action="store_true", help="Run closed-loop weakest-discipline self-distillation cycle (#775)")
     p_si.add_argument("--recommend", action="store_true", help="Index codebase AST into SME shards & emit expert recommendations (#785)")
+    p_si.add_argument("--auto-propose", type=str, default=None, help="Target aix_zero/*.py file for automated perf-patch synthesis (#794)")
 
     p_scratch = sub.add_parser("train-scratch", help="Run reproducible random-initialized reasoning baseline (#448 / Goal #5)")
     p_scratch.add_argument("--output-dir", type=Path, default=Path("aix_zero/autopilot_state/scratch_baseline"))
@@ -1836,6 +1837,12 @@ def main(argv: Optional[List[str]] = None) -> int:
                 report["codebase_recommendations"] = generate_codebase_recommendations(
                     Path("."), db_path=Path(tmp_rec) / "codebase_sme.sqlite3", top_k=5
                 )
+        if args.auto_propose:
+            from aix_zero.autonomous_self_edit import propose_perf_patch_from_findings
+
+            report["auto_proposal"] = propose_perf_patch_from_findings(
+                Path("."), str(args.auto_propose), test_modules=[]
+            )
         print(json.dumps(report, indent=2))
         return 0
 

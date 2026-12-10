@@ -951,6 +951,10 @@ _DOMAIN_BIN_KEYWORDS: Tuple[Tuple[Tuple[str, ...], Tuple[str, ...]], ...] = (
     (("infer_mode", "zero_copy", "py_perf_opt", "wal_pragma", "gil_avoid"), ("python_perf_opt",)),
     (("fn_lines", "cyclo_comp", "ast_refactoring", "dead_branch", "docstring_cov"), ("ast_refactoring",)),
     (("straggler_pct", "lpt_order", "ci_bottleneck_diagnosis", "smoke_budget", "warm_kernel"), ("ci_bottleneck_diagnosis",)),
+    (("worktree_ms", "hunk_check", "auto_patch_verification", "rollback_ok", "pr_gated"), ("auto_patch_verification",)),
+    (("round_delta", "trace_yield", "iterative_distill_opt", "kl_penalty", "replay_mix"), ("iterative_distill_opt",)),
+    (("ctx_32b", "q8_ratio", "kv_streaming_32b", "headroom_tok", "tok_per_mb"), ("kv_streaming_32b",)),
+    (("contig_guard", "zero_copy_ok", "tensor_memory_layout", "arena_reuse", "nibble_pack"), ("tensor_memory_layout",)),
 )
 
 

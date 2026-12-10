@@ -65,7 +65,7 @@ class BoundedPrefixCache:
         }
 
 
-@torch.no_grad()
+@torch.inference_mode()
 def validate_kv_cache_equivalence(
     model: AIXZeroModel,
     prompt_ids: Sequence[int],
@@ -111,7 +111,7 @@ def validate_kv_cache_equivalence(
     }
 
 
-@torch.no_grad()
+@torch.inference_mode()
 def generate_with_prefix_cache(
     model: AIXZeroModel,
     prefix_ids: Sequence[int],
@@ -178,7 +178,7 @@ def try_compile_model(model: AIXZeroModel, *, backend: str = "inductor") -> Dict
         }
 
 
-@torch.no_grad()
+@torch.inference_mode()
 def speculative_greedy_decode(
     target_model: AIXZeroModel,
     draft_model: AIXZeroModel,
@@ -362,6 +362,29 @@ def estimate_tokens_per_mb_kv(seq_len: int, cfg: Any) -> Dict[str, float]:
     }
 
 
+def estimate_context_headroom(ram_budget_mb: float, cfg: Any) -> Dict[str, Any]:
+    """Report max context tokens supported under `ram_budget_mb` with O(W) + int8 KV (#800)."""
+    win = getattr(cfg, "attention_window", None)
+    n_layers = int(getattr(cfg, "n_encoder_layers", 1)) + int(getattr(cfg, "n_decoder_layers", 1))
+    n_kv_heads = int(getattr(cfg, "n_kv_heads", getattr(cfg, "n_heads", 4)))
+    head_dim = int(getattr(cfg, "d_model", 64)) // max(1, int(getattr(cfg, "n_heads", 4)))
+    bytes_per_tok = max(1, 2 * n_layers * n_kv_heads * head_dim)
+    budget_bytes = max(0.0, float(ram_budget_mb)) * 1024.0 * 1024.0
+    if win is not None and int(win) > 0:
+        win_bytes = int(win) * bytes_per_tok
+        fits_window = budget_bytes >= win_bytes
+        max_tokens = int(getattr(cfg, "max_seq_len", 256)) if fits_window else int(budget_bytes // bytes_per_tok)
+    else:
+        fits_window = False
+        max_tokens = int(budget_bytes // bytes_per_tok)
+    return {
+        "ram_budget_mb": float(ram_budget_mb),
+        "window_bounded": bool(win is not None and int(win) > 0),
+        "fits_window": bool(fits_window),
+        "max_supported_tokens": max_tokens,
+    }
+
+
 def sliding_window_kv_trim(obj: Any, window_size: int) -> Any:
     """Trim 4D KV-cache tensors `[B, H, T, D]` to the most recent `window_size` tokens (#689)."""
     w = max(1, int(window_size))
@@ -386,7 +409,7 @@ def sliding_window_kv_trim(obj: Any, window_size: int) -> Any:
     return obj
 
 
-@torch.no_grad()
+@torch.inference_mode()
 def measure_decode_tok_per_sec(
     model: AIXZeroModel,
     prompt_ids: Sequence[int],
@@ -482,7 +505,7 @@ def dequantize_past_kv_int8(obj: Any) -> Any:
     return obj
 
 
-@torch.no_grad()
+@torch.inference_mode()
 def validate_int8_kv_cache_equivalence(
     model: AIXZeroModel,
     prefix_ids: Sequence[int],
@@ -544,7 +567,7 @@ def benchmark_int8_kv_long_context(
     }
 
 
-@torch.no_grad()
+@torch.inference_mode()
 def benchmark_context_limits(
     model: AIXZeroModel,
     *,

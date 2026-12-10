@@ -9,6 +9,7 @@ from aix_zero.autonomous_self_edit import (
     generate_codebase_recommendations,
     propose_and_verify_self_edit,
     propose_benchmark_gated_self_edit,
+    propose_perf_patch_from_findings,
     prune_old_proposals,
     run_autonomous_self_improve_cycle,
     synthesize_self_edit_diff,
@@ -122,6 +123,12 @@ class AutonomousSelfEditTests(unittest.TestCase):
             rec_rep = generate_codebase_recommendations(repo_real, db_path=Path(tmp) / "rec.sqlite3", top_k=3)
             self.assertGreater(rec_rep["indexed"]["files_indexed"], 10)
             self.assertGreaterEqual(len(rec_rep["recommendations"]), 1)
+            (root / "pkg" / "fast.py").write_text("@torch.no_grad()\ndef fn():\n    return 1\n", encoding="utf-8")
+            subprocess.check_call(["git", "-C", str(root), "add", "pkg/fast.py"])
+            subprocess.check_call(["git", "-C", str(root), "commit", "-m", "add fast"], stdout=subprocess.DEVNULL)
+            auto_res = propose_perf_patch_from_findings(root, "pkg/fast.py", state_dir=root / "state")
+            self.assertTrue(auto_res["accepted"])
+            self.assertTrue(auto_res["changed"])
 
 
 if __name__ == "__main__":

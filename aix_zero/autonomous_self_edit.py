@@ -381,3 +381,34 @@ def generate_codebase_recommendations(
         "disk_mb": store.estimate_sqlite_shard_disk_mb(),
         "recommendations": recs[: max(1, int(top_k))],
     }
+
+
+def propose_perf_patch_from_findings(
+    repo_root: Path,
+    target_rel_path: str,
+    *,
+    test_modules: Sequence[str] = (),
+    state_dir: Optional[Path] = None,
+) -> Dict[str, Any]:
+    """Synthesize a perf patch from AST findings (@torch.no_grad -> @torch.inference_mode) and verify in worktree (#794)."""
+    root = Path(repo_root).resolve()
+    target_p = root / target_rel_path
+    if not target_p.is_file():
+        return {"accepted": False, "reason": f"missing_target:{target_rel_path}", "changed": False}
+    old_src = target_p.read_text(encoding="utf-8")
+    new_src = old_src.replace("@torch.no_grad()", "@torch.inference_mode()")
+    if new_src == old_src:
+        return {"accepted": False, "reason": "no_applicable_perf_findings", "changed": False}
+    diff = synthesize_self_edit_diff(target_rel_path, old_src, new_src)
+    res = propose_and_verify_self_edit(
+        root,
+        diff_text=diff,
+        title=f"Replace @torch.no_grad() with @torch.inference_mode() in {target_rel_path}",
+        rationale="Automated perf patch synthesized from AIX codebase AST findings",
+        allowed_target_files=[target_rel_path],
+        test_modules=list(test_modules),
+        state_dir=state_dir,
+        open_pr=False,
+    )
+    res["changed"] = True
+    return res
