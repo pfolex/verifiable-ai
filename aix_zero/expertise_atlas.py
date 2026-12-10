@@ -93,6 +93,10 @@ DISCIPLINES: Tuple[str, ...] = (
     "kv_memory_math",
     "quantization_systems",
     "parallel_ci_scheduling",
+    "self_distillation",
+    "speculative_decoding",
+    "moe_routing_opt",
+    "ast_patch_synthesis",
 )
 
 # 10 distinct verifiable skills per discipline = 80 total skills (#605)
@@ -352,6 +356,22 @@ ATLAS_SKILLS: Dict[str, Tuple[str, ...]] = {
     "parallel_ci_scheduling": (
         "ci_wall_s", "ci_cpu_sum", "ci_speedup", "lpt_straggler", "omp_threads",
         "worker_jobs", "fast_subset_s", "wal_fsync_ms", "skip_eval_s", "ci_pass_rate",
+    ),
+    "self_distillation": (
+        "trace_filter", "reward_shape", "kl_anchor", "replay_ratio", "temp_anneal",
+        "pass2_gain", "alu_accept", "ast_accept", "self_train_lr", "distill_steps",
+    ),
+    "speculative_decoding": (
+        "draft_accept", "verify_tokens", "kv_rollback", "spec_speedup", "draft_depth",
+        "tree_width", "hit_rate_pct", "step_latency", "batch_spec", "eos_early",
+    ),
+    "moe_routing_opt": (
+        "expert_balance", "topk_flops", "cap_factor", "router_entropy", "active_ratio",
+        "shard_hit_ms", "aux_z_loss", "bin_hot_swap", "expert_prune", "moe_ram_mb",
+    ),
+    "ast_patch_synthesis": (
+        "hunk_count", "hunk_delta", "syntax_valid", "worktree_iso", "bench_gate",
+        "rel_gain_min", "diff_sha_ok", "scope_guard", "skip_zero", "pr_ready",
     ),
 }
 
@@ -1209,6 +1229,47 @@ def build_expertise_atlas_rows(
             comp = f"<think>ci:{cpu_s}//{jobs}={base_w};{base_w}+{straggler}={ans}</think><ans>{ans}</ans>"
             gold = str(ans)
 
+        elif disc == "self_distillation":
+            pass1_ok = rng.randint(4, 20)
+            pass2_ok = rng.randint(2, 10)
+            bonus = rng.randint(1, 5)
+            p12 = pass1_ok + pass2_ok
+            ans = p12 + bonus
+            ctx = f"[SME_SHARD_CONTEXT]\n- (SelfDistill): p1={pass1_ok}; p2={pass2_ok}; bonus={bonus}; total=p1+p2+bonus\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:SelfDistill({skill}): Verified traces?"
+            comp = f"<think>distill:{pass1_ok}+{pass2_ok}={p12};{p12}+{bonus}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "speculative_decoding":
+            k_draft = rng.randint(2, 6)
+            acc = rng.randint(2, 5)
+            ka = k_draft * acc
+            ans = ka + 1
+            ctx = f"[SME_SHARD_CONTEXT]\n- (SpecDecode): k={k_draft}; acc={acc}; tok=k*acc+1\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:SpecDecode({skill}): Tokens accepted?"
+            comp = f"<think>spec:{k_draft}*{acc}={ka};{ka}+1={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "moe_routing_opt":
+            tot_e = rng.randint(8, 32)
+            top_k = rng.randint(2, 4)
+            rem = tot_e - top_k
+            ans = rem * 2
+            ctx = f"[SME_SHARD_CONTEXT]\n- (MoERoute): experts={tot_e}; topk={top_k}; saved=(experts-topk)*2\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:MoERoute({skill}): FLOPs saved?"
+            comp = f"<think>moe:{tot_e}-{top_k}={rem};{rem}*2={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "ast_patch_synthesis":
+            hunks = rng.randint(2, 8)
+            lines = rng.randint(3, 12)
+            base_l = hunks * lines
+            ans = base_l + 2
+            ctx = f"[SME_SHARD_CONTEXT]\n- (ASTPatch): hunks={hunks}; lines={lines}; span=hunks*lines+2\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:ASTPatch({skill}): Diff span?"
+            comp = f"<think>patch:{hunks}*{lines}={base_l};{base_l}+2={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
         else:
             # finance_ops: 2-step ';' ALU traces
             p = rng.randint(10, 28)
@@ -1562,3 +1623,61 @@ def train_atlas_bin_loras(
         bank.register_bin(f"atlas_{disc}", state, dtype="fp16")
 
     return {"bank": bank, "bins": bank.list_bins()}
+
+
+def run_self_distillation_step(
+    model: AIXZeroModel,
+    tokenizer: AIXSubwordTokenizer,
+    rows: Sequence[Dict[str, str]],
+    *,
+    max_new_tokens: int = 32,
+    n_samples: int = 2,
+    lr: float = 2e-4,
+    steps: int = 2,
+) -> Dict[str, Any]:
+    """Generate 2-pass reflexion traces and fine-tune AIX on verifier-passed traces (#765)."""
+    from aix_zero.reasoning_budget import generate_self_improve_reranked
+
+    verified_pairs: List[Tuple[List[int], List[int]]] = []
+    model.eval()
+    for r in rows:
+        res = generate_self_improve_reranked(
+            model,
+            tokenizer,
+            r["prompt"],
+            max_new_tokens=int(max_new_tokens),
+            n_samples=int(n_samples),
+        )
+        comp = res.get("completion", "")
+        score = verify_atlas_candidate(r["prompt"], comp, r["discipline"])
+        if score >= 1.5:
+            p_ids = tokenizer.encode(r["prompt"], add_bos=True, add_eos=False)
+            c_ids = tokenizer.encode(comp, add_bos=False, add_eos=True)
+            verified_pairs.append((p_ids + c_ids, [0] * len(p_ids) + c_ids))
+
+    if not verified_pairs:
+        return {"verified_traces": 0, "distill_steps": 0, "final_loss": None}
+
+    trainable = [p for p in model.parameters() if p.requires_grad]
+    if not trainable:
+        return {"verified_traces": len(verified_pairs), "distill_steps": 0, "final_loss": None}
+
+    opt = torch.optim.AdamW(trainable, lr=float(lr), weight_decay=0.01)
+    model.train()
+    last_loss: Optional[float] = None
+    for s_i in range(max(1, int(steps))):
+        x_seq, y_seq = verified_pairs[s_i % len(verified_pairs)]
+        xb = torch.tensor([x_seq], dtype=torch.long)
+        yb = torch.tensor([y_seq], dtype=torch.long)
+        opt.zero_grad(set_to_none=True)
+        loss = model(xb, labels=yb)["loss"]
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(trainable, 1.0)
+        opt.step()
+        last_loss = round(float(loss.detach().item()), 6)
+    model.eval()
+    return {
+        "verified_traces": len(verified_pairs),
+        "distill_steps": max(1, int(steps)),
+        "final_loss": last_loss,
+    }

@@ -5,7 +5,12 @@ import subprocess
 import tempfile
 import unittest
 
-from aix_zero.autonomous_self_edit import propose_and_verify_self_edit, propose_benchmark_gated_self_edit
+from aix_zero.autonomous_self_edit import (
+    propose_and_verify_self_edit,
+    propose_benchmark_gated_self_edit,
+    prune_old_proposals,
+    synthesize_self_edit_diff,
+)
 
 
 class AutonomousSelfEditTests(unittest.TestCase):
@@ -102,6 +107,9 @@ class AutonomousSelfEditTests(unittest.TestCase):
             self.assertTrue(res_ok["accepted"])
             self.assertTrue(res_ok["benchmark_improved"])
             self.assertEqual(res_ok["relative_improvement"], 0.5)
+            diff2 = synthesize_self_edit_diff("pkg/calc.py", old_src, new_src)
+            self.assertEqual(diff2, diff)
+            self.assertEqual(prune_old_proposals(root / "state", keep_last=10), 0)
 
 
 if __name__ == "__main__":

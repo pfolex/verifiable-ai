@@ -384,6 +384,7 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     p_si = sub.add_parser("self-improve", help="Diagnose bottlenecks, KV/INT4 budgets, and Atlas coverage (#756)")
     p_si.add_argument("--context-tokens", type=int, default=2147483648, help="Target context length for KV savings analysis")
+    p_si.add_argument("--verify-patch", action="store_true", help="Run a self-check of benchmark-gated self-edit synthesis (#766)")
 
     p_scratch = sub.add_parser("train-scratch", help="Run reproducible random-initialized reasoning baseline (#448 / Goal #5)")
     p_scratch.add_argument("--output-dir", type=Path, default=Path("aix_zero/autopilot_state/scratch_baseline"))
@@ -1813,6 +1814,11 @@ def main(argv: Optional[List[str]] = None) -> int:
                 "Run propose_benchmark_gated_self_edit() in isolated worktree before merging patches",
             ],
         }
+        if bool(args.verify_patch):
+            from aix_zero.autonomous_self_edit import synthesize_self_edit_diff
+
+            sample_diff = synthesize_self_edit_diff("aix_zero/sample.py", "x = 1\n", "x = 2\n")
+            report["verify_patch_ready"] = bool(sample_diff.startswith("--- a/aix_zero/sample.py"))
         print(json.dumps(report, indent=2))
         return 0
 

@@ -268,3 +268,39 @@ def propose_benchmark_gated_self_edit(
     if not improved:
         base_report["reason"] = "benchmark_regression_or_insufficient_gain"
     return base_report
+
+
+def synthesize_self_edit_diff(
+    rel_path: str,
+    old_source: str,
+    new_source: str,
+) -> str:
+    """Synthesize a clean unified diff for a candidate self-edit (#766)."""
+    import difflib
+
+    return "".join(
+        difflib.unified_diff(
+            old_source.splitlines(keepends=True),
+            new_source.splitlines(keepends=True),
+            fromfile=f"a/{rel_path}",
+            tofile=f"b/{rel_path}",
+        )
+    )
+
+
+def prune_old_proposals(state_dir: Path, *, keep_last: int = 10) -> int:
+    """Prune older `.json`/`.patch` proposal artifacts beyond `keep_last` (#771)."""
+    proposals_dir = Path(state_dir) / "self_edit_proposals"
+    if not proposals_dir.is_dir():
+        return 0
+    jsons = sorted(proposals_dir.glob("self_edit_*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
+    removed = 0
+    for old_json in jsons[max(0, int(keep_last)) :]:
+        stem = old_json.stem
+        old_json.unlink(missing_ok=True)
+        removed += 1
+        patch_p = proposals_dir / f"{stem}.patch"
+        if patch_p.exists():
+            patch_p.unlink(missing_ok=True)
+            removed += 1
+    return removed

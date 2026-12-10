@@ -97,14 +97,16 @@ class AIXSubwordTokenizer:
                 continue
             word_seqs.append((list(w), freq))
 
+        digit_toks = {chr(c) for c in range(48, 58)}
         merges: List[Tuple[str, str]] = []
         while len(vocab) < int(target_vocab_size):
             pair_counts: Counter[Tuple[str, str]] = Counter()
             for seq, freq in word_seqs:
                 for i in range(len(seq) - 1):
-                    if split_digits and (any(c.isdigit() for c in seq[i]) or any(c.isdigit() for c in seq[i + 1])):
+                    a, b = seq[i], seq[i + 1]
+                    if split_digits and (a in digit_toks or b in digit_toks):
                         continue
-                    pair_counts[(seq[i], seq[i + 1])] += freq
+                    pair_counts[(a, b)] += freq
             if not pair_counts:
                 break
             best_pair, best_freq = pair_counts.most_common(1)[0]

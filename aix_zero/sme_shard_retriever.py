@@ -809,6 +809,10 @@ _DOMAIN_BIN_KEYWORDS: Tuple[Tuple[Tuple[str, ...], Tuple[str, ...]], ...] = (
     (("kv_fp32_mb", "kv_int8_mb", "kv_win_ratio", "kv_memory_math", "kv_1b_saved"), ("kv_memory_math",)),
     (("int4_weight_mb", "quantization_systems", "dequant_tile", "cblas_gflops", "pack_nibble"), ("quantization_systems",)),
     (("ci_wall_s", "ci_speedup", "lpt_straggler", "parallel_ci_scheduling", "wal_fsync_ms"), ("parallel_ci_scheduling",)),
+    (("trace_filter", "replay_ratio", "self_distillation", "pass2_gain", "distill_steps"), ("self_distillation",)),
+    (("draft_accept", "kv_rollback", "speculative_decoding", "spec_speedup", "draft_depth"), ("speculative_decoding",)),
+    (("expert_balance", "topk_flops", "moe_routing_opt", "router_entropy", "aux_z_loss"), ("moe_routing_opt",)),
+    (("hunk_count", "hunk_delta", "ast_patch_synthesis", "worktree_iso", "bench_gate"), ("ast_patch_synthesis",)),
 )
 
 

@@ -1499,6 +1499,24 @@ class AIXZeroModel(nn.Module):
         return seqs
 
     @torch.inference_mode()
+    def generate_batch_greedy(
+        self,
+        prompt_batch: Sequence[Sequence[int]],
+        *,
+        eos_id: int = 2,
+        max_new_tokens: int = 32,
+        use_int8_kv: bool = False,
+    ) -> List[List[int]]:
+        """Parallel multi-prompt greedy decoding returning only generated completion tokens (#767)."""
+        full = self.generate_batch_cached(
+            prompt_batch,
+            max_new_tokens=int(max_new_tokens),
+            eos_id=int(eos_id),
+            use_int8_kv=bool(use_int8_kv),
+        )
+        return [seq[len(p) :] for seq, p in zip(full, prompt_batch)]
+
+    @torch.inference_mode()
     def prefill_and_generate(
         self,
         prompt_ids: Sequence[int],

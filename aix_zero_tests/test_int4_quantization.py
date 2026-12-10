@@ -240,7 +240,9 @@ class Int4QuantizationTests(unittest.TestCase):
         self.assertLess(kv_cache_memory_bytes(kv_q8), kv_cache_memory_bytes(kv_raw))
 
         # #630, #647: Bounded LRU eviction + lazy disk-backed reload + compact_int4_lora_state
-        from aix_zero.int4_quantization import compact_int4_lora_state
+        from aix_zero.int4_quantization import compact_int4_lora_state, estimate_moe_active_ram_mb
+        moe_ram = estimate_moe_active_ram_mb(lin_fp16)
+        self.assertLessEqual(moe_ram["active_ram_ratio"], 1.0)
 
         with tempfile.TemporaryDirectory() as tmp:
             bank = BinLoRAAdapterBank(max_cached_bins=1)

@@ -728,6 +728,22 @@ def estimate_int4_ram_mb(model: nn.Module) -> Dict[str, float]:
     }
 
 
+def estimate_moe_active_ram_mb(model: nn.Module) -> Dict[str, float]:
+    """Report active vs total int4 MoE RAM footprint in MiB (#771)."""
+    base = estimate_int4_ram_mb(model)
+    cfg = getattr(model, "config", None)
+    n_experts = max(1, int(getattr(cfg, "n_moe_experts", 1) or 1))
+    top_k = max(1, min(n_experts, int(getattr(cfg, "moe_top_k", 1) or 1)))
+    active_ratio = float(top_k) / float(n_experts)
+    return {
+        **base,
+        "moe_experts": float(n_experts),
+        "moe_top_k": float(top_k),
+        "active_ram_ratio": round(active_ratio, 4),
+        "active_int4_weights_mb": round(base["int4_weights_mb"] * active_ratio, 4),
+    }
+
+
 class BinLoRAAdapterBank:
     """In-memory / safetensors bank of hot-swappable per-domain int4-LoRA adapters (#611, #620, #630)."""
 
