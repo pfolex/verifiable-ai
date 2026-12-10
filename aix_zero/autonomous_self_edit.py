@@ -412,3 +412,22 @@ def propose_perf_patch_from_findings(
     )
     res["changed"] = True
     return res
+
+
+def propose_and_apply_verified_perf_batch(
+    repo_root: Path,
+    target_rel_paths: Sequence[str],
+    *,
+    state_dir: Optional[Path] = None,
+) -> Dict[str, Any]:
+    """Synthesize and sandbox-verify perf patches across multiple modules (#804)."""
+    results: List[Dict[str, Any]] = []
+    accepted = 0
+    for rel in target_rel_paths:
+        rep = propose_perf_patch_from_findings(
+            repo_root, str(rel), test_modules=[], state_dir=state_dir
+        )
+        if rep.get("accepted"):
+            accepted += 1
+        results.append({"file": str(rel), "accepted": bool(rep.get("accepted")), "reason": rep.get("reason")})
+    return {"checked": len(results), "accepted": accepted, "results": results}

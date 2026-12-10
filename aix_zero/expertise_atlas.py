@@ -109,6 +109,10 @@ DISCIPLINES: Tuple[str, ...] = (
     "iterative_distill_opt",
     "kv_streaming_32b",
     "tensor_memory_layout",
+    "self_eval_calibration",
+    "multi_step_planning",
+    "kv_streaming_64b",
+    "code_patch_safety",
 )
 
 # 10 distinct verifiable skills per discipline = 80 total skills (#605)
@@ -432,6 +436,22 @@ ATLAS_SKILLS: Dict[str, Tuple[str, ...]] = {
     "tensor_memory_layout": (
         "contig_guard", "zero_copy_ok", "fp16_pack", "arena_reuse", "stride_align",
         "nibble_pack", "tile_rows", "cache_line64", "rss_delta", "view_slice",
+    ),
+    "self_eval_calibration": (
+        "brier_score", "conf_gap", "abstain_prec", "ece_bins", "calib_temp",
+        "pass_rate", "overconf_pen", "margin_ok", "log_loss", "rank_corr",
+    ),
+    "multi_step_planning": (
+        "subgoal_cnt", "dag_depth", "crit_path", "slack_time", "plan_steps",
+        "topo_rank", "branch_fac", "backtrack_n", "cost_bound", "goal_reach",
+    ),
+    "kv_streaming_64b": (
+        "ctx_64b", "q8_bytes_64b", "win_hits", "stream_tok_s", "rope_64b",
+        "chunk_64b", "kv_trim_64b", "mem_cap_64b", "eos_64b", "batch_64b",
+    ),
+    "code_patch_safety": (
+        "forbid_chk", "ast_ok", "hunk_scope", "skip_zero_ok", "sha_match",
+        "worktree_rm", "diff_clean", "regress_chk", "gate_pass", "pr_audit",
     ),
 }
 
@@ -1443,6 +1463,42 @@ def build_expertise_atlas_rows(
             comp = f"<think>mem:{rows_m}*{cols_m}={rc};{rc}//2={ans}</think><ans>{ans}</ans>"
             gold = str(ans)
 
+        elif disc == "self_eval_calibration":
+            hits = rng.randint(6, 18)
+            tot = hits + rng.randint(2, 6)
+            ans = (hits * 100) // tot
+            ctx = f"[SME_SHARD_CONTEXT]\n- (Calib): hits={hits}; total={tot}; pct=(hits*100)//total\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:Calib({skill}): Precision pct?"
+            comp = f"<think>calib:{hits}*100={hits*100};{hits*100}//{tot}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "multi_step_planning":
+            d_path = rng.randint(5, 15)
+            slack = rng.randint(2, 8)
+            ans = d_path + slack
+            ctx = f"[SME_SHARD_CONTEXT]\n- (Plan): crit={d_path}; slack={slack}; span=crit+slack\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:Plan({skill}): Total span?"
+            comp = f"<think>plan:{d_path}+{slack}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "kv_streaming_64b":
+            win = rng.randint(16, 64)
+            step = rng.randint(2, 6)
+            ans = win * step
+            ctx = f"[SME_SHARD_CONTEXT]\n- (KV64B): win={win}; step={step}; tokens=win*step\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:KV64B({skill}): Window tokens?"
+            comp = f"<think>kv64b:{win}*{step}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "code_patch_safety":
+            files_n = rng.randint(2, 10)
+            checks = rng.randint(2, 5)
+            ans = files_n * checks
+            ctx = f"[SME_SHARD_CONTEXT]\n- (PatchSafe): files={files_n}; checks={checks}; total=files*checks\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:PatchSafe({skill}): Safety checks?"
+            comp = f"<think>safe:{files_n}*{checks}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
         else:
             # finance_ops: 2-step ';' ALU traces
             p = rng.randint(10, 28)
@@ -1604,6 +1660,7 @@ def run_expertise_atlas_study(
     ans_weight: float = 3.5,
     use_vocab_copy_head: bool = True,
     skip_eval_before: bool = False,
+    eval_max_new_tokens: int = 44,
 ) -> Dict[str, Any]:
     """Train and evaluate an AIX model across all 80 verifiable Atlas skills (#605, #606)."""
     from safetensors.torch import save_file
@@ -1709,7 +1766,9 @@ def run_expertise_atlas_study(
         opt.step()
         losses.append(round(float(loss.detach().item()), 6))
 
-    eval_after_alu = evaluate_expertise_atlas(model, tok, eval_rows, inflight_alu=True)
+    eval_after_alu = evaluate_expertise_atlas(
+        model, tok, eval_rows, max_new_tokens=int(eval_max_new_tokens), inflight_alu=True
+    )
     ckpt_path = out_dir / "aix_zero_expertise_atlas.safetensors"
     save_file({k: v.detach().cpu().contiguous() for k, v in model.state_dict().items()}, str(ckpt_path))
 

@@ -7,6 +7,7 @@ import unittest
 
 from aix_zero.autonomous_self_edit import (
     generate_codebase_recommendations,
+    propose_and_apply_verified_perf_batch,
     propose_and_verify_self_edit,
     propose_benchmark_gated_self_edit,
     propose_perf_patch_from_findings,
@@ -129,6 +130,8 @@ class AutonomousSelfEditTests(unittest.TestCase):
             auto_res = propose_perf_patch_from_findings(root, "pkg/fast.py", state_dir=root / "state")
             self.assertTrue(auto_res["accepted"])
             self.assertTrue(auto_res["changed"])
+            batch_res = propose_and_apply_verified_perf_batch(root, ["pkg/fast.py"], state_dir=root / "state")
+            self.assertEqual(batch_res["accepted"], 1)
 
 
 if __name__ == "__main__":

@@ -328,6 +328,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_atlas.add_argument("--train-count", type=int, default=800)
     p_atlas.add_argument("--eval-count", type=int, default=80)
     p_atlas.add_argument("--skip-eval-before", action="store_true", help="Skip pre-training eval rollout (#685)")
+    p_atlas.add_argument("--eval-max-tokens", type=int, default=44, help="Max new tokens per eval rollout (#806)")
     p_atlas.add_argument("--output-dir", type=Path, default=None)
 
     p_qb = sub.add_parser("quant-bench", help="Benchmark fp32 vs int4 + native int4-LoRA across tiers (#525)")
@@ -388,6 +389,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_si.add_argument("--run-cycle", action="store_true", help="Run closed-loop weakest-discipline self-distillation cycle (#775)")
     p_si.add_argument("--recommend", action="store_true", help="Index codebase AST into SME shards & emit expert recommendations (#785)")
     p_si.add_argument("--auto-propose", type=str, default=None, help="Target aix_zero/*.py file for automated perf-patch synthesis (#794)")
+    p_si.add_argument("--auto-batch", action="store_true", help="Batch-verify perf patches across candidate aix_zero modules (#804)")
 
     p_scratch = sub.add_parser("train-scratch", help="Run reproducible random-initialized reasoning baseline (#448 / Goal #5)")
     p_scratch.add_argument("--output-dir", type=Path, default=Path("aix_zero/autopilot_state/scratch_baseline"))
@@ -1413,6 +1415,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             train_count=int(args.train_count),
             eval_count=int(args.eval_count),
             skip_eval_before=bool(args.skip_eval_before),
+            eval_max_new_tokens=int(args.eval_max_tokens),
         )
         print(json.dumps(rep, indent=2))
         return 0
@@ -1842,6 +1845,12 @@ def main(argv: Optional[List[str]] = None) -> int:
 
             report["auto_proposal"] = propose_perf_patch_from_findings(
                 Path("."), str(args.auto_propose), test_modules=[]
+            )
+        if bool(args.auto_batch):
+            from aix_zero.autonomous_self_edit import propose_and_apply_verified_perf_batch
+
+            report["auto_batch"] = propose_and_apply_verified_perf_batch(
+                Path("."), ["aix_zero/decoding_stages.py", "aix_zero/reasoning_budget.py"]
             )
         print(json.dumps(report, indent=2))
         return 0

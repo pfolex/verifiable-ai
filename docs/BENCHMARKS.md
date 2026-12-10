@@ -149,6 +149,9 @@ Measured on `8m` (`aix_ctl.py context-bench --tier 8m`):
 - **32B (`34,359,738,368`) NTK Context + `propose_perf_patch_from_findings` (`#794`, `#799`):** `extend_context(34359738368)` + `int8`/`O(W=32)` KV reduces `32B`-token KV cache from `16,777,216.0 MB` (FP32 unbounded) to **`0.0039 MB`** (**`4,301,850,256.41x`** compression); applying AIX's own `@torch.inference_mode()` recommendations reduced AST perf findings from `23` to **`21`**.
 - **`800`-Skill `8m` Expertise Atlas (`#796`, `#802`):** `360` steps, `160` stratified eval across `80` disciplines (`800` verifiable skills): **`9/160` (`5.63%`)**, `format_rate: 0.9563`, `final_loss: 0.59336`, `elapsed_seconds: 825.53`.
 - **Full `doctor-ci --jobs 4` after Auto-Patch & 800-Skill Upgrade (`#794`–`#803`):** `10/10` suites passed in **`46.22s`** wall (`178.62s` cumulative, **`3.86x`** parallel speedup) + `test_autonomous_self_edit.py` `3/3` passed (`5.013s`).
+- **64B (`68,719,476,736`) NTK Context + `propose_and_apply_verified_perf_batch` (`#804`, `#808`):** `extend_context(68719476736)` + `int8`/`O(W=32)` KV reduces `64B`-token KV cache from `33,554,432.0 MB` (FP32 unbounded) to **`0.0039 MB`** (**`8,603,700,512.82x`** compression).
+- **`840`-Skill `8m` Expertise Atlas (`#805`, `#812`):** `360` steps, `168` stratified eval across `84` disciplines (`840` verifiable skills): **`13/168` (`7.74%`)** (highest Atlas accuracy yet, up from `5.63%`), `format_rate: 0.8512`, `final_loss: 0.584701`, `elapsed_seconds: 1113.89`.
+- **Full `doctor-ci --jobs 4` after `--eval-max-tokens` & `840`-Skill Upgrade (`#804`–`#813`):** `10/10` suites passed in **`41.86s`** wall (`163.06s` cumulative, **`3.90x`** parallel speedup; `test_expertise_atlas.py` `46.21s -> 32.00s`) + `test_autonomous_self_edit.py` `3/3` passed (`7.140s`).
 
 ## 9. Fast Core CI Suite (35+ tests via `aix_ctl.py doctor-ci`)
 

@@ -486,12 +486,14 @@ class SMEShardRetriever:
                 }
             )
             hints: List[str] = []
-            if "@torch.no_grad()" in src:
+            if any(ln.lstrip().startswith("@torch.no_grad()") for ln in src.splitlines()):
                 hints.append("replace @torch.no_grad() with @torch.inference_mode() for lower CPU overhead")
             if ".contiguous()" in src and ".is_contiguous()" not in src:
                 hints.append("guard .contiguous() with .is_contiguous() to avoid redundant copies")
             if "sqlite3.connect(" in src and "journal_mode=WAL" not in src:
                 hints.append("enable PRAGMA journal_mode=WAL and synchronous=NORMAL for faster SQLite I/O")
+            if ("re.search(" in src or "re.findall(" in src) and "re.compile(" not in src:
+                hints.append("precompile regexes with re.compile() outside hot functions (#811)")
             if hints:
                 findings += len(hints)
                 records.append(
@@ -576,12 +578,14 @@ class SMEShardRetriever:
                 }
             )
             hints: List[str] = []
-            if "@torch.no_grad()" in src:
+            if any(ln.lstrip().startswith("@torch.no_grad()") for ln in src.splitlines()):
                 hints.append("replace @torch.no_grad() with @torch.inference_mode() for lower CPU overhead")
             if ".contiguous()" in src and ".is_contiguous()" not in src:
                 hints.append("guard .contiguous() with .is_contiguous() to avoid redundant copies")
             if "sqlite3.connect(" in src and "journal_mode=WAL" not in src:
                 hints.append("enable PRAGMA journal_mode=WAL and synchronous=NORMAL for faster SQLite I/O")
+            if ("re.search(" in src or "re.findall(" in src) and "re.compile(" not in src:
+                hints.append("precompile regexes with re.compile() outside hot functions (#811)")
             if hints:
                 findings += len(hints)
                 records.append(
@@ -955,6 +959,10 @@ _DOMAIN_BIN_KEYWORDS: Tuple[Tuple[Tuple[str, ...], Tuple[str, ...]], ...] = (
     (("round_delta", "trace_yield", "iterative_distill_opt", "kl_penalty", "replay_mix"), ("iterative_distill_opt",)),
     (("ctx_32b", "q8_ratio", "kv_streaming_32b", "headroom_tok", "tok_per_mb"), ("kv_streaming_32b",)),
     (("contig_guard", "zero_copy_ok", "tensor_memory_layout", "arena_reuse", "nibble_pack"), ("tensor_memory_layout",)),
+    (("brier_score", "conf_gap", "self_eval_calibration", "abstain_prec", "ece_bins"), ("self_eval_calibration",)),
+    (("subgoal_cnt", "dag_depth", "multi_step_planning", "crit_path", "slack_time"), ("multi_step_planning",)),
+    (("ctx_64b", "q8_bytes_64b", "kv_streaming_64b", "stream_tok_s", "rope_64b"), ("kv_streaming_64b",)),
+    (("forbid_chk", "hunk_scope", "code_patch_safety", "skip_zero_ok", "pr_audit"), ("code_patch_safety",)),
 )
 
 

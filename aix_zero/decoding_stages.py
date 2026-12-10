@@ -385,6 +385,31 @@ def estimate_context_headroom(ram_budget_mb: float, cfg: Any) -> Dict[str, Any]:
     }
 
 
+@torch.inference_mode()
+def benchmark_batch_greedy_tok_per_sec(
+    model: AIXZeroModel,
+    prompt_batch: Sequence[Sequence[int]],
+    *,
+    max_new_tokens: int = 16,
+    use_int8_kv: bool = True,
+) -> Dict[str, Any]:
+    """Measure parallel multi-prompt greedy decode throughput in tokens/sec (#809)."""
+    import time
+
+    t0 = time.perf_counter()
+    outs = model.generate_batch_greedy(
+        prompt_batch, max_new_tokens=int(max_new_tokens), use_int8_kv=bool(use_int8_kv)
+    )
+    dt = max(time.perf_counter() - t0, 1e-6)
+    gen_toks = sum(len(x) for x in outs)
+    return {
+        "batch_size": len(prompt_batch),
+        "generated_tokens": gen_toks,
+        "elapsed_sec": round(dt, 4),
+        "tokens_per_sec": round(gen_toks / dt, 2),
+    }
+
+
 def sliding_window_kv_trim(obj: Any, window_size: int) -> Any:
     """Trim 4D KV-cache tensors `[B, H, T, D]` to the most recent `window_size` tokens (#689)."""
     w = max(1, int(window_size))

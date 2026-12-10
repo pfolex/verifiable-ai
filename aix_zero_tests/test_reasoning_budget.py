@@ -209,6 +209,7 @@ class ReasoningBudgetTests(unittest.TestCase):
     def test_64m_ntk_windowed_pointer_copy_int8_kv(self) -> None:
         from aix_zero.bpe_tokenizer import AIXSubwordTokenizer
         from aix_zero.decoding_stages import (
+            benchmark_batch_greedy_tok_per_sec,
             dequantize_past_kv_int8,
             estimate_context_headroom,
             estimate_kv_cache_mb,
@@ -235,13 +236,14 @@ class ReasoningBudgetTests(unittest.TestCase):
             use_vocab_copy_head=True,
         )
         m = AIXZeroModel(cfg).eval()
-        m.extend_context(34359738368)
-        self.assertEqual(m.config.max_seq_len, 34359738368)
-        savings = estimate_kv_cache_savings(34359738368, cfg)
-        self.assertGreater(savings["compression_ratio"], 4000000000.0)
-        self.assertGreater(estimate_tokens_per_mb_kv(34359738368, cfg)["tokens_per_mb"], 1000000000.0)
+        m.extend_context(68719476736)
+        self.assertEqual(m.config.max_seq_len, 68719476736)
+        savings = estimate_kv_cache_savings(68719476736, cfg)
+        self.assertGreater(savings["compression_ratio"], 8000000000.0)
+        self.assertGreater(estimate_tokens_per_mb_kv(68719476736, cfg)["tokens_per_mb"], 1000000000.0)
         self.assertTrue(estimate_context_headroom(64.0, cfg)["fits_window"])
-        self.assertLess(estimate_kv_cache_mb(34359738368, cfg, use_int8_kv=True), estimate_kv_cache_mb(34359738368, cfg, use_int8_kv=False))
+        self.assertGreater(benchmark_batch_greedy_tok_per_sec(m, [[1, 2, 3], [4, 5]], max_new_tokens=4)["tokens_per_sec"], 0.0)
+        self.assertLess(estimate_kv_cache_mb(68719476736, cfg, use_int8_kv=True), estimate_kv_cache_mb(68719476736, cfg, use_int8_kv=False))
         bg = m.generate_batch_greedy([[1, 2, 3], [4, 5]], max_new_tokens=4, use_int8_kv=True)
         self.assertEqual(len(bg), 2)
         pgb = m.prefill_and_generate_batch([[1, 2, 3], [4, 5]], max_new_tokens=3, chunk_size=2, use_int8_kv=True)

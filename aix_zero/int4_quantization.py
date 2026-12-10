@@ -882,3 +882,27 @@ def estimate_total_system_ram_mb(
         "sqlite_shards_mb": s_mb,
         "combined_mb": round(m_fp["total_model_mb"] + b_mb + s_mb, 4),
     }
+
+
+def estimate_peak_training_ram_mb(
+    cfg: Any,
+    *,
+    batch_size: int = 4,
+    seq_len: int = 128,
+) -> Dict[str, float]:
+    """Estimate model + AdamW optimizer + activation RAM in MiB before launching training (#810)."""
+    d_model = int(getattr(cfg, "d_model", 64))
+    d_ff = int(getattr(cfg, "d_ff", d_model * 4))
+    n_layers = int(getattr(cfg, "n_encoder_layers", 1)) + int(getattr(cfg, "n_decoder_layers", 1)) + 1
+    vocab_size = int(getattr(cfg, "vocab_size", 256))
+    approx_params = vocab_size * d_model * 2 + n_layers * (4 * d_model * d_model + 3 * d_model * d_ff)
+    mib = 1024.0 * 1024.0
+    weights_mb = (approx_params * 4.0) / mib
+    adamw_mb = (approx_params * 12.0) / mib
+    acts_mb = (int(batch_size) * int(seq_len) * d_model * n_layers * 16.0) / mib
+    return {
+        "weights_mb": round(weights_mb, 3),
+        "adamw_mb": round(adamw_mb, 3),
+        "activations_mb": round(acts_mb, 3),
+        "estimated_peak_mb": round(weights_mb + adamw_mb + acts_mb, 3),
+    }
