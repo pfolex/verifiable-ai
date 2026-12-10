@@ -1017,6 +1017,10 @@ _DOMAIN_BIN_KEYWORDS: Tuple[Tuple[Tuple[str, ...], Tuple[str, ...]], ...] = (
     (("strip_tag", "int_div_ok", "alu_prefix_repair", "carry_step2", "alu_hit_pct"), ("alu_prefix_repair",)),
     (("k_rollouts", "tie_break_k", "best_of_k_rerank", "pass_at_k", "rerank_gain"), ("best_of_k_rerank",)),
     (("acc_before", "acc_after", "self_eval_metrics", "gain_delta", "strat_bins"), ("self_eval_metrics",)),
+    (("bench_before", "bench_after", "closed_loop_bench", "pass_flip", "loop_gain"), ("closed_loop_bench",)),
+    (("infer_mode_n", "regex_pre_n", "ast_hotpath_opt", "wall_saved_s", "speedup_x"), ("ast_hotpath_opt",)),
+    (("ctx_4t", "fp32_tb_4t", "kv_streaming_4t", "q4_bytes_4t", "ratio_4t"), ("kv_streaming_4t",)),
+    (("opus_gap", "gsm_exact", "opus_reasoning_eval", "humaneval_pass", "parity_pct"), ("opus_reasoning_eval",)),
 )
 
 

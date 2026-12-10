@@ -466,6 +466,39 @@ def estimate_2t_kv_vs_fp32_tb(cfg: Any) -> Dict[str, Any]:
     }
 
 
+def estimate_4t_kv_vs_fp32_tb(cfg: Any) -> Dict[str, Any]:
+    """Report terabytes of KV-cache RAM saved at 4,398,046,511,104 (4T) tokens (#868)."""
+    sav = estimate_kv_cache_savings(4398046511104, cfg)
+    fp32_tb = round(sav["fp32_unbounded_mb"] / (1024.0 * 1024.0), 4)
+    return {
+        "seq_len": 4398046511104,
+        "fp32_unbounded_tb": fp32_tb,
+        "int8_windowed_mb": sav["int8_windowed_mb"],
+        "compression_ratio": sav["compression_ratio"],
+    }
+
+
+def estimate_self_improve_roi(
+    accuracy_before: float,
+    accuracy_after: float,
+    self_improve_steps: int,
+    elapsed_seconds: float,
+) -> Dict[str, Any]:
+    """Quantify accuracy gain per step and per second of closed-loop benchmark self-improvement (#869)."""
+    delta = float(accuracy_after) - float(accuracy_before)
+    steps = max(1, int(self_improve_steps))
+    dt = max(1e-3, float(elapsed_seconds))
+    return {
+        "accuracy_before": round(float(accuracy_before), 4),
+        "accuracy_after": round(float(accuracy_after), 4),
+        "accuracy_delta": round(delta, 4),
+        "self_improve_steps": steps,
+        "elapsed_seconds": round(dt, 3),
+        "gain_per_step": round(delta / steps, 6),
+        "gain_per_sec": round(delta / dt, 6),
+    }
+
+
 def estimate_eval_compute_budget(eval_count: int, best_of_k: int, max_new_tokens: int) -> Dict[str, int]:
     """Estimate total generated token budget for best-of-k verifier reranking (#862)."""
     tot_rollouts = max(1, int(eval_count)) * max(1, int(best_of_k))

@@ -213,6 +213,8 @@ class ReasoningBudgetTests(unittest.TestCase):
             dequantize_past_kv_int8,
             estimate_1t_kv_vs_fp32_tb,
             estimate_2t_kv_vs_fp32_tb,
+            estimate_4t_kv_vs_fp32_tb,
+            estimate_self_improve_roi,
             estimate_context_headroom,
             estimate_decode_speedup_vs_fp32,
             estimate_eval_compute_budget,
@@ -243,12 +245,14 @@ class ReasoningBudgetTests(unittest.TestCase):
             use_vocab_copy_head=True,
         )
         m = AIXZeroModel(cfg).eval()
-        m.extend_context(2199023255552)
-        self.assertEqual(m.config.max_seq_len, 2199023255552)
-        savings = estimate_kv_cache_savings(2199023255552, cfg)
-        self.assertGreater(savings["compression_ratio"], 260000000000.0)
+        m.extend_context(4398046511104)
+        self.assertEqual(m.config.max_seq_len, 4398046511104)
+        savings = estimate_kv_cache_savings(4398046511104, cfg)
+        self.assertGreater(savings["compression_ratio"], 500000000000.0)
         self.assertGreater(estimate_1t_kv_vs_fp32_tb(cfg)["fp32_unbounded_tb"], 100.0)
         self.assertGreater(estimate_2t_kv_vs_fp32_tb(cfg)["fp32_unbounded_tb"], 200.0)
+        self.assertGreater(estimate_4t_kv_vs_fp32_tb(cfg)["fp32_unbounded_tb"], 400.0)
+        self.assertGreater(estimate_self_improve_roi(0.28, 0.35, 24, 10.0)["gain_per_step"], 0.0)
         self.assertEqual(estimate_eval_compute_budget(108, 3, 24)["total_rollouts"], 324)
         self.assertGreater(estimate_decode_speedup_vs_fp32(2199023255552, cfg), 260000000000.0)
         self.assertGreater(estimate_kv_ram_for_batch(2199023255552, 8, cfg), 0.0)

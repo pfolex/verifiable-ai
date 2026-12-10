@@ -331,6 +331,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_atlas.add_argument("--eval-max-tokens", type=int, default=44, help="Max new tokens per eval rollout (#806)")
     p_atlas.add_argument("--fast-eval", action="store_true", help="Use batched greedy eval without in-flight ALU (#837)")
     p_atlas.add_argument("--best-of-k", type=int, default=1, help="Verifier-reranked best-of-k decoding (#855)")
+    p_atlas.add_argument("--self-improve", action="store_true", help="Run closed-loop self-improvement on weakest disciplines during benchmark (#864)")
+    p_atlas.add_argument("--self-improve-steps", type=int, default=24, help="Gradient steps for closed-loop benchmark self-improvement (#864)")
+    p_atlas.add_argument("--self-improve-top-k", type=int, default=6, help="Number of weakest disciplines to target during benchmark self-improvement (#864)")
     p_atlas.add_argument("--output-dir", type=Path, default=None)
 
     p_qb = sub.add_parser("quant-bench", help="Benchmark fp32 vs int4 + native int4-LoRA across tiers (#525)")
@@ -384,6 +387,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_dc.add_argument("--quiet", "-q", action="store_true", help="Alias for --summary-only (#736)")
     p_dc.add_argument("--profile-slowest", type=int, default=3, help="Print top-N slowest suites (#707)")
     p_dc.add_argument("--json-report", type=Path, default=None, help="Optional JSON timing report path")
+    p_dc.add_argument("--self-improve", action="store_true", help="Run AST codebase self-audit alongside CI (#865)")
 
     p_si = sub.add_parser("self-improve", help="Diagnose bottlenecks, KV/INT4 budgets, and Atlas coverage (#756)")
     p_si.add_argument("--context-tokens", type=int, default=2147483648, help="Target context length for KV savings analysis")
@@ -1428,6 +1432,9 @@ def main(argv: Optional[List[str]] = None) -> int:
             eval_max_new_tokens=int(args.eval_max_tokens),
             fast_eval=bool(args.fast_eval),
             best_of_k=int(args.best_of_k),
+            self_improve=bool(args.self_improve),
+            self_improve_steps=int(args.self_improve_steps),
+            self_improve_top_k=int(args.self_improve_top_k),
         )
         print(json.dumps(rep, indent=2))
         return 0
@@ -1779,6 +1786,10 @@ def main(argv: Optional[List[str]] = None) -> int:
                 for r in slowest
             )
             print(f"Slowest suites: {top_str}")
+        if bool(getattr(args, "self_improve", False)):
+            from aix_zero.autonomous_self_edit import self_improve_ci_audit
+            audit = self_improve_ci_audit(Path(__file__).resolve().parent.parent)
+            print(f"self-improve CI audit: {audit['files_scanned']} files scanned, {audit['total_findings']} findings, top={audit['top_actions'][:2]}")
         if args.json_report is not None:
             Path(args.json_report).parent.mkdir(parents=True, exist_ok=True)
             Path(args.json_report).write_text(

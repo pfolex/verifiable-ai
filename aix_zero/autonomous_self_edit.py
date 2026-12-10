@@ -548,3 +548,22 @@ def benchmark_self_improve_gain(
         "accuracy_delta": round(float(after["accuracy"]) - float(before["accuracy"]), 4),
         "curriculum": cur,
     }
+
+
+def self_improve_ci_audit(repo_root: Optional[Path] = None) -> Dict[str, Any]:
+    """Run AST codebase self-audit during CI/benchmark runs to surface top optimizations (#865)."""
+    import tempfile
+
+    root = Path(repo_root) if repo_root is not None else Path(__file__).resolve().parent.parent
+    with tempfile.TemporaryDirectory() as tmp:
+        db_path = Path(tmp) / "ci_audit.sqlite3"
+        recs = generate_codebase_recommendations(root, db_path=db_path, top_k=5)
+        plan = explain_self_improvement_plan(root, db_path=db_path, top_k=5)
+    return {
+        "files_scanned": recs.get("indexed", {}).get("files_indexed", 0),
+        "total_findings": recs.get("indexed", {}).get("perf_findings", 0),
+        "top_actions": [
+            {"file": p.get("file"), "issue": p.get("issue"), "action": p.get("action")}
+            for p in plan.get("steps", [])
+        ],
+    }

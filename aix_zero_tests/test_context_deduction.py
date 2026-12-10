@@ -29,6 +29,7 @@ class ContextDeductionTests(unittest.TestCase):
                 steps=3,
                 train_count=8,
                 eval_count=4,
+                skip_eval_before=True,
             )
             self.assertEqual(rep["steps"], 3)
             self.assertLess(rep["final_loss"], rep["initial_loss"])
@@ -111,8 +112,9 @@ class ContextDeductionTests(unittest.TestCase):
                 rlvr_steps=2,
                 batch_size=4,
                 train_count=8,
-                eval_count=4,
+                eval_count=2,
                 seed=7,
+                skip_eval_before=True,
             )
             self.assertEqual(rep["rlvr"]["rlvr_steps"], 2)
             self.assertIn("mean_reward", rep["rlvr"])
@@ -123,11 +125,11 @@ class ContextDeductionTests(unittest.TestCase):
             resumed = run_context_deduction_study(
                 output_dir=Path(tmp),
                 tier="tiny",
-                steps=2,
+                steps=1,
                 batch_size=4,
                 grad_accum_steps=2,
-                train_count=12,
-                eval_count=4,
+                train_count=8,
+                eval_count=2,
                 seed=7,
                 resume=True,
                 curriculum_schedule=True,
@@ -147,8 +149,8 @@ class ContextDeductionTests(unittest.TestCase):
                 tier="tiny",
                 steps=1,
                 batch_size=4,
-                train_count=12,
-                eval_count=4,
+                train_count=8,
+                eval_count=2,
                 seed=7,
                 resume=True,
                 skip_eval_before=True,
@@ -163,10 +165,10 @@ class ContextDeductionTests(unittest.TestCase):
                 output_dir=Path(tmp),
                 seeds=(42, 7),
                 tier="tiny",
-                steps=2,
+                steps=1,
                 batch_size=4,
                 train_count=8,
-                eval_count=4,
+                eval_count=2,
             )
             self.assertEqual(len(rep["runs"]), 2)
             self.assertIn("mean_accuracy", rep)

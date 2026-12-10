@@ -8,6 +8,7 @@ import unittest
 from aix_zero.autonomous_self_edit import (
     auto_apply_safe_perf_patches,
     benchmark_self_improve_gain,
+    self_improve_ci_audit,
     explain_self_improvement_plan,
     generate_codebase_recommendations,
     propose_and_apply_verified_perf_batch,
@@ -149,6 +150,8 @@ class AutonomousSelfEditTests(unittest.TestCase):
             self.assertEqual(summarize_self_improve_history(root / "state")["cycles"], 1)
             gain_rep = benchmark_self_improve_gain(m_si, tok_si, build_expertise_atlas_rows("heldout_eval", count=2, seed=8888), steps=1)
             self.assertIn("accuracy_delta", gain_rep)
+            ci_audit = self_improve_ci_audit(repo_real)
+            self.assertGreater(ci_audit["files_scanned"], 10)
 
 
 if __name__ == "__main__":
