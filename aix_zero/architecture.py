@@ -685,12 +685,15 @@ def evaluate_inflight_subexpr(
     # Case 1: Step 1 (no `;` yet)
     if len(steps) == 1:
         segment = steps[0].strip()
+        m_pref = re.match(r"^([a-zA-Z0-9_]+:)(.+)$", segment)
+        tag_prefix = m_pref.group(1) if m_pref else ""
+        expr_seg = m_pref.group(2).strip() if m_pref else segment
         # Ternary product: A*B*C= (or quadratic evaluation ax^2+c@x=k)
-        m_mul3 = re.match(r"^(\-?\d+)\*(\-?\d+)\*(\-?\d+)(?:=|\->)$", segment)
+        m_mul3 = re.match(r"^(\-?\d+)\*(\-?\d+)\*(\-?\d+)(?:=|\->)$", expr_seg)
         if m_mul3 or (
             "x^2" in prompt_part
             and "d/dx" not in prompt_part
-            and re.match(r"^(\-?\d+)\*(\-?\d+)(?:=|\->)$", segment)
+            and re.match(r"^(\-?\d+)\*(\-?\d+)(?:=|\->)$", expr_seg)
         ):
             if "x^2" in prompt_part and "d/dx" not in prompt_part and len(prompt_nums) >= 3:
                 a_v = prompt_nums[0]
@@ -703,11 +706,11 @@ def evaluate_inflight_subexpr(
                 else:
                     a_v, b_v, c_v = int(m_mul3.group(1)), int(m_mul3.group(2)), int(m_mul3.group(3))
             res = str(a_v * b_v * c_v)
-            repaired = f"{prompt_part}<think>{a_v}*{b_v}*{c_v}={res};{res}"
+            repaired = f"{prompt_part}<think>{tag_prefix}{a_v}*{b_v}*{c_v}={res};{res}"
             return repaired, res, False
 
-        # Binary arithmetic in Step 1: A op B = (or ->)
-        m_bin = re.match(r"^(\-?\d+)([\+\-\*\/\%])(\-?\d+)(?:=|\->)$", segment)
+        # Binary arithmetic in Step 1: A op B = (or ->), supporting // and optional prefix: (#854)
+        m_bin = re.match(r"^(\-?\d+)(//|[\+\-\*\/\%])(\-?\d+)(?:=|\->)$", expr_seg)
         if m_bin:
             a_v, op, b_v = int(m_bin.group(1)), m_bin.group(2), int(m_bin.group(3))
             if "[SME_SHARD_CONTEXT]" in prompt_part:
@@ -717,13 +720,16 @@ def evaluate_inflight_subexpr(
                     res = str(a_v - b_v)
                 elif op == "*":
                     res = str(a_v * b_v)
-                elif op == "/" and b_v != 0:
+                elif op in ("/", "//") and b_v != 0:
                     res = str(a_v // b_v)
                 elif op == "%" and b_v != 0:
                     res = str(a_v % b_v)
                 else:
                     return None
-                repaired = f"{prompt_part}<think>{a_v}{op}{b_v}={res}</think><ans>{res}</ans>"
+                if len(prompt_nums) >= 3:
+                    repaired = f"{prompt_part}<think>{tag_prefix}{a_v}{op}{b_v}={res};{res}"
+                    return repaired, res, False
+                repaired = f"{prompt_part}<think>{tag_prefix}{a_v}{op}{b_v}={res}</think><ans>{res}</ans>"
                 return repaired, res, True
             rem = list(prompt_nums)
             if "(" in prompt_part and "%" in prompt_part and len(rem) >= 2:

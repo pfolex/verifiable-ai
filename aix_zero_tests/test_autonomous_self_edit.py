@@ -7,6 +7,7 @@ import unittest
 
 from aix_zero.autonomous_self_edit import (
     auto_apply_safe_perf_patches,
+    benchmark_self_improve_gain,
     explain_self_improvement_plan,
     generate_codebase_recommendations,
     propose_and_apply_verified_perf_batch,
@@ -121,6 +122,7 @@ class AutonomousSelfEditTests(unittest.TestCase):
             self.assertEqual(prune_old_proposals(root / "state", keep_last=10), 0)
             from aix_zero.architecture import AIXZeroConfig, AIXZeroModel
             from aix_zero.bpe_tokenizer import AIXSubwordTokenizer
+            from aix_zero.expertise_atlas import build_expertise_atlas_rows
             m_si = AIXZeroModel(AIXZeroConfig(vocab_size=160, d_model=32, n_heads=4, n_kv_heads=2, d_ff=64, max_seq_len=128))
             tok_si = AIXSubwordTokenizer.train_from_texts(["m=2; a=3 <think>2*3=6</think><ans>6</ans>"], target_vocab_size=160)
             cyc = run_autonomous_self_improve_cycle(m_si, tok_si, {"per_discipline": {"physics_engineering": {"accuracy": 0.0, "total": 2}}}, state_dir=root / "state", top_k_weak=1, distill_steps=1)
@@ -145,6 +147,8 @@ class AutonomousSelfEditTests(unittest.TestCase):
             self.assertEqual(dry_rep["batch"]["checked"], 1)
             record_self_improve_history(root / "state", {"cycle": 1, "wall_sec": 42.0})
             self.assertEqual(summarize_self_improve_history(root / "state")["cycles"], 1)
+            gain_rep = benchmark_self_improve_gain(m_si, tok_si, build_expertise_atlas_rows("heldout_eval", count=2, seed=8888), steps=1)
+            self.assertIn("accuracy_delta", gain_rep)
 
 
 if __name__ == "__main__":

@@ -522,3 +522,29 @@ def summarize_self_improve_history(state_dir: Path) -> Dict[str, Any]:
     lines = [ln.strip() for ln in hist_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
     parsed = [json.loads(ln) for ln in lines]
     return {"cycles": len(parsed), "latest": parsed[-1] if parsed else None}
+
+
+def benchmark_self_improve_gain(
+    model: Any,
+    tokenizer: Any,
+    eval_rows: Sequence[Dict[str, str]],
+    *,
+    steps: int = 2,
+) -> Dict[str, Any]:
+    """Measure before/after accuracy delta from focused self-improvement curriculum (#858)."""
+    from aix_zero.expertise_atlas import (
+        evaluate_expertise_atlas,
+        run_self_improve_curriculum,
+        select_weakest_disciplines,
+    )
+
+    before = evaluate_expertise_atlas(model, tokenizer, eval_rows, max_new_tokens=16, inflight_alu=False)
+    weak = select_weakest_disciplines(before, top_k=2)
+    cur = run_self_improve_curriculum(model, tokenizer, weak, steps=int(steps))
+    after = evaluate_expertise_atlas(model, tokenizer, eval_rows, max_new_tokens=16, inflight_alu=False)
+    return {
+        "before_accuracy": before["accuracy"],
+        "after_accuracy": after["accuracy"],
+        "accuracy_delta": round(float(after["accuracy"]) - float(before["accuracy"]), 4),
+        "curriculum": cur,
+    }

@@ -133,6 +133,10 @@ DISCIPLINES: Tuple[str, ...] = (
     "opus_benchmark_eval",
     "lora_adapter_fusion",
     "self_history_tracking",
+    "kv_streaming_2t",
+    "alu_prefix_repair",
+    "best_of_k_rerank",
+    "self_eval_metrics",
 )
 
 # 10 distinct verifiable skills per discipline = 80 total skills (#605)
@@ -552,6 +556,22 @@ ATLAS_SKILLS: Dict[str, Tuple[str, ...]] = {
     "self_history_tracking": (
         "delta_acc", "delta_loss", "delta_ci_s", "cycle_n", "hist_len",
         "ast_drop", "pass_streak", "best_wall_s", "best_acc", "trend_ok",
+    ),
+    "kv_streaming_2t": (
+        "ctx_2t", "q8_bytes_2t", "win_2t", "tok_s_2t", "rope_2t",
+        "chunk_2t", "trim_2t", "cap_2t", "tb_saved_2t", "batch_2t",
+    ),
+    "alu_prefix_repair": (
+        "strip_tag", "int_div_ok", "carry_step2", "op_snap", "ground_lhs",
+        "repair_ms", "multi_hop", "eos_emit", "ans_wrap", "alu_hit_pct",
+    ),
+    "best_of_k_rerank": (
+        "k_rollouts", "alu_verify", "ast_verify", "tie_break_k", "temp_sched",
+        "top1_lift", "budget_toks", "pass_at_k", "vote_wt", "rerank_gain",
+    ),
+    "self_eval_metrics": (
+        "acc_before", "acc_after", "loss_before", "loss_after", "gain_delta",
+        "fmt_rate", "eval_n", "strat_bins", "ci_wall", "eff_score",
     ),
 }
 
@@ -1778,6 +1798,42 @@ def build_expertise_atlas_rows(
             comp = f"<think>hist:{prev_s}-{cur_s}={ans}</think><ans>{ans}</ans>"
             gold = str(ans)
 
+        elif disc == "kv_streaming_2t":
+            win = rng.randint(16, 64)
+            layers = rng.randint(2, 6)
+            ans = win * layers
+            ctx = f"[SME_SHARD_CONTEXT]\n- (KV2T): win={win}; layers={layers}; slots=win*layers\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:KV2T({skill}): Total slots?"
+            comp = f"<think>kv2t:{win}*{layers}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "alu_prefix_repair":
+            a = rng.randint(10, 40)
+            b = rng.randint(2, 6)
+            ans = a // b
+            ctx = f"[SME_SHARD_CONTEXT]\n- (ALURepair): a={a}; b={b}; q=a//b\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:ALURepair({skill}): Int div?"
+            comp = f"<think>alu:{a}//{b}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "best_of_k_rerank":
+            k_r = rng.randint(2, 6)
+            ev_n = rng.randint(10, 30)
+            ans = k_r * ev_n
+            ctx = f"[SME_SHARD_CONTEXT]\n- (BestK): k={k_r}; eval={ev_n}; rollouts=k*eval\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:BestK({skill}): Total rollouts?"
+            comp = f"<think>bestk:{k_r}*{ev_n}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "self_eval_metrics":
+            b_acc = rng.randint(10, 40)
+            a_acc = b_acc + rng.randint(5, 25)
+            ans = a_acc - b_acc
+            ctx = f"[SME_SHARD_CONTEXT]\n- (EvalMet): before={b_acc}; after={a_acc}; gain=after-before\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:EvalMet({skill}): Accuracy gain?"
+            comp = f"<think>met:{a_acc}-{b_acc}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
         else:
             # finance_ops: 2-step ';' ALU traces
             p = rng.randint(10, 28)
@@ -1932,7 +1988,7 @@ def run_expertise_atlas_study(
     steps: int = 400,
     lr: float = 2e-3,
     batch_size: int = 12,
-    train_count: int = 800,
+    train_count: int = 2080,
     eval_count: int = 80,
     seed: int = 202,
     payload_weight: float = 2.5,
@@ -1941,6 +1997,7 @@ def run_expertise_atlas_study(
     skip_eval_before: bool = False,
     eval_max_new_tokens: int = 44,
     fast_eval: bool = False,
+    best_of_k: int = 1,
 ) -> Dict[str, Any]:
     """Train and evaluate an AIX model across all 80 verifiable Atlas skills (#605, #606)."""
     from safetensors.torch import save_file
@@ -2047,7 +2104,12 @@ def run_expertise_atlas_study(
         losses.append(round(float(loss.detach().item()), 6))
 
     eval_after_alu = evaluate_expertise_atlas(
-        model, tok, eval_rows, max_new_tokens=int(eval_max_new_tokens), inflight_alu=(not bool(fast_eval))
+        model,
+        tok,
+        eval_rows,
+        max_new_tokens=int(eval_max_new_tokens),
+        inflight_alu=(not bool(fast_eval)),
+        best_of_k=max(1, int(best_of_k)),
     )
     ckpt_path = out_dir / "aix_zero_expertise_atlas.safetensors"
     save_file({k: v.detach().cpu().contiguous() for k, v in model.state_dict().items()}, str(ckpt_path))

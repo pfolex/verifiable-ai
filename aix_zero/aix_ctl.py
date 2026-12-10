@@ -325,11 +325,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_atlas.add_argument("--steps", type=int, default=400)
     p_atlas.add_argument("--lr", type=float, default=2e-3)
     p_atlas.add_argument("--batch-size", type=int, default=12)
-    p_atlas.add_argument("--train-count", type=int, default=800)
+    p_atlas.add_argument("--train-count", type=int, default=2080)
     p_atlas.add_argument("--eval-count", type=int, default=80)
     p_atlas.add_argument("--skip-eval-before", action="store_true", help="Skip pre-training eval rollout (#685)")
     p_atlas.add_argument("--eval-max-tokens", type=int, default=44, help="Max new tokens per eval rollout (#806)")
     p_atlas.add_argument("--fast-eval", action="store_true", help="Use batched greedy eval without in-flight ALU (#837)")
+    p_atlas.add_argument("--best-of-k", type=int, default=1, help="Verifier-reranked best-of-k decoding (#855)")
     p_atlas.add_argument("--output-dir", type=Path, default=None)
 
     p_qb = sub.add_parser("quant-bench", help="Benchmark fp32 vs int4 + native int4-LoRA across tiers (#525)")
@@ -395,6 +396,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_si.add_argument("--full", action="store_true", help="Run full closed-loop self-improvement pipeline (#824)")
     p_si.add_argument("--auto-apply-dry", action="store_true", help="Dry-run sandbox verification of top AST perf patches (#835)")
     p_si.add_argument("--history", action="store_true", help="Summarize recorded self-improvement cycle history (#846)")
+    p_si.add_argument("--measure-gain", action="store_true", help="Measure before/after accuracy delta from self-improvement (#858)")
 
     p_scratch = sub.add_parser("train-scratch", help="Run reproducible random-initialized reasoning baseline (#448 / Goal #5)")
     p_scratch.add_argument("--output-dir", type=Path, default=Path("aix_zero/autopilot_state/scratch_baseline"))
@@ -1425,6 +1427,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             skip_eval_before=bool(args.skip_eval_before),
             eval_max_new_tokens=int(args.eval_max_tokens),
             fast_eval=bool(args.fast_eval),
+            best_of_k=int(args.best_of_k),
         )
         print(json.dumps(rep, indent=2))
         return 0
@@ -1888,6 +1891,14 @@ def main(argv: Optional[List[str]] = None) -> int:
             from aix_zero.autonomous_self_edit import summarize_self_improve_history
 
             report["self_improve_history"] = summarize_self_improve_history(ctrl.state_dir)
+        if bool(args.measure_gain):
+            from aix_zero.autonomous_self_edit import benchmark_self_improve_gain
+            from aix_zero.bpe_tokenizer import AIXSubwordTokenizer
+            from aix_zero.expertise_atlas import build_expertise_atlas_rows
+
+            tok_g = AIXSubwordTokenizer.train_from_texts(["m=2; a=3 <think>2*3=6</think><ans>6</ans>"], target_vocab_size=256)
+            ev_g = build_expertise_atlas_rows("heldout_eval", count=4, seed=8888)
+            report["self_improve_gain"] = benchmark_self_improve_gain(m, tok_g, ev_g, steps=2)
         print(json.dumps(report, indent=2))
         return 0
 

@@ -454,6 +454,29 @@ def estimate_1t_kv_vs_fp32_tb(cfg: Any) -> Dict[str, Any]:
     }
 
 
+def estimate_2t_kv_vs_fp32_tb(cfg: Any) -> Dict[str, Any]:
+    """Report terabytes of KV-cache RAM saved at 2,199,023,255,552 (2T) tokens (#861)."""
+    sav = estimate_kv_cache_savings(2199023255552, cfg)
+    fp32_tb = round(sav["fp32_unbounded_mb"] / (1024.0 * 1024.0), 4)
+    return {
+        "seq_len": 2199023255552,
+        "fp32_unbounded_tb": fp32_tb,
+        "int8_windowed_mb": sav["int8_windowed_mb"],
+        "compression_ratio": sav["compression_ratio"],
+    }
+
+
+def estimate_eval_compute_budget(eval_count: int, best_of_k: int, max_new_tokens: int) -> Dict[str, int]:
+    """Estimate total generated token budget for best-of-k verifier reranking (#862)."""
+    tot_rollouts = max(1, int(eval_count)) * max(1, int(best_of_k))
+    return {
+        "eval_count": int(eval_count),
+        "best_of_k": int(best_of_k),
+        "total_rollouts": tot_rollouts,
+        "max_generated_tokens": tot_rollouts * max(1, int(max_new_tokens)),
+    }
+
+
 def sliding_window_kv_trim(obj: Any, window_size: int) -> Any:
     """Trim 4D KV-cache tensors `[B, H, T, D]` to the most recent `window_size` tokens (#689)."""
     w = max(1, int(window_size))

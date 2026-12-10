@@ -1013,6 +1013,10 @@ _DOMAIN_BIN_KEYWORDS: Tuple[Tuple[Tuple[str, ...], Tuple[str, ...]], ...] = (
     (("humaneval_ok", "gsm8k_acc", "opus_benchmark_eval", "gpqa_acc", "ifeval_fmt"), ("opus_benchmark_eval",)),
     (("rank_r", "merge_w", "lora_adapter_fusion", "zero_missing", "fp16_bin"), ("lora_adapter_fusion",)),
     (("delta_acc", "delta_ci_s", "self_history_tracking", "pass_streak", "hist_len"), ("self_history_tracking",)),
+    (("ctx_2t", "q8_bytes_2t", "kv_streaming_2t", "tb_saved_2t", "rope_2t"), ("kv_streaming_2t",)),
+    (("strip_tag", "int_div_ok", "alu_prefix_repair", "carry_step2", "alu_hit_pct"), ("alu_prefix_repair",)),
+    (("k_rollouts", "tie_break_k", "best_of_k_rerank", "pass_at_k", "rerank_gain"), ("best_of_k_rerank",)),
+    (("acc_before", "acc_after", "self_eval_metrics", "gain_delta", "strat_bins"), ("self_eval_metrics",)),
 )
 
 
