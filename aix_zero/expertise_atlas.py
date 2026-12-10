@@ -121,6 +121,14 @@ DISCIPLINES: Tuple[str, ...] = (
     "prompt_compression",
     "verifier_reranking",
     "checkpoint_sharding",
+    "kv_streaming_512b",
+    "tool_use_planning",
+    "code_synthesis_ast",
+    "math_olympiad_nt",
+    "self_critique_loop",
+    "memory_arena_opt",
+    "sparse_moe_routing",
+    "ci_parallel_scaling",
 )
 
 # 10 distinct verifiable skills per discipline = 80 total skills (#605)
@@ -492,6 +500,38 @@ ATLAS_SKILLS: Dict[str, Tuple[str, ...]] = {
     "checkpoint_sharding": (
         "shard_sz_mb", "num_shards", "io_mb_s", "load_ms", "safetensor_b",
         "fp16_disk", "int4_disk", "lazy_map", "crc_ok", "resume_ms",
+    ),
+    "kv_streaming_512b": (
+        "ctx_512b", "q8_bytes_512b", "win_512b", "tok_s_512b", "rope_512b",
+        "chunk_512b", "trim_512b", "cap_512b", "eos_512b", "batch_512b",
+    ),
+    "tool_use_planning": (
+        "tool_calls_n", "retry_max", "schema_ok", "arg_bind", "dag_order",
+        "timeout_s", "fallback_id", "cache_hit_t", "parse_json", "step_cap",
+    ),
+    "code_synthesis_ast": (
+        "ast_depth_n", "stmt_cnt", "arg_count", "ret_type", "var_scope",
+        "import_cnt", "loop_bound", "branch_cnt", "helper_n", "lint_clean",
+    ),
+    "math_olympiad_nt": (
+        "mod_pow", "fermat_phi", "crt_pair", "legendre_sym", "diophantine",
+        "p_adic_val", "wilson_mod", "euler_tot", "mobius_mu", "order_mod",
+    ),
+    "self_critique_loop": (
+        "crit_pass", "err_loc", "fix_delta", "conf_cal", "recheck_n",
+        "format_fix", "alu_fix", "ast_fix", "score_up", "stop_early",
+    ),
+    "memory_arena_opt": (
+        "arena_kb", "slab_cnt", "frag_pct", "reuse_hits", "pool_free",
+        "align_64b", "peak_rss", "scratch_mb", "zero_alloc", "evict_lru_n",
+    ),
+    "sparse_moe_routing": (
+        "moe_top2", "gate_logits", "load_cv", "expert_cap", "drop_toks",
+        "aux_loss_w", "active_mb", "shard_io", "hot_bin", "route_ms",
+    ),
+    "ci_parallel_scaling": (
+        "jobs_n", "lpt_tail", "cum_s", "wall_s", "speedup_pct",
+        "omp_pin", "fast_set", "quiet_log", "json_rep", "pass_all",
     ),
 }
 
@@ -1611,6 +1651,77 @@ def build_expertise_atlas_rows(
             comp = f"<think>ckpt:{tot_mb}//{n_sh}={ans}</think><ans>{ans}</ans>"
             gold = str(ans)
 
+        elif disc == "kv_streaming_512b":
+            win = rng.randint(16, 64)
+            layers = rng.randint(2, 5)
+            ans = win * layers
+            ctx = f"[SME_SHARD_CONTEXT]\n- (KV512B): win={win}; layers={layers}; slots=win*layers\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:KV512B({skill}): Total slots?"
+            comp = f"<think>kv512b:{win}*{layers}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "tool_use_planning":
+            steps_n = rng.randint(3, 10)
+            retries = rng.randint(1, 4)
+            ans = steps_n + retries
+            ctx = f"[SME_SHARD_CONTEXT]\n- (ToolPlan): steps={steps_n}; retries={retries}; total=steps+retries\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:ToolPlan({skill}): Total calls?"
+            comp = f"<think>tool:{steps_n}+{retries}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "code_synthesis_ast":
+            funcs = rng.randint(2, 8)
+            stmts = rng.randint(4, 12)
+            ans = funcs * stmts
+            ctx = f"[SME_SHARD_CONTEXT]\n- (CodeSynth): funcs={funcs}; stmts={stmts}; total=funcs*stmts\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:CodeSynth({skill}): Total stmts?"
+            comp = f"<think>synth:{funcs}*{stmts}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "math_olympiad_nt":
+            p_p = rng.choice([5, 7, 11, 13, 17, 19])
+            ans = p_p - 1
+            ctx = f"[SME_SHARD_CONTEXT]\n- (OlympiadNT): p={p_p}; phi=p-1\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:OlympiadNT({skill}): Totient?"
+            comp = f"<think>nt:{p_p}-1={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "self_critique_loop":
+            s1 = rng.randint(10, 30)
+            gain = rng.randint(3, 12)
+            ans = s1 + gain
+            ctx = f"[SME_SHARD_CONTEXT]\n- (Critique): base={s1}; gain={gain}; final=base+gain\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:Critique({skill}): Final score?"
+            comp = f"<think>crit:{s1}+{gain}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "memory_arena_opt":
+            slabs = rng.randint(4, 16)
+            kb = rng.randint(8, 32)
+            ans = slabs * kb
+            ctx = f"[SME_SHARD_CONTEXT]\n- (ArenaOpt): slabs={slabs}; kb={kb}; total=slabs*kb\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:ArenaOpt({skill}): Total KB?"
+            comp = f"<think>arena:{slabs}*{kb}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "sparse_moe_routing":
+            exp_n = rng.randint(8, 32)
+            k_n = rng.choice([2, 4])
+            ans = exp_n // k_n
+            ctx = f"[SME_SHARD_CONTEXT]\n- (SparseMoE): experts={exp_n}; topk={k_n}; ratio=experts//topk\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:SparseMoE({skill}): Sparsity ratio?"
+            comp = f"<think>moe:{exp_n}//{k_n}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "ci_parallel_scaling":
+            cpu_t = rng.randint(80, 200)
+            j_n = rng.choice([2, 4])
+            ans = cpu_t // j_n
+            ctx = f"[SME_SHARD_CONTEXT]\n- (CIScale): cpu={cpu_t}; jobs={j_n}; ideal=cpu//jobs\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:CIScale({skill}): Ideal wall?"
+            comp = f"<think>ci:{cpu_t}//{j_n}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
         else:
             # finance_ops: 2-step ';' ALU traces
             p = rng.randint(10, 28)
@@ -1773,6 +1884,7 @@ def run_expertise_atlas_study(
     use_vocab_copy_head: bool = True,
     skip_eval_before: bool = False,
     eval_max_new_tokens: int = 44,
+    fast_eval: bool = False,
 ) -> Dict[str, Any]:
     """Train and evaluate an AIX model across all 80 verifiable Atlas skills (#605, #606)."""
     from safetensors.torch import save_file
@@ -1879,7 +1991,7 @@ def run_expertise_atlas_study(
         losses.append(round(float(loss.detach().item()), 6))
 
     eval_after_alu = evaluate_expertise_atlas(
-        model, tok, eval_rows, max_new_tokens=int(eval_max_new_tokens), inflight_alu=True
+        model, tok, eval_rows, max_new_tokens=int(eval_max_new_tokens), inflight_alu=(not bool(fast_eval))
     )
     ckpt_path = out_dir / "aix_zero_expertise_atlas.safetensors"
     save_file({k: v.detach().cpu().contiguous() for k, v in model.state_dict().items()}, str(ckpt_path))
@@ -2130,3 +2242,14 @@ def run_self_improve_curriculum(
         last_loss = round(float(loss.detach().item()), 6)
     model.eval()
     return {"steps": n_steps, "final_loss": last_loss, "disciplines": target_discs}
+
+
+def estimate_atlas_shard_footprint(db_path: Path) -> Dict[str, Any]:
+    """Report Atlas discipline/skill counts and SQLite shard disk footprint (#841)."""
+    store = SMEShardRetriever(Path(db_path))
+    disk = store.estimate_sqlite_shard_disk_mb()
+    return {
+        "disciplines": len(DISCIPLINES),
+        "skills": len(ALL_ATLAS_SKILLS),
+        "disk_mb": disk["total_disk_mb"],
+    }

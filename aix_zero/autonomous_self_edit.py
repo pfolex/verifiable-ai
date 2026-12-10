@@ -478,3 +478,23 @@ def run_full_self_improve_pipeline(
         "weakest_disciplines": cycle["weakest_disciplines"],
         "proposals_pruned": cycle["proposals_pruned"],
     }
+
+
+def auto_apply_safe_perf_patches(
+    repo_root: Path,
+    *,
+    max_files: int = 3,
+    state_dir: Optional[Path] = None,
+) -> Dict[str, Any]:
+    """Scan `aix_zero/*.py` for perf findings and sandbox-verify candidate patches (#835)."""
+    rec = generate_codebase_recommendations(repo_root, top_k=max(1, int(max_files)))
+    candidates = []
+    for item in rec.get("recommendations", []):
+        title = str(item.get("title", ""))
+        if "aix_zero/" in title:
+            rel = "aix_zero/" + title.split("aix_zero/", 1)[1].split()[0]
+            candidates.append(rel)
+    batch_rep = propose_and_apply_verified_perf_batch(
+        repo_root, candidates[: max(1, int(max_files))], state_dir=state_dir
+    )
+    return {"candidates": candidates[: max(1, int(max_files))], "batch": batch_rep}

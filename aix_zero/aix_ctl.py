@@ -329,6 +329,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_atlas.add_argument("--eval-count", type=int, default=80)
     p_atlas.add_argument("--skip-eval-before", action="store_true", help="Skip pre-training eval rollout (#685)")
     p_atlas.add_argument("--eval-max-tokens", type=int, default=44, help="Max new tokens per eval rollout (#806)")
+    p_atlas.add_argument("--fast-eval", action="store_true", help="Use batched greedy eval without in-flight ALU (#837)")
     p_atlas.add_argument("--output-dir", type=Path, default=None)
 
     p_qb = sub.add_parser("quant-bench", help="Benchmark fp32 vs int4 + native int4-LoRA across tiers (#525)")
@@ -392,6 +393,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_si.add_argument("--auto-batch", action="store_true", help="Batch-verify perf patches across candidate aix_zero modules (#804)")
     p_si.add_argument("--plan", action="store_true", help="Emit prioritized self-improvement roadmap (#816)")
     p_si.add_argument("--full", action="store_true", help="Run full closed-loop self-improvement pipeline (#824)")
+    p_si.add_argument("--auto-apply-dry", action="store_true", help="Dry-run sandbox verification of top AST perf patches (#835)")
 
     p_scratch = sub.add_parser("train-scratch", help="Run reproducible random-initialized reasoning baseline (#448 / Goal #5)")
     p_scratch.add_argument("--output-dir", type=Path, default=Path("aix_zero/autopilot_state/scratch_baseline"))
@@ -1257,7 +1259,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         if args.save_checkpoint is not None and checkpoint_promoted:
             out_ckpt = Path(args.save_checkpoint)
             out_ckpt.parent.mkdir(parents=True, exist_ok=True)
-            state = {k: v.detach().cpu().contiguous() for k, v in ad.model.state_dict().items()}
+            state = {
+                k: (v.detach().cpu() if v.detach().cpu().is_contiguous() else v.detach().cpu().contiguous())
+                for k, v in ad.model.state_dict().items()
+            }
             save_file(
                 state,
                 str(out_ckpt),
@@ -1418,6 +1423,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             eval_count=int(args.eval_count),
             skip_eval_before=bool(args.skip_eval_before),
             eval_max_new_tokens=int(args.eval_max_tokens),
+            fast_eval=bool(args.fast_eval),
         )
         print(json.dumps(rep, indent=2))
         return 0
@@ -1873,6 +1879,10 @@ def main(argv: Optional[List[str]] = None) -> int:
                 report["full_pipeline"] = run_full_self_improve_pipeline(
                     Path("."), m, tok_f, fake_eval, db_path=Path(tmp_fl) / "full_sme.sqlite3"
                 )
+        if bool(args.auto_apply_dry):
+            from aix_zero.autonomous_self_edit import auto_apply_safe_perf_patches
+
+            report["auto_apply_dry"] = auto_apply_safe_perf_patches(Path("."), max_files=2)
         print(json.dumps(report, indent=2))
         return 0
 

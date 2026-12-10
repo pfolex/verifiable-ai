@@ -6,6 +6,7 @@ import tempfile
 import unittest
 
 from aix_zero.autonomous_self_edit import (
+    auto_apply_safe_perf_patches,
     explain_self_improvement_plan,
     generate_codebase_recommendations,
     propose_and_apply_verified_perf_batch,
@@ -138,6 +139,8 @@ class AutonomousSelfEditTests(unittest.TestCase):
             self.assertGreaterEqual(plan_rep["total_steps"], 1)
             full_rep = run_full_self_improve_pipeline(repo_real, m_si, tok_si, {"per_discipline": {"physics_engineering": {"accuracy": 0.0, "total": 2}}}, state_dir=root / "state", db_path=Path(tmp) / "full.sqlite3")
             self.assertGreaterEqual(full_rep["plan_steps"], 1)
+            dry_rep = auto_apply_safe_perf_patches(repo_real, max_files=1, state_dir=root / "state")
+            self.assertEqual(dry_rep["batch"]["checked"], 1)
 
 
 if __name__ == "__main__":

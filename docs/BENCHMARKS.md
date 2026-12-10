@@ -158,6 +158,9 @@ Measured on `8m` (`aix_ctl.py context-bench --tier 8m`):
 - **256B (`274,877,906,944`) NTK Context + `self-improve --full` (`#824`, `#826`, `#829`):** `extend_context(274877906944)` + `int8`/`O(W=32)` KV reduces `256B`-token KV cache from `134,217,728.0 MB` (FP32 unbounded) to **`0.0039 MB`** (**`34,414,802,051.28x`** compression); guarding `.contiguous()` in `int4_quantization.py` and `resource_profiler.py` reduced AST findings from `26` to **`24`**.
 - **`920`-Skill `8m` Expertise Atlas (`#825`, `#832`):** `360` steps, `184` stratified eval across `92` disciplines (`920` verifiable skills): **`7/184` (`3.80%`)**, `format_rate: 0.8587`, `final_loss: 0.445935` (lowest Atlas loss yet, down from `0.489236`), `elapsed_seconds: 826.08`.
 - **Full `doctor-ci --jobs 4` after Full Self-Improve Pipeline & 920-Skill Upgrade (`#824`–`#833`):** `10/10` suites passed in **`44.11s`** wall (`172.62s` cumulative, **`3.91x`** parallel speedup) + `test_autonomous_self_edit.py` `3/3` passed (`10.536s`).
+- **512B (`549,755,813,888`) NTK Context + `auto_apply_safe_perf_patches` (`#835`, `#839`):** `extend_context(549755813888)` + `int8`/`O(W=32)` KV reduces `512B`-token KV cache from `268,435,456.0 MB` (FP32 unbounded) to **`0.0039 MB`** (**`68,829,604,102.56x`** compression).
+- **`1,000`-Skill `8m` Expertise Atlas (`#834`, `#842`):** `360` steps, `200` stratified eval across `100` disciplines (`1,000` verifiable skills): **`12/200` (`6.00%`)** (up from `3.80%` at 920 skills), `format_rate: 0.8800`, `final_loss: 0.519742`, `elapsed_seconds: 772.15`.
+- **Full `doctor-ci --jobs 4` after `--fast-eval` & `1,000`-Skill Upgrade (`#834`–`#843`):** `10/10` suites passed in **`55.47s`** wall (`205.24s` cumulative, **`3.70x`** parallel speedup; `test_expertise_atlas.py` dropped from `37.00s` to **`28.11s`**) + `test_autonomous_self_edit.py` `3/3` passed (`9.784s`).
 
 ## 9. Fast Core CI Suite (35+ tests via `aix_ctl.py doctor-ci`)
 

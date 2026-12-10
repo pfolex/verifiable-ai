@@ -430,6 +430,18 @@ def estimate_decode_speedup_vs_fp32(seq_len: int, cfg: Any) -> float:
     return float(sav["compression_ratio"])
 
 
+def estimate_kv_ram_for_batch(
+    seq_len: int,
+    batch_size: int,
+    cfg: Any,
+    *,
+    use_int8_kv: bool = True,
+) -> float:
+    """Estimate KV-cache RAM in MiB for batched multi-prompt serving (#840)."""
+    per_seq_mb = estimate_kv_cache_mb(seq_len, cfg, use_int8_kv=bool(use_int8_kv))
+    return round(per_seq_mb * max(1, int(batch_size)), 4)
+
+
 def sliding_window_kv_trim(obj: Any, window_size: int) -> Any:
     """Trim 4D KV-cache tensors `[B, H, T, D]` to the most recent `window_size` tokens (#689)."""
     w = max(1, int(window_size))

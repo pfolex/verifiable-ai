@@ -1001,6 +1001,14 @@ _DOMAIN_BIN_KEYWORDS: Tuple[Tuple[Tuple[str, ...], Tuple[str, ...]], ...] = (
     (("pruned_toks", "keep_ratio", "prompt_compression", "dedup_saved", "overlap_rm"), ("prompt_compression",)),
     (("k_cands", "tie_break", "verifier_reranking", "alu_bonus", "top1_gain"), ("verifier_reranking",)),
     (("shard_sz_mb", "num_shards", "checkpoint_sharding", "safetensor_b", "lazy_map"), ("checkpoint_sharding",)),
+    (("ctx_512b", "q8_bytes_512b", "kv_streaming_512b", "tok_s_512b", "rope_512b"), ("kv_streaming_512b",)),
+    (("tool_calls_n", "arg_bind", "tool_use_planning", "fallback_id", "step_cap"), ("tool_use_planning",)),
+    (("ast_depth_n", "stmt_cnt", "code_synthesis_ast", "var_scope", "lint_clean"), ("code_synthesis_ast",)),
+    (("mod_pow", "fermat_phi", "math_olympiad_nt", "legendre_sym", "diophantine"), ("math_olympiad_nt",)),
+    (("crit_pass", "err_loc", "self_critique_loop", "format_fix", "alu_fix"), ("self_critique_loop",)),
+    (("arena_kb", "slab_cnt", "memory_arena_opt", "frag_pct", "zero_alloc"), ("memory_arena_opt",)),
+    (("moe_top2", "gate_logits", "sparse_moe_routing", "load_cv", "hot_bin"), ("sparse_moe_routing",)),
+    (("jobs_n", "lpt_tail", "ci_parallel_scaling", "omp_pin", "quiet_log"), ("ci_parallel_scaling",)),
 )
 
 
