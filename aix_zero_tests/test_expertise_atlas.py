@@ -19,15 +19,15 @@ from aix_zero.sme_shard_retriever import SMEShardRetriever, route_query_to_bins
 
 
 class ExpertiseAtlasTests(unittest.TestCase):
-    def test_one_thousand_skills_and_disjoint_splits(self) -> None:
-        self.assertEqual(len(DISCIPLINES), 100)
-        self.assertEqual(len(ALL_ATLAS_SKILLS), 1000)
-        train_rows = build_expertise_atlas_rows("train", count=2000, seed=202)
-        eval_rows = build_expertise_atlas_rows("heldout_eval", count=1000, seed=8888)
+    def test_one_thousand_forty_skills_and_disjoint_splits(self) -> None:
+        self.assertEqual(len(DISCIPLINES), 104)
+        self.assertEqual(len(ALL_ATLAS_SKILLS), 1040)
+        train_rows = build_expertise_atlas_rows("train", count=2080, seed=202)
+        eval_rows = build_expertise_atlas_rows("heldout_eval", count=1040, seed=8888)
         self.assertEqual({(r["discipline"], r["skill"]) for r in eval_rows}, set(ALL_ATLAS_SKILLS))
-        # Stratified eval_count=100 covers all 100 disciplines evenly
-        eval_100 = build_expertise_atlas_rows("heldout_eval", count=100, seed=8888)
-        self.assertEqual(len({r["discipline"] for r in eval_100}), 100)
+        # Stratified eval_count=104 covers all 104 disciplines evenly
+        eval_104 = build_expertise_atlas_rows("heldout_eval", count=104, seed=8888)
+        self.assertEqual(len({r["discipline"] for r in eval_104}), 104)
         from aix_zero.expertise_atlas import verify_atlas_candidate
         self.assertGreater(
             verify_atlas_candidate("m=6; a=4", "<think>6*4=24</think><ans>24</ans>", "physics_engineering"),
@@ -38,19 +38,19 @@ class ExpertiseAtlasTests(unittest.TestCase):
             self.assertNotIn(f"={tag}", train_text)
             self.assertNotIn(f'"{tag}"', train_text)
 
-    def test_seed_one_thousand_atlas_shards_and_memory_tools(self) -> None:
+    def test_seed_one_thousand_forty_atlas_shards_and_memory_tools(self) -> None:
         from aix_zero.sme_shard_retriever import compress_prompt_history, pack_context_shards
         from aix_zero.bpe_tokenizer import AIXSubwordTokenizer
 
         with tempfile.TemporaryDirectory() as tmp:
             db_path = Path(tmp) / "atlas.sqlite3"
             inserted = seed_expertise_atlas_shards(db_path)
-            self.assertEqual(inserted, 1000)
+            self.assertEqual(inserted, 1040)
             store = SMEShardRetriever(db_path)
             counts = store.list_shard_counts()
-            self.assertEqual(len(counts), 100)
-            self.assertEqual(sum(counts.values()), 1000)
-            self.assertEqual(len(store.list_disciplines()), 100)
+            self.assertEqual(len(counts), 104)
+            self.assertEqual(sum(counts.values()), 1040)
+            self.assertEqual(len(store.list_disciplines()), 104)
             self.assertEqual(store.deduplicate_all_shards(), 0)
             batch_res = store.batch_query_routed(["Compute nash payoff", "Check seismic strata"], top_k=2)
             self.assertEqual(batch_res[0]["routed_bins"], ["atlas_game_theory"])
@@ -78,12 +78,12 @@ class ExpertiseAtlasTests(unittest.TestCase):
             # #661: Synonym expansion maps "latency" -> "rtt"
             syn_hits = store.query("latency", shard_filters=["atlas_networking_http"], top_k=2)
             self.assertGreaterEqual(len(syn_hits), 1)
-            self.assertEqual(store.prune_old_records(max_per_shard=8), 100 * 2)
+            self.assertEqual(store.prune_old_records(max_per_shard=8), 104 * 2)
             self.assertEqual(store.compact_all_shards(), {"deduplicated": 0, "vacuumed": 1})
             self.assertGreater(store.estimate_sqlite_shard_disk_mb()["total_disk_mb"], 0.0)
             self.assertGreater(store.estimate_shard_compression_ratio()["raw_to_disk_ratio"], 0.0)
             from aix_zero.expertise_atlas import estimate_atlas_shard_footprint
-            self.assertEqual(estimate_atlas_shard_footprint(db_path)["skills"], 1000)
+            self.assertEqual(estimate_atlas_shard_footprint(db_path)["skills"], 1040)
             self.assertEqual(route_query_to_bins("Compute aix_self_optimize diff_scope_ok", store.list_shards()), ["atlas_aix_self_optimize"])
             self.assertEqual(route_query_to_bins("Compute kv_memory_math kv_1b_saved", store.list_shards()), ["atlas_kv_memory_math"])
             self.assertEqual(route_query_to_bins("Compute quantization_systems pack_nibble", store.list_shards()), ["atlas_quantization_systems"])
@@ -124,6 +124,10 @@ class ExpertiseAtlasTests(unittest.TestCase):
             self.assertIn("atlas_memory_arena_opt", route_query_to_bins("Compute slab_cnt frag_pct", store.list_shards()))
             self.assertEqual(route_query_to_bins("Compute moe_top2 hot_bin", store.list_shards()), ["atlas_sparse_moe_routing"])
             self.assertEqual(route_query_to_bins("Compute jobs_n omp_pin", store.list_shards()), ["atlas_ci_parallel_scaling"])
+            self.assertEqual(route_query_to_bins("Compute ctx_1t tb_saved_1t", store.list_shards()), ["atlas_kv_streaming_1t"])
+            self.assertEqual(route_query_to_bins("Compute humaneval_ok gpqa_acc", store.list_shards()), ["atlas_opus_benchmark_eval"])
+            self.assertEqual(route_query_to_bins("Compute merge_w fp16_bin", store.list_shards()), ["atlas_lora_adapter_fusion"])
+            self.assertEqual(route_query_to_bins("Compute delta_ci_s pass_streak", store.list_shards()), ["atlas_self_history_tracking"])
             self.assertEqual(route_query_to_bins("Compute automata_formal myhill_nerode", store.list_shards()), ["atlas_automata_formal"])
             self.assertIn("atlas_numerical_analysis", route_query_to_bins("Compute numerical_analysis horner_eval", store.list_shards()))
             self.assertIn("atlas_cryptography", route_query_to_bins("Compute caesar_shift xor_pad", store.list_shards()))
@@ -216,7 +220,7 @@ class ExpertiseAtlasTests(unittest.TestCase):
                     "--train-count",
                     "160",
                     "--eval-count",
-                    "100",
+                    "104",
                     "--eval-max-tokens",
                     "24",
                     "--fast-eval",
@@ -230,10 +234,10 @@ class ExpertiseAtlasTests(unittest.TestCase):
             )
             self.assertEqual(proc.returncode, 0, msg=proc.stderr)
             rep = json.loads(proc.stdout)
-            self.assertEqual(rep["skills_count"], 1000)
+            self.assertEqual(rep["skills_count"], 1040)
             from aix_zero.architecture import AIXZeroConfig, AIXZeroModel
             from aix_zero.bpe_tokenizer import AIXSubwordTokenizer
-            from aix_zero.expertise_atlas import evaluate_expertise_atlas, run_iterative_self_improvement, run_self_distillation_step, run_self_improve_curriculum, select_weakest_disciplines
+            from aix_zero.expertise_atlas import evaluate_expertise_atlas, run_iterative_self_improvement, run_self_distillation_step, run_self_improve_curriculum, select_weakest_disciplines, train_self_distilled_bin_loras
             m_tiny = AIXZeroModel(AIXZeroConfig(vocab_size=160, d_model=32, n_heads=4, n_kv_heads=2, d_ff=64, max_seq_len=128))
             tok_tiny = AIXSubwordTokenizer.train_from_texts(["m=2; a=3 <think>2*3=6</think><ans>6</ans>"], target_vocab_size=160)
             sd_res = run_self_distillation_step(m_tiny, tok_tiny, build_expertise_atlas_rows("train", count=2, seed=1), max_new_tokens=8, n_samples=1, steps=1)
@@ -246,6 +250,8 @@ class ExpertiseAtlasTests(unittest.TestCase):
             self.assertEqual(len(it_res["rounds"]), 1)
             cur_res = run_self_improve_curriculum(m_tiny, tok_tiny, weak[:1], steps=2)
             self.assertEqual(cur_res["steps"], 2)
+            sd_lora = train_self_distilled_bin_loras(m_tiny, tok_tiny, ["physics_engineering"], steps_per_bin=1, distill_steps=1)
+            self.assertIn("atlas_physics_engineering", sd_lora["bins"])
             self.assertTrue(rep["eval_before"].get("skipped"))
             self.assertEqual(set(rep["eval_after_alu"]["per_discipline"].keys()), set(DISCIPLINES))
             self.assertTrue(Path(rep["checkpoint_path"]).exists())

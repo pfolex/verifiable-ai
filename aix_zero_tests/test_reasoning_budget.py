@@ -211,6 +211,7 @@ class ReasoningBudgetTests(unittest.TestCase):
         from aix_zero.decoding_stages import (
             benchmark_batch_greedy_tok_per_sec,
             dequantize_past_kv_int8,
+            estimate_1t_kv_vs_fp32_tb,
             estimate_context_headroom,
             estimate_decode_speedup_vs_fp32,
             estimate_kv_bytes_per_token,
@@ -240,18 +241,19 @@ class ReasoningBudgetTests(unittest.TestCase):
             use_vocab_copy_head=True,
         )
         m = AIXZeroModel(cfg).eval()
-        m.extend_context(549755813888)
-        self.assertEqual(m.config.max_seq_len, 549755813888)
-        savings = estimate_kv_cache_savings(549755813888, cfg)
-        self.assertGreater(savings["compression_ratio"], 64000000000.0)
-        self.assertGreater(estimate_decode_speedup_vs_fp32(549755813888, cfg), 64000000000.0)
-        self.assertGreater(estimate_kv_ram_for_batch(549755813888, 8, cfg), 0.0)
-        self.assertGreater(estimate_tokens_per_mb_kv(549755813888, cfg)["tokens_per_mb"], 1000000000.0)
+        m.extend_context(1099511627776)
+        self.assertEqual(m.config.max_seq_len, 1099511627776)
+        savings = estimate_kv_cache_savings(1099511627776, cfg)
+        self.assertGreater(savings["compression_ratio"], 130000000000.0)
+        self.assertGreater(estimate_1t_kv_vs_fp32_tb(cfg)["fp32_unbounded_tb"], 100.0)
+        self.assertGreater(estimate_decode_speedup_vs_fp32(1099511627776, cfg), 130000000000.0)
+        self.assertGreater(estimate_kv_ram_for_batch(1099511627776, 8, cfg), 0.0)
+        self.assertGreater(estimate_tokens_per_mb_kv(1099511627776, cfg)["tokens_per_mb"], 1000000000.0)
         self.assertLess(estimate_kv_bytes_per_token(cfg, use_int8_kv=True), estimate_kv_bytes_per_token(cfg, use_int8_kv=False))
         self.assertGreater(estimate_prefill_eta_sec(1024, 512.0), 0.0)
         self.assertTrue(estimate_context_headroom(64.0, cfg)["fits_window"])
         self.assertGreater(benchmark_batch_greedy_tok_per_sec(m, [[1, 2, 3], [4, 5]], max_new_tokens=4)["tokens_per_sec"], 0.0)
-        self.assertLess(estimate_kv_cache_mb(549755813888, cfg, use_int8_kv=True), estimate_kv_cache_mb(549755813888, cfg, use_int8_kv=False))
+        self.assertLess(estimate_kv_cache_mb(1099511627776, cfg, use_int8_kv=True), estimate_kv_cache_mb(1099511627776, cfg, use_int8_kv=False))
         bg = m.generate_batch_greedy([[1, 2, 3], [4, 5]], max_new_tokens=4, use_int8_kv=True)
         self.assertEqual(len(bg), 2)
         pgb = m.prefill_and_generate_batch([[1, 2, 3], [4, 5]], max_new_tokens=3, chunk_size=2, use_int8_kv=True)

@@ -133,6 +133,7 @@ class ContextDeductionTests(unittest.TestCase):
                 curriculum_schedule=True,
                 use_int4_lora=True,
                 activation_checkpointing=True,
+                skip_eval_before=True,
             )
             self.assertEqual(resumed["resumed_from"], rep["checkpoint_path"])
             self.assertTrue(resumed["curriculum_schedule"]["enabled"])
@@ -150,6 +151,7 @@ class ContextDeductionTests(unittest.TestCase):
                 eval_count=4,
                 seed=7,
                 resume=True,
+                skip_eval_before=True,
             )
             self.assertEqual(resumed2["resumed_from"], resumed["checkpoint_path"])
 

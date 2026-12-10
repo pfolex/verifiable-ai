@@ -1009,6 +1009,10 @@ _DOMAIN_BIN_KEYWORDS: Tuple[Tuple[Tuple[str, ...], Tuple[str, ...]], ...] = (
     (("arena_kb", "slab_cnt", "memory_arena_opt", "frag_pct", "zero_alloc"), ("memory_arena_opt",)),
     (("moe_top2", "gate_logits", "sparse_moe_routing", "load_cv", "hot_bin"), ("sparse_moe_routing",)),
     (("jobs_n", "lpt_tail", "ci_parallel_scaling", "omp_pin", "quiet_log"), ("ci_parallel_scaling",)),
+    (("ctx_1t", "q8_bytes_1t", "kv_streaming_1t", "tb_saved_1t", "rope_1t"), ("kv_streaming_1t",)),
+    (("humaneval_ok", "gsm8k_acc", "opus_benchmark_eval", "gpqa_acc", "ifeval_fmt"), ("opus_benchmark_eval",)),
+    (("rank_r", "merge_w", "lora_adapter_fusion", "zero_missing", "fp16_bin"), ("lora_adapter_fusion",)),
+    (("delta_acc", "delta_ci_s", "self_history_tracking", "pass_streak", "hist_len"), ("self_history_tracking",)),
 )
 
 

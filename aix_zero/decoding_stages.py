@@ -442,6 +442,18 @@ def estimate_kv_ram_for_batch(
     return round(per_seq_mb * max(1, int(batch_size)), 4)
 
 
+def estimate_1t_kv_vs_fp32_tb(cfg: Any) -> Dict[str, Any]:
+    """Report terabytes of KV-cache RAM saved at 1,099,511,627,776 (1T) tokens (#845)."""
+    sav = estimate_kv_cache_savings(1099511627776, cfg)
+    fp32_tb = round(sav["fp32_unbounded_mb"] / (1024.0 * 1024.0), 4)
+    return {
+        "seq_len": 1099511627776,
+        "fp32_unbounded_tb": fp32_tb,
+        "int8_windowed_mb": sav["int8_windowed_mb"],
+        "compression_ratio": sav["compression_ratio"],
+    }
+
+
 def sliding_window_kv_trim(obj: Any, window_size: int) -> Any:
     """Trim 4D KV-cache tensors `[B, H, T, D]` to the most recent `window_size` tokens (#689)."""
     w = max(1, int(window_size))

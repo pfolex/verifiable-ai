@@ -394,6 +394,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_si.add_argument("--plan", action="store_true", help="Emit prioritized self-improvement roadmap (#816)")
     p_si.add_argument("--full", action="store_true", help="Run full closed-loop self-improvement pipeline (#824)")
     p_si.add_argument("--auto-apply-dry", action="store_true", help="Dry-run sandbox verification of top AST perf patches (#835)")
+    p_si.add_argument("--history", action="store_true", help="Summarize recorded self-improvement cycle history (#846)")
 
     p_scratch = sub.add_parser("train-scratch", help="Run reproducible random-initialized reasoning baseline (#448 / Goal #5)")
     p_scratch.add_argument("--output-dir", type=Path, default=Path("aix_zero/autopilot_state/scratch_baseline"))
@@ -1883,6 +1884,10 @@ def main(argv: Optional[List[str]] = None) -> int:
             from aix_zero.autonomous_self_edit import auto_apply_safe_perf_patches
 
             report["auto_apply_dry"] = auto_apply_safe_perf_patches(Path("."), max_files=2)
+        if bool(args.history):
+            from aix_zero.autonomous_self_edit import summarize_self_improve_history
+
+            report["self_improve_history"] = summarize_self_improve_history(ctrl.state_dir)
         print(json.dumps(report, indent=2))
         return 0
 

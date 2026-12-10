@@ -498,3 +498,27 @@ def auto_apply_safe_perf_patches(
         repo_root, candidates[: max(1, int(max_files))], state_dir=state_dir
     )
     return {"candidates": candidates[: max(1, int(max_files))], "batch": batch_rep}
+
+
+def record_self_improve_history(
+    state_dir: Path,
+    entry: Dict[str, Any],
+) -> Path:
+    """Append a timestamped self-improvement cycle record to `self_improve_history.jsonl` (#846)."""
+    s_dir = Path(state_dir)
+    s_dir.mkdir(parents=True, exist_ok=True)
+    hist_path = s_dir / "self_improve_history.jsonl"
+    rec = {"recorded_at_utc": datetime.now(timezone.utc).isoformat(), **entry}
+    with hist_path.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(rec, ensure_ascii=True) + "\n")
+    return hist_path
+
+
+def summarize_self_improve_history(state_dir: Path) -> Dict[str, Any]:
+    """Summarize logged self-improvement cycles from `self_improve_history.jsonl` (#846)."""
+    hist_path = Path(state_dir) / "self_improve_history.jsonl"
+    if not hist_path.is_file():
+        return {"cycles": 0, "latest": None}
+    lines = [ln.strip() for ln in hist_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    parsed = [json.loads(ln) for ln in lines]
+    return {"cycles": len(parsed), "latest": parsed[-1] if parsed else None}

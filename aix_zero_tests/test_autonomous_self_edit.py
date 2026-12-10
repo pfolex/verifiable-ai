@@ -14,8 +14,10 @@ from aix_zero.autonomous_self_edit import (
     propose_benchmark_gated_self_edit,
     propose_perf_patch_from_findings,
     prune_old_proposals,
+    record_self_improve_history,
     run_autonomous_self_improve_cycle,
     run_full_self_improve_pipeline,
+    summarize_self_improve_history,
     synthesize_self_edit_diff,
 )
 
@@ -141,6 +143,8 @@ class AutonomousSelfEditTests(unittest.TestCase):
             self.assertGreaterEqual(full_rep["plan_steps"], 1)
             dry_rep = auto_apply_safe_perf_patches(repo_real, max_files=1, state_dir=root / "state")
             self.assertEqual(dry_rep["batch"]["checked"], 1)
+            record_self_improve_history(root / "state", {"cycle": 1, "wall_sec": 42.0})
+            self.assertEqual(summarize_self_improve_history(root / "state")["cycles"], 1)
 
 
 if __name__ == "__main__":

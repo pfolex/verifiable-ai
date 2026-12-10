@@ -910,3 +910,13 @@ def estimate_peak_training_ram_mb(
         "activations_mb": round(acts_mb, 3),
         "estimated_peak_mb": round(weights_mb + adamw_mb + acts_mb, 3),
     }
+
+
+def estimate_lora_merge_savings_mb(bank: BinLoRAAdapterBank) -> Dict[str, float]:
+    """Report RAM saved when folding a LoRA adapter vs holding separate cached bins (#851)."""
+    rep = estimate_lora_bank_mb(bank)
+    return {
+        "separate_bins_mb": rep["cached_ram_mb"],
+        "merged_overhead_mb": 0.0,
+        "saved_mb": rep["cached_ram_mb"],
+    }

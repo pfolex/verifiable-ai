@@ -129,6 +129,10 @@ DISCIPLINES: Tuple[str, ...] = (
     "memory_arena_opt",
     "sparse_moe_routing",
     "ci_parallel_scaling",
+    "kv_streaming_1t",
+    "opus_benchmark_eval",
+    "lora_adapter_fusion",
+    "self_history_tracking",
 )
 
 # 10 distinct verifiable skills per discipline = 80 total skills (#605)
@@ -532,6 +536,22 @@ ATLAS_SKILLS: Dict[str, Tuple[str, ...]] = {
     "ci_parallel_scaling": (
         "jobs_n", "lpt_tail", "cum_s", "wall_s", "speedup_pct",
         "omp_pin", "fast_set", "quiet_log", "json_rep", "pass_all",
+    ),
+    "kv_streaming_1t": (
+        "ctx_1t", "q8_bytes_1t", "win_1t", "tok_s_1t", "rope_1t",
+        "chunk_1t", "trim_1t", "cap_1t", "tb_saved_1t", "batch_1t",
+    ),
+    "opus_benchmark_eval": (
+        "humaneval_ok", "gsm8k_acc", "mmlu_score", "arc_score", "bbh_acc",
+        "math_lvl5", "mbpp_pass", "ifeval_fmt", "gpqa_acc", "swe_pass",
+    ),
+    "lora_adapter_fusion": (
+        "rank_r", "alpha_s", "merge_w", "ram_kb", "fp16_bin",
+        "lru_evict", "zero_missing", "cosine_lr", "grad_clip_n", "bin_count",
+    ),
+    "self_history_tracking": (
+        "delta_acc", "delta_loss", "delta_ci_s", "cycle_n", "hist_len",
+        "ast_drop", "pass_streak", "best_wall_s", "best_acc", "trend_ok",
     ),
 }
 
@@ -1722,6 +1742,42 @@ def build_expertise_atlas_rows(
             comp = f"<think>ci:{cpu_t}//{j_n}={ans}</think><ans>{ans}</ans>"
             gold = str(ans)
 
+        elif disc == "kv_streaming_1t":
+            win = rng.randint(16, 64)
+            layers = rng.randint(2, 6)
+            ans = win * layers
+            ctx = f"[SME_SHARD_CONTEXT]\n- (KV1T): win={win}; layers={layers}; slots=win*layers\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:KV1T({skill}): Total slots?"
+            comp = f"<think>kv1t:{win}*{layers}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "opus_benchmark_eval":
+            passed = rng.randint(20, 80)
+            tot = passed + rng.randint(5, 20)
+            ans = (passed * 100) // tot
+            ctx = f"[SME_SHARD_CONTEXT]\n- (OpusBench): passed={passed}; total={tot}; pct=(passed*100)//total\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:OpusBench({skill}): Pass pct?"
+            comp = f"<think>opus:{passed}*100={passed*100};{passed*100}//{tot}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "lora_adapter_fusion":
+            r_k = rng.choice([4, 8])
+            dim = rng.randint(16, 64)
+            ans = r_k * dim * 2
+            ctx = f"[SME_SHARD_CONTEXT]\n- (LoRAFusion): r={r_k}; dim={dim}; params=r*dim*2\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:LoRAFusion({skill}): Adapter params?"
+            comp = f"<think>lora:{r_k}*{dim}={r_k*dim};{r_k*dim}*2={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "self_history_tracking":
+            prev_s = rng.randint(40, 100)
+            cur_s = rng.randint(20, prev_s - 5)
+            ans = prev_s - cur_s
+            ctx = f"[SME_SHARD_CONTEXT]\n- (SelfHist): prev={prev_s}; cur={cur_s}; saved=prev-cur\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:SelfHist({skill}): Seconds saved?"
+            comp = f"<think>hist:{prev_s}-{cur_s}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
         else:
             # finance_ops: 2-step ';' ALU traces
             p = rng.randint(10, 28)
@@ -2253,3 +2309,22 @@ def estimate_atlas_shard_footprint(db_path: Path) -> Dict[str, Any]:
         "skills": len(ALL_ATLAS_SKILLS),
         "disk_mb": disk["total_disk_mb"],
     }
+
+
+def train_self_distilled_bin_loras(
+    model: AIXZeroModel,
+    tokenizer: AIXSubwordTokenizer,
+    disciplines: Sequence[str],
+    *,
+    steps_per_bin: int = 4,
+    distill_steps: int = 1,
+    seed: int = 202,
+) -> Dict[str, Any]:
+    """Combine reflexion self-distillation with per-discipline int4-LoRA specialist cartridges (#847)."""
+    rows = [
+        r for r in build_expertise_atlas_rows("train", count=len(ALL_ATLAS_SKILLS), seed=int(seed))
+        if r["discipline"] in set(disciplines)
+    ][: max(1, len(disciplines))]
+    distill_rep = run_self_distillation_step(model, tokenizer, rows, max_new_tokens=12, n_samples=1, steps=int(distill_steps))
+    lora_rep = train_atlas_bin_loras(model, tokenizer, disciplines, steps_per_bin=int(steps_per_bin), seed=int(seed))
+    return {"self_distillation": distill_rep, "bins": lora_rep["bins"], "bank": lora_rep["bank"]}

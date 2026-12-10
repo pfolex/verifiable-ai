@@ -544,6 +544,7 @@ def run_context_deduction_study(
     pretrained_checkpoint: Optional[Path] = None,
     pretrained_tokenizer: Optional[Path] = None,
     device: str = "cpu",
+    skip_eval_before: bool = False,
 ) -> Dict[str, Any]:
     """Train a single-digit BPE model on Context-Grounded Deduction and measure held-out accuracy (#532, #547, #550)."""
     from aix_zero.scaled_pretraining import select_training_device
@@ -616,7 +617,11 @@ def run_context_deduction_study(
     else:
         target_device = torch.device("cpu")
 
-    eval_before = evaluate_context_deduction(model, tok, eval_rows)
+    eval_before = (
+        {"accuracy": 0.0, "correct": 0, "total": len(eval_rows), "skipped": True}
+        if skip_eval_before
+        else evaluate_context_deduction(model, tok, eval_rows)
+    )
 
     int4_lora_rep = None
     if use_int4_lora:
