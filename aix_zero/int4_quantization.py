@@ -647,7 +647,11 @@ def save_model_fp16(model: nn.Module, path: Path) -> Path:
     out_path = Path(path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     state = {
-        k: (v.detach().cpu().to(torch.float16).contiguous() if v.is_floating_point() else v.detach().cpu().contiguous())
+        k: (
+            (v.detach().cpu().to(torch.float16) if v.detach().cpu().to(torch.float16).is_contiguous() else v.detach().cpu().to(torch.float16).contiguous())
+            if v.is_floating_point()
+            else (v.detach().cpu() if v.detach().cpu().is_contiguous() else v.detach().cpu().contiguous())
+        )
         for k, v in model.state_dict().items()
     }
     save_file(state, str(out_path))

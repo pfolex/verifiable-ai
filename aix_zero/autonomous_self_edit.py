@@ -456,3 +456,25 @@ def explain_self_improvement_plan(
         "ast_findings": rec_rep["indexed"]["findings"],
         "plan": steps,
     }
+
+
+def run_full_self_improve_pipeline(
+    repo_root: Path,
+    model: Any,
+    tokenizer: Any,
+    eval_report: Dict[str, Any],
+    *,
+    state_dir: Optional[Path] = None,
+    db_path: Optional[Path] = None,
+) -> Dict[str, Any]:
+    """Run full closed-loop self-improvement: AST plan + perf-batch + self-distill + pruning (#824)."""
+    plan = explain_self_improvement_plan(repo_root, db_path=db_path, top_k=5)
+    cycle = run_autonomous_self_improve_cycle(
+        model, tokenizer, eval_report, state_dir=state_dir, top_k_weak=2, distill_steps=1
+    )
+    return {
+        "plan_steps": plan["total_steps"],
+        "ast_findings": plan["ast_findings"],
+        "weakest_disciplines": cycle["weakest_disciplines"],
+        "proposals_pruned": cycle["proposals_pruned"],
+    }

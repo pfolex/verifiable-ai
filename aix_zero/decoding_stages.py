@@ -424,6 +424,12 @@ def estimate_kv_bytes_per_token(cfg: Any, *, use_int8_kv: bool = True) -> int:
     return 2 * n_layers * n_kv_heads * head_dim * bytes_per_elem
 
 
+def estimate_decode_speedup_vs_fp32(seq_len: int, cfg: Any) -> float:
+    """Estimate memory-bandwidth speedup of O(W) + int8 KV over unbounded FP32 KV (#830)."""
+    sav = estimate_kv_cache_savings(seq_len, cfg)
+    return float(sav["compression_ratio"])
+
+
 def sliding_window_kv_trim(obj: Any, window_size: int) -> Any:
     """Trim 4D KV-cache tensors `[B, H, T, D]` to the most recent `window_size` tokens (#689)."""
     w = max(1, int(window_size))

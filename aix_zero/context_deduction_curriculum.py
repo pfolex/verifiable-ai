@@ -215,6 +215,7 @@ def _extract_ans(text: str) -> str:
     return text.strip()
 
 
+@torch.inference_mode()
 def evaluate_context_deduction(
     model: AIXZeroModel,
     tokenizer: AIXSubwordTokenizer,

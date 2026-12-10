@@ -14,6 +14,7 @@ from aix_zero.autonomous_self_edit import (
     propose_perf_patch_from_findings,
     prune_old_proposals,
     run_autonomous_self_improve_cycle,
+    run_full_self_improve_pipeline,
     synthesize_self_edit_diff,
 )
 
@@ -135,6 +136,8 @@ class AutonomousSelfEditTests(unittest.TestCase):
             self.assertEqual(batch_res["accepted"], 1)
             plan_rep = explain_self_improvement_plan(repo_real, db_path=Path(tmp) / "plan.sqlite3", top_k=3)
             self.assertGreaterEqual(plan_rep["total_steps"], 1)
+            full_rep = run_full_self_improve_pipeline(repo_real, m_si, tok_si, {"per_discipline": {"physics_engineering": {"accuracy": 0.0, "total": 2}}}, state_dir=root / "state", db_path=Path(tmp) / "full.sqlite3")
+            self.assertGreaterEqual(full_rep["plan_steps"], 1)
 
 
 if __name__ == "__main__":

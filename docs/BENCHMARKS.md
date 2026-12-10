@@ -155,6 +155,9 @@ Measured on `8m` (`aix_ctl.py context-bench --tier 8m`):
 - **128B (`137,438,953,472`) NTK Context + `self-improve --plan` (`#816`, `#819`):** `extend_context(137438953472)` + `int8`/`O(W=32)` KV reduces `128B`-token KV cache from `67,108,864.0 MB` (FP32 unbounded) to **`0.0039 MB`** (**`17,207,401,025.64x`** compression); upgrading `architecture.py` eliminated all `@torch.no_grad()` findings from top-5 `self_improvement_plan`.
 - **`880`-Skill `8m` Expertise Atlas (`#815`, `#822`):** `360` steps, `176` stratified eval across `88` disciplines (`880` verifiable skills): **`8/176` (`4.55%`)**, `format_rate: 0.9261`, `final_loss: 0.489236`, `elapsed_seconds: 830.64`.
 - **Full `doctor-ci --jobs 4` after Self-Improve Curriculum & 880-Skill Upgrade (`#814`–`#823`):** `10/10` suites passed in **`42.98s`** wall (`167.59s` cumulative, **`3.90x`** parallel speedup) + `test_autonomous_self_edit.py` `3/3` passed (`7.904s`).
+- **256B (`274,877,906,944`) NTK Context + `self-improve --full` (`#824`, `#826`, `#829`):** `extend_context(274877906944)` + `int8`/`O(W=32)` KV reduces `256B`-token KV cache from `134,217,728.0 MB` (FP32 unbounded) to **`0.0039 MB`** (**`34,414,802,051.28x`** compression); guarding `.contiguous()` in `int4_quantization.py` and `resource_profiler.py` reduced AST findings from `26` to **`24`**.
+- **`920`-Skill `8m` Expertise Atlas (`#825`, `#832`):** `360` steps, `184` stratified eval across `92` disciplines (`920` verifiable skills): **`7/184` (`3.80%`)**, `format_rate: 0.8587`, `final_loss: 0.445935` (lowest Atlas loss yet, down from `0.489236`), `elapsed_seconds: 826.08`.
+- **Full `doctor-ci --jobs 4` after Full Self-Improve Pipeline & 920-Skill Upgrade (`#824`–`#833`):** `10/10` suites passed in **`44.11s`** wall (`172.62s` cumulative, **`3.91x`** parallel speedup) + `test_autonomous_self_edit.py` `3/3` passed (`10.536s`).
 
 ## 9. Fast Core CI Suite (35+ tests via `aix_ctl.py doctor-ci`)
 

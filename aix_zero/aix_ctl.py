@@ -391,6 +391,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_si.add_argument("--auto-propose", type=str, default=None, help="Target aix_zero/*.py file for automated perf-patch synthesis (#794)")
     p_si.add_argument("--auto-batch", action="store_true", help="Batch-verify perf patches across candidate aix_zero modules (#804)")
     p_si.add_argument("--plan", action="store_true", help="Emit prioritized self-improvement roadmap (#816)")
+    p_si.add_argument("--full", action="store_true", help="Run full closed-loop self-improvement pipeline (#824)")
 
     p_scratch = sub.add_parser("train-scratch", help="Run reproducible random-initialized reasoning baseline (#448 / Goal #5)")
     p_scratch.add_argument("--output-dir", type=Path, default=Path("aix_zero/autopilot_state/scratch_baseline"))
@@ -1860,6 +1861,17 @@ def main(argv: Optional[List[str]] = None) -> int:
             with tempfile.TemporaryDirectory() as tmp_pl:
                 report["self_improvement_plan"] = explain_self_improvement_plan(
                     Path("."), db_path=Path(tmp_pl) / "plan_sme.sqlite3", top_k=5
+                )
+        if bool(args.full):
+            import tempfile
+            from aix_zero.autonomous_self_edit import run_full_self_improve_pipeline
+            from aix_zero.bpe_tokenizer import AIXSubwordTokenizer
+
+            tok_f = AIXSubwordTokenizer.train_from_texts(["m=2; a=3 <think>2*3=6</think><ans>6</ans>"], target_vocab_size=256)
+            fake_eval = {"per_discipline": {d: {"accuracy": 0.0, "total": 2} for d in DISCIPLINES[:4]}}
+            with tempfile.TemporaryDirectory() as tmp_fl:
+                report["full_pipeline"] = run_full_self_improve_pipeline(
+                    Path("."), m, tok_f, fake_eval, db_path=Path(tmp_fl) / "full_sme.sqlite3"
                 )
         print(json.dumps(report, indent=2))
         return 0

@@ -117,6 +117,10 @@ DISCIPLINES: Tuple[str, ...] = (
     "attention_mechanisms",
     "kv_streaming_128b",
     "compiler_vectorization",
+    "kv_streaming_256b",
+    "prompt_compression",
+    "verifier_reranking",
+    "checkpoint_sharding",
 )
 
 # 10 distinct verifiable skills per discipline = 80 total skills (#605)
@@ -472,6 +476,22 @@ ATLAS_SKILLS: Dict[str, Tuple[str, ...]] = {
     "compiler_vectorization": (
         "simd_width", "unroll_fac", "loop_trip", "align_bytes", "vec_lanes",
         "fma_ops", "stride_one", "mask_tail", "reg_pressure", "ilp_chains",
+    ),
+    "kv_streaming_256b": (
+        "ctx_256b", "q8_bytes_256b", "win_256b", "tok_s_256b", "rope_256b",
+        "chunk_256b", "trim_256b", "cap_256b", "eos_256b", "batch_256b",
+    ),
+    "prompt_compression": (
+        "ctx_toks", "pruned_toks", "keep_ratio", "dedup_saved", "shard_pack",
+        "trim_hist", "budget_fit", "rank_drop", "overlap_rm", "pack_eff",
+    ),
+    "verifier_reranking": (
+        "k_cands", "pass_cnt", "tie_break", "best_score", "alu_bonus",
+        "ast_bonus", "vote_sum", "rerank_ms", "self_cons", "top1_gain",
+    ),
+    "checkpoint_sharding": (
+        "shard_sz_mb", "num_shards", "io_mb_s", "load_ms", "safetensor_b",
+        "fp16_disk", "int4_disk", "lazy_map", "crc_ok", "resume_ms",
     ),
 }
 
@@ -1553,6 +1573,42 @@ def build_expertise_atlas_rows(
             ctx = f"[SME_SHARD_CONTEXT]\n- (VecOpt): trip={trip}; lanes={lanes}; iters=trip//lanes\n[/SME_SHARD_CONTEXT]"
             prompt = f"{ctx}\nQ:VecOpt({skill}): Vector iters?"
             comp = f"<think>vec:{trip}//{lanes}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "kv_streaming_256b":
+            win = rng.randint(16, 64)
+            layers = rng.randint(2, 5)
+            ans = win * layers
+            ctx = f"[SME_SHARD_CONTEXT]\n- (KV256B): win={win}; layers={layers}; slots=win*layers\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:KV256B({skill}): Total slots?"
+            comp = f"<think>kv256b:{win}*{layers}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "prompt_compression":
+            raw_t = rng.randint(40, 100)
+            pruned = rng.randint(10, 30)
+            ans = raw_t - pruned
+            ctx = f"[SME_SHARD_CONTEXT]\n- (PromptComp): raw={raw_t}; pruned={pruned}; kept=raw-pruned\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:PromptComp({skill}): Kept tokens?"
+            comp = f"<think>comp:{raw_t}-{pruned}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "verifier_reranking":
+            k_c = rng.randint(4, 12)
+            fail_c = rng.randint(1, 3)
+            ans = k_c - fail_c
+            ctx = f"[SME_SHARD_CONTEXT]\n- (Rerank): k={k_c}; failed={fail_c}; passed=k-failed\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:Rerank({skill}): Passed candidates?"
+            comp = f"<think>rerank:{k_c}-{fail_c}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "checkpoint_sharding":
+            tot_mb = rng.randint(32, 128)
+            n_sh = rng.choice([2, 4, 8])
+            ans = tot_mb // n_sh
+            ctx = f"[SME_SHARD_CONTEXT]\n- (CkptShard): total={tot_mb}; shards={n_sh}; per_shard=total//shards\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:CkptShard({skill}): Shard MB?"
+            comp = f"<think>ckpt:{tot_mb}//{n_sh}={ans}</think><ans>{ans}</ans>"
             gold = str(ans)
 
         else:

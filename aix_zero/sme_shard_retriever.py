@@ -453,6 +453,21 @@ class SMEShardRetriever:
             "total_disk_mb": round((main_b + wal_b) / mib, 4),
         }
 
+    def estimate_shard_compression_ratio(self) -> Dict[str, float]:
+        """Compare raw fact text bytes against SQLite+WAL disk bytes (#831)."""
+        with self._connect() as conn:
+            raw_b = int(
+                conn.execute(
+                    "SELECT COALESCE(SUM(LENGTH(title) + LENGTH(body) + LENGTH(shard_id)), 0) FROM sme_records"
+                ).fetchone()[0]
+            )
+        disk_b = max(1, int(self.estimate_sqlite_shard_disk_mb()["total_disk_mb"] * 1024.0 * 1024.0))
+        return {
+            "raw_text_bytes": float(raw_b),
+            "disk_bytes": float(disk_b),
+            "raw_to_disk_ratio": round(raw_b / float(disk_b), 4),
+        }
+
     def index_aix_codebase_shards(self, repo_root: Path, *, max_files: int = 80) -> Dict[str, int]:
         """AST-index `aix_zero/*.py` architecture, functions, and perf anti-patterns into SME shards (#784)."""
         import ast
@@ -543,6 +558,21 @@ class SMEShardRetriever:
             "db_mb": round(main_b / mib, 4),
             "wal_mb": round(wal_b / mib, 4),
             "total_disk_mb": round((main_b + wal_b) / mib, 4),
+        }
+
+    def estimate_shard_compression_ratio(self) -> Dict[str, float]:
+        """Compare raw fact text bytes against SQLite+WAL disk bytes (#831)."""
+        with self._connect() as conn:
+            raw_b = int(
+                conn.execute(
+                    "SELECT COALESCE(SUM(LENGTH(title) + LENGTH(body) + LENGTH(shard_id)), 0) FROM sme_records"
+                ).fetchone()[0]
+            )
+        disk_b = max(1, int(self.estimate_sqlite_shard_disk_mb()["total_disk_mb"] * 1024.0 * 1024.0))
+        return {
+            "raw_text_bytes": float(raw_b),
+            "disk_bytes": float(disk_b),
+            "raw_to_disk_ratio": round(raw_b / float(disk_b), 4),
         }
 
     def index_aix_codebase_shards(self, repo_root: Path, *, max_files: int = 80) -> Dict[str, int]:
@@ -967,6 +997,10 @@ _DOMAIN_BIN_KEYWORDS: Tuple[Tuple[Tuple[str, ...], Tuple[str, ...]], ...] = (
     (("gqa_ratio", "flash_tile", "attention_mechanisms", "sdpa_mem", "qk_dot"), ("attention_mechanisms",)),
     (("ctx_128b", "q8_bytes_128b", "kv_streaming_128b", "tok_s_128b", "rope_128b"), ("kv_streaming_128b",)),
     (("simd_width", "unroll_fac", "compiler_vectorization", "vec_lanes", "fma_ops"), ("compiler_vectorization",)),
+    (("ctx_256b", "q8_bytes_256b", "kv_streaming_256b", "tok_s_256b", "rope_256b"), ("kv_streaming_256b",)),
+    (("pruned_toks", "keep_ratio", "prompt_compression", "dedup_saved", "overlap_rm"), ("prompt_compression",)),
+    (("k_cands", "tie_break", "verifier_reranking", "alu_bonus", "top1_gain"), ("verifier_reranking",)),
+    (("shard_sz_mb", "num_shards", "checkpoint_sharding", "safetensor_b", "lazy_map"), ("checkpoint_sharding",)),
 )
 
 

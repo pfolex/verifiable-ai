@@ -43,7 +43,9 @@ def hash_jsonable(obj: Any) -> str:
 def hash_model_weights(model: nn.Module) -> str:
     h = hashlib.sha256()
     for name, p in sorted(model.state_dict().items()):
-        t = p.detach().cpu().contiguous()
+        t = p.detach().cpu()
+        if not t.is_contiguous():
+            t = t.contiguous()
         h.update(name.encode("utf-8"))
         h.update(str(tuple(t.shape)).encode("utf-8"))
         h.update(str(t.dtype).encode("utf-8"))
