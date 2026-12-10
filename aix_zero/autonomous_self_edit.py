@@ -342,3 +342,42 @@ def run_autonomous_self_improve_cycle(
         "self_distillation": distill_rep,
         "proposals_pruned": pruned,
     }
+
+
+def generate_codebase_recommendations(
+    repo_root: Path,
+    *,
+    db_path: Optional[Path] = None,
+    top_k: int = 5,
+) -> Dict[str, Any]:
+    """Index `aix_zero/*.py` into SME shards and emit ranked codebase improvement recommendations (#785)."""
+    from aix_zero.sme_shard_retriever import SMEShardRetriever
+
+    root = Path(repo_root).resolve()
+    target_db = Path(db_path) if db_path is not None else (root / "aix_zero/autopilot_state/codebase_sme.sqlite3")
+    store = SMEShardRetriever(target_db)
+    idx_rep = store.index_aix_codebase_shards(root)
+    perf_hits = store.query("inference_mode contiguous WAL", shard_filters=["codebase_perf"], top_k=int(top_k))
+    recs: List[Dict[str, Any]] = [
+        {"title": h["title"], "recommendation": h["body"], "score": round(float(h.get("score", 0.0)), 4)}
+        for h in perf_hits
+    ]
+    timings_p = root / ".aix_ci_timings.json"
+    if timings_p.is_file():
+        try:
+            timings = json.loads(timings_p.read_text(encoding="utf-8"))
+            for suite, sec in sorted(timings.items(), key=lambda kv: float(kv[1]), reverse=True)[:2]:
+                recs.append(
+                    {
+                        "title": f"CI straggler: {suite} ({float(sec):.2f}s)",
+                        "recommendation": "Use batched inference_mode rollouts or smaller deterministic smoke budgets",
+                        "score": round(float(sec), 2),
+                    }
+                )
+        except Exception:
+            pass
+    return {
+        "indexed": idx_rep,
+        "disk_mb": store.estimate_sqlite_shard_disk_mb(),
+        "recommendations": recs[: max(1, int(top_k))],
+    }

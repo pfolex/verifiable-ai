@@ -849,3 +849,18 @@ class BinLoRAAdapterBank:
 
     def cached_bins(self) -> List[str]:
         return sorted(self._bins.keys())
+
+
+def estimate_lora_bank_mb(bank: BinLoRAAdapterBank) -> Dict[str, float]:
+    """Report total in-memory MiB across cached LoRA bins in a BinLoRAAdapterBank (#791)."""
+    total_bytes = 0
+    for name in bank.cached_bins():
+        state = bank._bins.get(name, {})
+        for t in state.values():
+            if isinstance(t, torch.Tensor):
+                total_bytes += t.numel() * t.element_size()
+    return {
+        "cached_bins": float(len(bank.cached_bins())),
+        "total_bins": float(len(bank.list_bins())),
+        "cached_ram_mb": round(total_bytes / (1024.0 * 1024.0), 4),
+    }

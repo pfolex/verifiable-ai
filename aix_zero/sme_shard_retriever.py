@@ -441,6 +441,71 @@ class SMEShardRetriever:
             conn.execute("VACUUM")
         return {"deduplicated": removed, "vacuumed": 1}
 
+    def estimate_sqlite_shard_disk_mb(self) -> Dict[str, float]:
+        """Report SQLite shard database + WAL disk footprint in MiB (#791)."""
+        mib = 1024.0 * 1024.0
+        main_b = self.db_path.stat().st_size if self.db_path.is_file() else 0
+        wal_p = Path(f"{self.db_path}-wal")
+        wal_b = wal_p.stat().st_size if wal_p.is_file() else 0
+        return {
+            "db_mb": round(main_b / mib, 4),
+            "wal_mb": round(wal_b / mib, 4),
+            "total_disk_mb": round((main_b + wal_b) / mib, 4),
+        }
+
+    def index_aix_codebase_shards(self, repo_root: Path, *, max_files: int = 80) -> Dict[str, int]:
+        """AST-index `aix_zero/*.py` architecture, functions, and perf anti-patterns into SME shards (#784)."""
+        import ast
+
+        root = Path(repo_root)
+        aix_dir = root / "aix_zero"
+        if not aix_dir.is_dir():
+            return {"files_indexed": 0, "records_added": 0, "findings": 0}
+        records: List[Dict[str, str]] = []
+        findings = 0
+        files = sorted(aix_dir.glob("*.py"))[: max(1, int(max_files))]
+        for py_path in files:
+            src = py_path.read_text(encoding="utf-8", errors="replace")
+            rel = str(py_path.relative_to(root))
+            n_lines = len(src.splitlines())
+            funcs: List[str] = []
+            try:
+                tree = ast.parse(src)
+                for node in ast.walk(tree):
+                    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                        funcs.append(node.name)
+            except SyntaxError:
+                pass
+            records.append(
+                {
+                    "shard_id": "codebase_arch",
+                    "record_id": f"arch_{py_path.stem}",
+                    "title": f"{rel} ({n_lines} lines)",
+                    "body": f"Module {rel}: {len(funcs)} functions ({', '.join(funcs[:12])}).",
+                    "source": "codebase_ast",
+                }
+            )
+            hints: List[str] = []
+            if "@torch.no_grad()" in src:
+                hints.append("replace @torch.no_grad() with @torch.inference_mode() for lower CPU overhead")
+            if ".contiguous()" in src and ".is_contiguous()" not in src:
+                hints.append("guard .contiguous() with .is_contiguous() to avoid redundant copies")
+            if "sqlite3.connect(" in src and "journal_mode=WAL" not in src:
+                hints.append("enable PRAGMA journal_mode=WAL and synchronous=NORMAL for faster SQLite I/O")
+            if hints:
+                findings += len(hints)
+                records.append(
+                    {
+                        "shard_id": "codebase_perf",
+                        "record_id": f"perf_{py_path.stem}",
+                        "title": f"Perf opportunities in {rel}",
+                        "body": "; ".join(hints),
+                        "source": "codebase_ast",
+                    }
+                )
+        added = self.add_records(records)
+        return {"files_indexed": len(files), "records_added": added, "findings": findings}
+
     def prune_old_records(self, *, max_per_shard: int = 200) -> int:
         """Keep at most `max_per_shard` newest records per `shard_id` (#687)."""
         cap = max(1, int(max_per_shard))
@@ -465,6 +530,71 @@ class SMEShardRetriever:
             conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
             conn.execute("VACUUM")
         return {"deduplicated": removed, "vacuumed": 1}
+
+    def estimate_sqlite_shard_disk_mb(self) -> Dict[str, float]:
+        """Report SQLite shard database + WAL disk footprint in MiB (#791)."""
+        mib = 1024.0 * 1024.0
+        main_b = self.db_path.stat().st_size if self.db_path.is_file() else 0
+        wal_p = Path(f"{self.db_path}-wal")
+        wal_b = wal_p.stat().st_size if wal_p.is_file() else 0
+        return {
+            "db_mb": round(main_b / mib, 4),
+            "wal_mb": round(wal_b / mib, 4),
+            "total_disk_mb": round((main_b + wal_b) / mib, 4),
+        }
+
+    def index_aix_codebase_shards(self, repo_root: Path, *, max_files: int = 80) -> Dict[str, int]:
+        """AST-index `aix_zero/*.py` architecture, functions, and perf anti-patterns into SME shards (#784)."""
+        import ast
+
+        root = Path(repo_root)
+        aix_dir = root / "aix_zero"
+        if not aix_dir.is_dir():
+            return {"files_indexed": 0, "records_added": 0, "findings": 0}
+        records: List[Dict[str, str]] = []
+        findings = 0
+        files = sorted(aix_dir.glob("*.py"))[: max(1, int(max_files))]
+        for py_path in files:
+            src = py_path.read_text(encoding="utf-8", errors="replace")
+            rel = str(py_path.relative_to(root))
+            n_lines = len(src.splitlines())
+            funcs: List[str] = []
+            try:
+                tree = ast.parse(src)
+                for node in ast.walk(tree):
+                    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                        funcs.append(node.name)
+            except SyntaxError:
+                pass
+            records.append(
+                {
+                    "shard_id": "codebase_arch",
+                    "record_id": f"arch_{py_path.stem}",
+                    "title": f"{rel} ({n_lines} lines)",
+                    "body": f"Module {rel}: {len(funcs)} functions ({', '.join(funcs[:12])}).",
+                    "source": "codebase_ast",
+                }
+            )
+            hints: List[str] = []
+            if "@torch.no_grad()" in src:
+                hints.append("replace @torch.no_grad() with @torch.inference_mode() for lower CPU overhead")
+            if ".contiguous()" in src and ".is_contiguous()" not in src:
+                hints.append("guard .contiguous() with .is_contiguous() to avoid redundant copies")
+            if "sqlite3.connect(" in src and "journal_mode=WAL" not in src:
+                hints.append("enable PRAGMA journal_mode=WAL and synchronous=NORMAL for faster SQLite I/O")
+            if hints:
+                findings += len(hints)
+                records.append(
+                    {
+                        "shard_id": "codebase_perf",
+                        "record_id": f"perf_{py_path.stem}",
+                        "title": f"Perf opportunities in {rel}",
+                        "body": "; ".join(hints),
+                        "source": "codebase_ast",
+                    }
+                )
+        added = self.add_records(records)
+        return {"files_indexed": len(files), "records_added": added, "findings": findings}
 
     def list_disciplines(self) -> List[str]:
         """Return atlas discipline names extracted from `atlas_<disc>` shard IDs (#691)."""
@@ -817,6 +947,10 @@ _DOMAIN_BIN_KEYWORDS: Tuple[Tuple[Tuple[str, ...], Tuple[str, ...]], ...] = (
     (("early_stop_ok", "vote_margin", "reasoning_budget_opt", "tier_deduce", "eff_tok_acc"), ("reasoning_budget_opt",)),
     (("alu_steps", "ground_ratio", "symbolic_verification", "tag_balance", "syntax_score"), ("symbolic_verification",)),
     (("simd_tile", "l1_fit_kb", "hardware_aware_kernels", "int4_unpack", "blas_gflops"), ("hardware_aware_kernels",)),
+    (("enc_layers", "dec_layers", "aix_codebase_arch", "vocab_copy", "sme_shards"), ("aix_codebase_arch",)),
+    (("infer_mode", "zero_copy", "py_perf_opt", "wal_pragma", "gil_avoid"), ("python_perf_opt",)),
+    (("fn_lines", "cyclo_comp", "ast_refactoring", "dead_branch", "docstring_cov"), ("ast_refactoring",)),
+    (("straggler_pct", "lpt_order", "ci_bottleneck_diagnosis", "smoke_budget", "warm_kernel"), ("ci_bottleneck_diagnosis",)),
 )
 
 

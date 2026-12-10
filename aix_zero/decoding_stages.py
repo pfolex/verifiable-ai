@@ -352,6 +352,16 @@ def release_kv_cache(past_kv: Any) -> int:
     return freed
 
 
+def estimate_tokens_per_mb_kv(seq_len: int, cfg: Any) -> Dict[str, float]:
+    """Report effective context tokens supported per 1 MiB of O(W) + int8 KV cache (#790)."""
+    kv_mb = max(estimate_kv_cache_mb(seq_len, cfg, use_int8_kv=True), 1e-9)
+    return {
+        "seq_len": float(seq_len),
+        "int8_windowed_mb": kv_mb,
+        "tokens_per_mb": round(float(seq_len) / kv_mb, 2),
+    }
+
+
 def sliding_window_kv_trim(obj: Any, window_size: int) -> Any:
     """Trim 4D KV-cache tensors `[B, H, T, D]` to the most recent `window_size` tokens (#689)."""
     w = max(1, int(window_size))

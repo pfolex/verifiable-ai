@@ -1262,6 +1262,15 @@ class AIXZeroModel(nn.Module):
             last_alu_result: Optional[str] = None
             alu_guard_steps = 0
             end_think_id = tokenizer.token_to_id.get("</think>") if (tokenizer is not None and hasattr(tokenizer, "token_to_id")) else None
+            alu_trigger_ids = (
+                {
+                    tid
+                    for tok_s, tid in tokenizer.token_to_id.items()
+                    if "=" in tok_s or ">" in tok_s or ";" in tok_s or tok_s == "</think>"
+                }
+                if (inflight_alu and tokenizer is not None and hasattr(tokenizer, "token_to_id"))
+                else set()
+            )
             steps_taken = 0
             past_kv: Optional[Dict[str, Any]] = None
             last_res: Optional[Dict[str, Any]] = None
@@ -1301,7 +1310,7 @@ class AIXZeroModel(nn.Module):
                 if tok_id == eos_id or (end_ans_id is not None and tok_id == int(end_ans_id)):
                     break
 
-                if inflight_alu and tokenizer is not None:
+                if inflight_alu and tokenizer is not None and (not alu_trigger_ids or tok_id in alu_trigger_ids):
                     if seq.shape[1] >= prompt_len:
                         suffix_text = tokenizer.decode(seq[0, prompt_len:].tolist(), skip_special=False)
                         decoded_so_far = prompt_text_cached + suffix_text

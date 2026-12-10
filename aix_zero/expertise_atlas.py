@@ -101,6 +101,10 @@ DISCIPLINES: Tuple[str, ...] = (
     "reasoning_budget_opt",
     "symbolic_verification",
     "hardware_aware_kernels",
+    "aix_codebase_arch",
+    "python_perf_opt",
+    "ast_refactoring",
+    "ci_bottleneck_diagnosis",
 )
 
 # 10 distinct verifiable skills per discipline = 80 total skills (#605)
@@ -392,6 +396,22 @@ ATLAS_SKILLS: Dict[str, Tuple[str, ...]] = {
     "hardware_aware_kernels": (
         "simd_tile", "l1_fit_kb", "cblas_gemm", "omp_scale", "contig_ok",
         "cache_line", "int4_unpack", "blas_gflops", "rss_peak_mb", "worker_cores",
+    ),
+    "aix_codebase_arch": (
+        "enc_layers", "dec_layers", "rec_steps", "kv_heads", "rope_cache",
+        "lora_bank", "sme_shards", "vocab_copy", "moe_experts", "ckpt_mb",
+    ),
+    "python_perf_opt": (
+        "infer_mode", "zero_copy", "set_lookup", "batch_eval", "wal_pragma",
+        "list_comp", "skip_decode", "prealloc_buf", "cache_hit", "gil_avoid",
+    ),
+    "ast_refactoring": (
+        "fn_lines", "cyclo_comp", "dead_branch", "helper_split", "dup_blocks",
+        "docstring_cov", "import_hyg", "early_ret", "type_annot", "diff_hunks",
+    ),
+    "ci_bottleneck_diagnosis": (
+        "straggler_pct", "lpt_order", "worker_omp", "smoke_budget", "fast_ci_s",
+        "cum_cpu_s", "speedup_x", "skip_eval0", "warm_kernel", "fail_fast",
     ),
 }
 
@@ -1326,6 +1346,44 @@ def build_expertise_atlas_rows(
             ctx = f"[SME_SHARD_CONTEXT]\n- (HWKernel): tiles={tiles}; rows={rows_t}; total=tiles*rows\n[/SME_SHARD_CONTEXT]"
             prompt = f"{ctx}\nQ:HWKernel({skill}): Total rows?"
             comp = f"<think>hw:{tiles}*{rows_t}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "aix_codebase_arch":
+            enc = rng.randint(2, 8)
+            dec = rng.randint(2, 8)
+            h_kv = rng.randint(2, 4)
+            ed = enc + dec
+            ans = ed * h_kv
+            ctx = f"[SME_SHARD_CONTEXT]\n- (CodeArch): enc={enc}; dec={dec}; kv_heads={h_kv}; slots=(enc+dec)*kv_heads\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:CodeArch({skill}): KV slots?"
+            comp = f"<think>arch:{enc}+{dec}={ed};{ed}*{h_kv}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "python_perf_opt":
+            calls = rng.randint(20, 80)
+            skip = rng.randint(5, 18)
+            ans = calls - skip
+            ctx = f"[SME_SHARD_CONTEXT]\n- (PyPerf): calls={calls}; skipped={skip}; active=calls-skipped\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:PyPerf({skill}): Active calls?"
+            comp = f"<think>perf:{calls}-{skip}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "ast_refactoring":
+            total_l = rng.randint(40, 120)
+            split_k = rng.randint(2, 4)
+            ans = total_l // split_k
+            ctx = f"[SME_SHARD_CONTEXT]\n- (ASTRef): lines={total_l}; helpers={split_k}; avg=lines//helpers\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:ASTRef({skill}): Lines per helper?"
+            comp = f"<think>ast:{total_l}//{split_k}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "ci_bottleneck_diagnosis":
+            slow_s = rng.randint(30, 90)
+            gain = rng.randint(2, 3)
+            ans = slow_s // gain
+            ctx = f"[SME_SHARD_CONTEXT]\n- (CIDiag): slow={slow_s}; gain={gain}; target=slow//gain\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:CIDiag({skill}): Target sec?"
+            comp = f"<think>ci:{slow_s}//{gain}={ans}</think><ans>{ans}</ans>"
             gold = str(ans)
 
         else:

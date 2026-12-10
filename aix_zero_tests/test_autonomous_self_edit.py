@@ -6,6 +6,7 @@ import tempfile
 import unittest
 
 from aix_zero.autonomous_self_edit import (
+    generate_codebase_recommendations,
     propose_and_verify_self_edit,
     propose_benchmark_gated_self_edit,
     prune_old_proposals,
@@ -117,6 +118,10 @@ class AutonomousSelfEditTests(unittest.TestCase):
             tok_si = AIXSubwordTokenizer.train_from_texts(["m=2; a=3 <think>2*3=6</think><ans>6</ans>"], target_vocab_size=160)
             cyc = run_autonomous_self_improve_cycle(m_si, tok_si, {"per_discipline": {"physics_engineering": {"accuracy": 0.0, "total": 2}}}, state_dir=root / "state", top_k_weak=1, distill_steps=1)
             self.assertEqual(cyc["weakest_disciplines"], ["physics_engineering"])
+            repo_real = Path(__file__).resolve().parents[1]
+            rec_rep = generate_codebase_recommendations(repo_real, db_path=Path(tmp) / "rec.sqlite3", top_k=3)
+            self.assertGreater(rec_rep["indexed"]["files_indexed"], 10)
+            self.assertGreaterEqual(len(rec_rep["recommendations"]), 1)
 
 
 if __name__ == "__main__":

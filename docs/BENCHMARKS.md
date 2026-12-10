@@ -143,6 +143,9 @@ Measured on `8m` (`aix_ctl.py context-bench --tier 8m`):
 - **8B (`8,589,934,592`) NTK Context + `self-improve --run-cycle` (`#775`, `#779`):** `extend_context(8589934592)` + `int8`/`O(W=32)` KV reduces `8B`-token KV cache from `4,194,304.0 MB` (FP32 unbounded) to **`0.0039 MB`** (**`1,075,462,564.1x`** compression).
 - **`720`-Skill `8m` Expertise Atlas (`#774`, `#782`):** `360` steps, `144` stratified eval across `72` disciplines (`720` verifiable skills): **`8/144` (`5.56%`)**, `format_rate: 0.9861` (up from `0.9559`), `final_loss: 0.529651`, `elapsed_seconds: 801.27`.
 - **Full `doctor-ci --jobs 4` after `_sample_rollout` & Batched Eval Speedups (`#774`–`#783`):** `10/10` suites passed in **`47.71s`** wall (`184.44s` cumulative, **`3.87x`** parallel speedup; `test_context_deduction.py` `81.11s -> 44.62s`, `test_expertise_atlas.py` `79.18s -> 45.45s`) + `test_autonomous_self_edit.py` `3/3` passed (`2.493s`).
+- **16B (`17,179,869,184`) NTK Context + `self-improve --recommend` (`#784`, `#785`, `#789`):** `extend_context(17179869184)` + `int8`/`O(W=32)` KV reduces `16B`-token KV cache from `8,388,608.0 MB` (FP32 unbounded) to **`0.0039 MB`** (**`2,150,925,128.21x`** compression); AST codebase indexer indexed `80` `aix_zero/*.py` files (`101` records, `23` perf findings, `0.106 MB` SQLite+WAL).
+- **`760`-Skill `8m` Expertise Atlas (`#786`, `#792`):** `360` steps, `152` stratified eval across `76` disciplines (`760` verifiable skills): **`8/152` (`5.26%`)**, `format_rate: 0.9605`, `final_loss: 0.557916`, `elapsed_seconds: 767.81`.
+- **Full `doctor-ci --jobs 4` after Codebase-Expert & `alu_trigger_ids` Upgrade (`#784`–`#793`):** `10/10` suites passed in **`43.96s`** wall (`171.94s` cumulative, **`3.91x`** parallel speedup) + `test_autonomous_self_edit.py` `3/3` passed (`3.368s`).
 
 ## 9. Fast Core CI Suite (35+ tests via `aix_ctl.py doctor-ci`)
 

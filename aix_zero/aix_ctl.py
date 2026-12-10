@@ -386,6 +386,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_si.add_argument("--context-tokens", type=int, default=2147483648, help="Target context length for KV savings analysis")
     p_si.add_argument("--verify-patch", action="store_true", help="Run a self-check of benchmark-gated self-edit synthesis (#766)")
     p_si.add_argument("--run-cycle", action="store_true", help="Run closed-loop weakest-discipline self-distillation cycle (#775)")
+    p_si.add_argument("--recommend", action="store_true", help="Index codebase AST into SME shards & emit expert recommendations (#785)")
 
     p_scratch = sub.add_parser("train-scratch", help="Run reproducible random-initialized reasoning baseline (#448 / Goal #5)")
     p_scratch.add_argument("--output-dir", type=Path, default=Path("aix_zero/autopilot_state/scratch_baseline"))
@@ -1827,6 +1828,14 @@ def main(argv: Optional[List[str]] = None) -> int:
             tok_si = AIXSubwordTokenizer.train_from_texts(["m=2; a=3 <think>2*3=6</think><ans>6</ans>"], target_vocab_size=256)
             fake_eval = {"per_discipline": {d: {"accuracy": 0.0, "total": 2} for d in DISCIPLINES[:4]}}
             report["self_improve_cycle"] = run_autonomous_self_improve_cycle(m, tok_si, fake_eval, top_k_weak=2, distill_steps=1)
+        if bool(args.recommend):
+            import tempfile
+            from aix_zero.autonomous_self_edit import generate_codebase_recommendations
+
+            with tempfile.TemporaryDirectory() as tmp_rec:
+                report["codebase_recommendations"] = generate_codebase_recommendations(
+                    Path("."), db_path=Path(tmp_rec) / "codebase_sme.sqlite3", top_k=5
+                )
         print(json.dumps(report, indent=2))
         return 0
 
