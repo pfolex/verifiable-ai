@@ -63,8 +63,13 @@ class RealCorpusPipelineTests(unittest.TestCase):
             self.assertEqual(len(tok.encode("12345", add_bos=False, add_eos=False)), 5)
             sme_rep = populate_real_sme_shards(corpus, Path(tmp) / "sme.sqlite3", max_records=10)
             self.assertGreaterEqual(sme_rep["inserted"], 3)
-            from aix_zero.real_corpus_pipeline import _resolve_train_device
+            from aix_zero.real_corpus_pipeline import _InMemorySMEIndex, _compress_cot_lines, _pack_encoded_sequences, _resolve_train_device
             self.assertIn(_resolve_train_device("auto"), ("cpu", "mps", "cuda"))
+            idx_mem = _InMemorySMEIndex(Path(tmp) / "sme.sqlite3")
+            self.assertIsNotNone(idx_mem.query_top1("Find g(10)"))
+            packed = _pack_encoded_sequences([([1, 2], [0, 2], [0.0, 1.0]), ([3, 4], [0, 4], [0.0, 1.0])], max_len=6)
+            self.assertEqual(len(packed), 1)
+            self.assertIn("x = 4", _compress_cot_lines("Hmm let me think.\n" * 40 + "\nx = 4\nTherefore 4.", max_chars=80))
 
 
 if __name__ == "__main__":

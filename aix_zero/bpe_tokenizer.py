@@ -165,24 +165,62 @@ class AIXSubwordTokenizer:
         if cached is not None:
             return cached
         symbols = list(piece)
+        n = len(symbols)
         rank_get = self._merge_rank.get
-        sentinel = len(self.merges) + 1
-        while len(symbols) > 1:
-            best_idx = -1
-            best_rank = sentinel
-            for i in range(len(symbols) - 1):
-                rank = rank_get((symbols[i], symbols[i + 1]))
-                if rank is not None and rank < best_rank:
-                    best_rank = rank
-                    best_idx = i
-            if best_idx < 0:
-                break
-            a, b = symbols[best_idx], symbols[best_idx + 1]
-            symbols[best_idx : best_idx + 2] = [a + b]
+        if n <= 24:
+            sentinel = len(self.merges) + 1
+            while len(symbols) > 1:
+                best_idx = -1
+                best_rank = sentinel
+                for i in range(len(symbols) - 1):
+                    rank = rank_get((symbols[i], symbols[i + 1]))
+                    if rank is not None and rank < best_rank:
+                        best_rank = rank
+                        best_idx = i
+                if best_idx < 0:
+                    break
+                symbols[best_idx : best_idx + 2] = [symbols[best_idx] + symbols[best_idx + 1]]
+        else:
+            import heapq
+
+            prev_i = [i - 1 for i in range(n)]
+            next_i = [i + 1 if i + 1 < n else -1 for i in range(n)]
+            alive = [True] * n
+            heap: List[Tuple[int, int]] = []
+            for i in range(n - 1):
+                r = rank_get((symbols[i], symbols[i + 1]))
+                if r is not None:
+                    heapq.heappush(heap, (r, i))
+            while heap:
+                r, i = heapq.heappop(heap)
+                if not alive[i]:
+                    continue
+                j = next_i[i]
+                if j < 0 or not alive[j]:
+                    continue
+                if rank_get((symbols[i], symbols[j])) != r:
+                    continue
+                symbols[i] = symbols[i] + symbols[j]
+                alive[j] = False
+                nj = next_i[j]
+                next_i[i] = nj
+                if nj >= 0:
+                    prev_i[nj] = i
+                pi = prev_i[i]
+                if pi >= 0:
+                    rp = rank_get((symbols[pi], symbols[i]))
+                    if rp is not None:
+                        heapq.heappush(heap, (rp, pi))
+                if nj >= 0:
+                    rn = rank_get((symbols[i], symbols[nj]))
+                    if rn is not None:
+                        heapq.heappush(heap, (rn, i))
+            symbols = [symbols[k] for k in range(n) if alive[k]]
+
         tok_get = self.token_to_id.get
         unk = self.unk_id
         out = [tok_get(s, unk) for s in symbols]
-        if len(self._piece_cache) < 16384:
+        if len(self._piece_cache) < 131072:
             self._piece_cache[piece] = out
         return out
 

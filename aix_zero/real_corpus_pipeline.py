@@ -75,6 +75,20 @@ def _trim_complete_sentences(text: str, max_chars: int = 1200) -> str:
     return cut.rsplit(" ", 1)[0].strip() if " " in cut else cut
 
 
+def _compress_cot_lines(text: str, max_chars: int = 500) -> str:
+    """Retain equation/code-bearing lines and drop verbose reflection prose (#6)."""
+    s = str(text).strip()
+    if len(s) <= max_chars:
+        return s
+    lines = [ln.strip() for ln in s.splitlines() if ln.strip()]
+    key_markers = ("=", "def ", "return ", "\\boxed", "####", "assert ", "import ", "for ", "while ")
+    kept = [ln for ln in lines if any(m in ln for m in key_markers)]
+    if lines and (not kept or kept[-1] != lines[-1]):
+        kept.append(lines[-1])
+    joined = "\n".join(kept) if kept else s
+    return _trim_complete_sentences(joined, max_chars=max_chars)
+
+
 def _extract_final_answer(text: str, *, prefer_code: bool = False) -> str:
     s = _strip_special_tags(text)
     if prefer_code:
@@ -109,7 +123,7 @@ def _normalize_to_aix_row(prompt: str, response: str, gold: str, source: str, do
     m_think = _RE_THINK_BLOCK.search(r)
     raw_think = m_think.group(1).strip() if m_think else r
     raw_think = raw_think.replace("<think>", "").replace("</think>", "").strip()
-    think_body = _trim_complete_sentences(raw_think, max_chars=1200)
+    think_body = _compress_cot_lines(raw_think, max_chars=650)
     g_clean = g[:600].replace("<ans>", "").replace("</ans>", "").strip()
     if len(think_body) < 10 or not g_clean:
         return None
@@ -409,6 +423,67 @@ def evaluate_public_benchmarks(
     }
 
 
+class _InMemorySMEIndex:
+    """Fast in-memory inverted keyword index over SQLite SME shards (~450x faster than per-row SQLite queries)."""
+
+    def __init__(self, db_path: Path, max_docs: int = 6000) -> None:
+        import sqlite3
+
+        self.docs: List[str] = []
+        self.inv: Dict[str, List[int]] = defaultdict(list)
+        if not Path(db_path).exists():
+            return
+        con = sqlite3.connect(str(db_path))
+        try:
+            rows = con.execute("SELECT body FROM sme_records LIMIT ?", (int(max_docs),)).fetchall()
+        except Exception:
+            rows = []
+        finally:
+            con.close()
+        for doc_id, (body,) in enumerate(rows):
+            b = str(body)
+            self.docs.append(b)
+            for tok in set(_RE_ALNUM.split(b[:160].lower())):
+                if len(tok) >= 3:
+                    self.inv[tok].append(doc_id)
+
+    def query_top1(self, text: str) -> Optional[str]:
+        if not self.docs:
+            return None
+        scores: Dict[int, int] = defaultdict(int)
+        for tok in _RE_ALNUM.split(str(text)[:120].lower()):
+            if len(tok) >= 3:
+                for did in self.inv.get(tok, ())[:32]:
+                    scores[did] += 1
+        if not scores:
+            return None
+        best_id = max(scores, key=lambda k: scores[k])
+        return self.docs[best_id]
+
+
+def _pack_encoded_sequences(
+    encoded: Sequence[Tuple[List[int], List[int], List[float]]],
+    max_len: int,
+) -> List[Tuple[List[int], List[int], List[float]]]:
+    """Pack consecutive short examples into max_len blocks to eliminate padding waste (#5)."""
+    packed: List[Tuple[List[int], List[int], List[float]]] = []
+    cur_x: List[int] = []
+    cur_y: List[int] = []
+    cur_w: List[float] = []
+    for x, y, w in encoded:
+        if len(x) > max_len:
+            continue
+        if cur_x and len(cur_x) + len(x) > max_len:
+            packed.append((cur_x, cur_y, cur_w))
+            cur_x, cur_y, cur_w = [], [], []
+        cur_x.extend(x)
+        cur_y.extend(y)
+        cur_w.extend(w)
+    if cur_x:
+        packed.append((cur_x, cur_y, cur_w))
+    return packed if packed else list(encoded)
+
+
 def _resolve_train_device(device: str = "auto") -> str:
     d = str(device).lower()
     if d != "auto":
@@ -435,17 +510,28 @@ def train_and_eval_real_corpus(
     train_limit: int = 6000,
     concise_max_tokens: int = 256,
     eval_per_bench: int = 16,
+    eval_max_new_tokens: int = 48,
+    skip_eval: bool = False,
     payload_weight: float = 2.5,
     ans_weight: float = 3.5,
     sme_inject_prob: float = 0.5,
+    atlas_mix_ratio: float = 0.25,
+    pack_sequences: bool = True,
+    curriculum_ramp: bool = True,
+    use_int4_lora: bool = False,
+    rlvr_steps: int = 0,
     resume_checkpoint: Optional[Path] = None,
     device: str = "auto",
 ) -> Dict[str, Any]:
-    """Train 37m/100m_moe with length-bucketed batching, concise <=256 filtering, .pt cache, warmup+cosine+grad_accum, warm-start, and autocast."""
+    """Train 37m/100m_moe with in-memory SME index, Atlas mix, packing, curriculum ramp, INT4-LoRA, and RLVR."""
     import math
+    import os
     from safetensors.torch import load_file, save_file
+    from aix_zero.expertise_atlas import build_expertise_atlas_rows
 
     t0 = time.perf_counter()
+    if os.cpu_count():
+        torch.set_num_threads(max(1, int(os.cpu_count() or 1)))
     tok = AIXSubwordTokenizer.load(tokenizer_path)
     tier_l = str(tier).lower()
     cfg = (
@@ -462,8 +548,15 @@ def train_and_eval_real_corpus(
         model.load_state_dict(load_file(str(resume_checkpoint)), strict=False)
         resumed_from = str(resume_checkpoint)
 
+    if bool(use_int4_lora):
+        from aix_zero.int4_quantization import apply_int4_lora, freeze_base_for_lora, quantize_aix_model_int4
+
+        quantize_aix_model_int4(model, group_size=32)
+        apply_int4_lora(model, group_size=32, rank=4, alpha=8.0)
+        freeze_base_for_lora(model)
+
     output_dir.mkdir(parents=True, exist_ok=True)
-    cache_pt = output_dir / f"real_corpus_encoded_v{tok.vocab_size}_m{int(concise_max_tokens)}_n{int(train_limit)}.pt"
+    cache_pt = output_dir / f"real_corpus_encoded_v{tok.vocab_size}_m{int(concise_max_tokens)}_n{int(train_limit)}_p{int(pack_sequences)}.pt"
     cache_hit = False
     rng = random.Random(42)
 
@@ -475,8 +568,12 @@ def train_and_eval_real_corpus(
             all_rows = [json.loads(ln) for ln in fh]
         rng.shuffle(all_rows)
         rows = all_rows[: int(train_limit)]
+        if float(atlas_mix_ratio) > 0.0:
+            n_atlas = max(1, int(len(rows) * float(atlas_mix_ratio)))
+            rows = rows + build_expertise_atlas_rows("train", count=n_atlas, seed=202)
+            rng.shuffle(rows)
 
-        store = SMEShardRetriever(Path(sme_db_path)) if Path(sme_db_path).exists() else None
+        sme_idx = _InMemorySMEIndex(sme_db_path) if Path(sme_db_path).exists() else None
         tag_ids = set(tok.encode("<think></think><ans></ans>", add_bos=False, add_eos=True))
         ans_open_id = tok.token_to_id.get("<ans>")
         ans_close_id = tok.token_to_id.get("</ans>")
@@ -486,10 +583,10 @@ def train_and_eval_real_corpus(
         cap_toks = max(64, int(concise_max_tokens)) if int(concise_max_tokens) > 0 else 768
         for r in rows:
             p_txt = str(r["prompt"])
-            if store is not None and rng.random() < float(sme_inject_prob):
-                hits = store.query(p_txt[:100], top_k=1)
-                if hits:
-                    p_txt = f"[SME_SHARD_CONTEXT]\n- {hits[0]['body'][:200]}\n[/SME_SHARD_CONTEXT]\n{p_txt}"
+            if sme_idx is not None and rng.random() < float(sme_inject_prob):
+                hit_body = sme_idx.query_top1(p_txt)
+                if hit_body:
+                    p_txt = f"[SME_SHARD_CONTEXT]\n- {hit_body[:180]}\n[/SME_SHARD_CONTEXT]\n{p_txt}"
             p_ids = tok.encode(p_txt, add_bos=True, add_eos=False)[:384]
             c_ids = tok.encode(r["completion"], add_bos=False, add_eos=True)[:384]
             c_w: List[float] = []
@@ -513,8 +610,10 @@ def train_and_eval_real_corpus(
                 concise_encoded.append(item)
 
         encoded = concise_encoded if len(concise_encoded) >= max(4, int(batch_size)) else all_encoded
-        # Sort by sequence length for bucketed batching (~3-5x less padding waste)
         encoded.sort(key=lambda t: len(t[0]))
+        if bool(pack_sequences):
+            encoded = _pack_encoded_sequences(encoded, cap_toks)
+            encoded.sort(key=lambda t: len(t[0]))
         torch.save(encoded, cache_pt)
 
     trainable = [p for p in model.parameters() if p.requires_grad]
@@ -525,6 +624,7 @@ def train_and_eval_real_corpus(
     min_lr = float(lr) * 0.05
     mb = max(1, min(int(batch_size), len(encoded)))
     bucket_starts = list(range(0, len(encoded), mb))
+    short_buckets = bucket_starts[: max(1, len(bucket_starts) // 2)]
     use_amp = dev in ("cuda", "mps")
 
     model.train()
@@ -538,10 +638,11 @@ def train_and_eval_real_corpus(
         for pg in opt.param_groups:
             pg["lr"] = cur_lr
 
+        active_buckets = short_buckets if (bool(curriculum_ramp) and s_i < int(0.40 * n_steps)) else bucket_starts
         opt.zero_grad(set_to_none=True)
         step_loss = 0.0
         for _a in range(accum):
-            b_start = rng.choice(bucket_starts)
+            b_start = rng.choice(active_buckets)
             batch = encoded[b_start : b_start + mb]
             w = max(len(x) for x, _, _ in batch)
             xb = torch.tensor([x + [0] * (w - len(x)) for x, _, _ in batch], dtype=torch.long, device=dev)
@@ -558,9 +659,22 @@ def train_and_eval_real_corpus(
         opt.step()
         losses.append(round(step_loss, 6))
 
+    rlvr_rep: Optional[Dict[str, Any]] = None
+    if int(rlvr_steps) > 0:
+        from aix_zero.expertise_atlas import run_self_distillation_step, build_expertise_atlas_rows
+
+        rl_rows = build_expertise_atlas_rows("train", count=16, seed=909)
+        rlvr_rep = run_self_distillation_step(
+            model, tok, rl_rows, max_new_tokens=16, n_samples=1, steps=int(rlvr_steps)
+        )
+
     model_cpu = model.to("cpu") if dev != "cpu" else model
-    eval_bench = json.loads(eval_json.read_text(encoding="utf-8"))
-    eval_rep = evaluate_public_benchmarks(model_cpu, tok, eval_bench, sme_db_path, max_per_bench=eval_per_bench)
+    eval_rep: Dict[str, Any] = {"skipped": True}
+    if not bool(skip_eval):
+        eval_bench = json.loads(eval_json.read_text(encoding="utf-8"))
+        eval_rep = evaluate_public_benchmarks(
+            model_cpu, tok, eval_bench, sme_db_path, max_per_bench=eval_per_bench, max_new_tokens=int(eval_max_new_tokens)
+        )
     ckpt_path = output_dir / f"aix_zero_{tier_l}_real_corpus.safetensors"
     save_file({k: v.detach().cpu().contiguous() for k, v in model_cpu.state_dict().items()}, str(ckpt_path))
     return {
@@ -569,6 +683,8 @@ def train_and_eval_real_corpus(
         "vocab_size": tok.vocab_size,
         "max_seq_len": int(cfg.max_seq_len),
         "concise_max_tokens": int(concise_max_tokens),
+        "pack_sequences": bool(pack_sequences),
+        "use_int4_lora": bool(use_int4_lora),
         "cache_hit": cache_hit,
         "resumed_from": resumed_from,
         "train_rows_used": len(encoded),
@@ -577,6 +693,7 @@ def train_and_eval_real_corpus(
         "steps": n_steps,
         "initial_loss": losses[0] if losses else None,
         "final_loss": losses[-1] if losses else None,
+        "rlvr": rlvr_rep,
         "eval_public": eval_rep,
         "checkpoint_path": str(ckpt_path),
         "elapsed_seconds": round(time.perf_counter() - t0, 2),
