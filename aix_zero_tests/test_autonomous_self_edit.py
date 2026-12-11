@@ -7,7 +7,9 @@ import unittest
 
 from aix_zero.autonomous_self_edit import (
     auto_apply_safe_perf_patches,
+    benchmark_and_teach_self,
     benchmark_self_improve_gain,
+    estimate_curriculum_efficiency,
     generate_self_improve_curriculum_from_audit,
     self_improve_ci_audit,
     explain_self_improvement_plan,
@@ -156,6 +158,10 @@ class AutonomousSelfEditTests(unittest.TestCase):
             self.assertIn("slowest_ci_suites", ci_audit)
             teach_cur = generate_self_improve_curriculum_from_audit(repo_real)
             self.assertGreaterEqual(teach_cur["curriculum_count"], 4)
+            ranked_cur = estimate_curriculum_efficiency(teach_cur["curriculum"])
+            self.assertGreaterEqual(len(ranked_cur), 4)
+            auto_t = benchmark_and_teach_self(repo_real, m_si, tok_si, build_expertise_atlas_rows("heldout_eval", count=2, seed=8888), steps=1)
+            self.assertIn("accuracy_delta", auto_t)
 
 
 if __name__ == "__main__":

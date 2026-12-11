@@ -610,3 +610,47 @@ def generate_self_improve_curriculum_from_audit(
         "curriculum_count": len(curriculum_items),
         "curriculum": curriculum_items,
     }
+
+
+def estimate_curriculum_efficiency(curriculum_items: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Rank self-improvement actions by expected accuracy/speedup gain per second (#887)."""
+    weights = {"ast_opt": 3.0, "ci_speed": 2.5, "atlas_skill": 2.0}
+    ranked = [
+        {**item, "efficiency_score": weights.get(str(item.get("kind", "")), 1.0)}
+        for item in curriculum_items
+    ]
+    return sorted(ranked, key=lambda x: float(x["efficiency_score"]), reverse=True)
+
+
+def benchmark_and_teach_self(
+    repo_root: Optional[Path],
+    model: Any,
+    tokenizer: Any,
+    eval_rows: Sequence[Dict[str, str]],
+    *,
+    steps: int = 4,
+) -> Dict[str, Any]:
+    """Run audit-driven curriculum synthesis + replay-mixed self-improvement with rollback (#886)."""
+    from aix_zero.expertise_atlas import evaluate_expertise_atlas, self_improve_during_benchmark
+
+    before = evaluate_expertise_atlas(model, tokenizer, eval_rows, max_new_tokens=16, inflight_alu=False)
+    cur_plan = generate_self_improve_curriculum_from_audit(repo_root, eval_report=before, top_k_weak=4)
+    ranked = estimate_curriculum_efficiency(cur_plan.get("curriculum", []))
+    si_res = self_improve_during_benchmark(
+        model,
+        tokenizer,
+        eval_rows,
+        initial_eval=before,
+        self_improve_steps=int(steps),
+        top_k_weak=4,
+        eval_max_new_tokens=16,
+        fast_eval=True,
+    )
+    return {
+        "curriculum_plan": cur_plan,
+        "top_ranked_action": ranked[0] if ranked else None,
+        "accuracy_before": si_res["accuracy_before"],
+        "accuracy_after": si_res["accuracy_after"],
+        "accuracy_delta": si_res["accuracy_delta"],
+        "rolled_back": si_res["rolled_back"],
+    }

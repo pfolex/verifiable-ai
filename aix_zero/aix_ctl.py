@@ -402,6 +402,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_si.add_argument("--history", action="store_true", help="Summarize recorded self-improvement cycle history (#846)")
     p_si.add_argument("--measure-gain", action="store_true", help="Measure before/after accuracy delta from self-improvement (#858)")
     p_si.add_argument("--teach-self", action="store_true", help="Synthesize self-teaching curriculum from AST/CI/Atlas audit (#876)")
+    p_si.add_argument("--auto-teach", action="store_true", help="Execute audit-driven self-teaching burst with benchmark rollback (#886)")
 
     p_scratch = sub.add_parser("train-scratch", help="Run reproducible random-initialized reasoning baseline (#448 / Goal #5)")
     p_scratch.add_argument("--output-dir", type=Path, default=Path("aix_zero/autopilot_state/scratch_baseline"))
@@ -1853,6 +1854,15 @@ def main(argv: Optional[List[str]] = None) -> int:
             from aix_zero.autonomous_self_edit import generate_self_improve_curriculum_from_audit
 
             report["teach_self_curriculum"] = generate_self_improve_curriculum_from_audit(Path("."))
+        if bool(getattr(args, "auto_teach", False)):
+            from aix_zero.autonomous_self_edit import benchmark_and_teach_self
+            from aix_zero.bpe_tokenizer import AIXSubwordTokenizer
+            from aix_zero.expertise_atlas import build_expertise_atlas_rows
+
+            tok_at = AIXSubwordTokenizer.train_from_texts(["m=2; a=3 <think>2*3=6</think><ans>6</ans>"], target_vocab_size=256)
+            report["auto_teach"] = benchmark_and_teach_self(
+                Path("."), m, tok_at, build_expertise_atlas_rows("heldout_eval", count=4, seed=8888), steps=2
+            )
         if bool(args.run_cycle):
             from aix_zero.autonomous_self_edit import run_autonomous_self_improve_cycle
             from aix_zero.bpe_tokenizer import AIXSubwordTokenizer

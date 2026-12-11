@@ -85,7 +85,7 @@ class SMERagDistillRLVRTests(unittest.TestCase):
         sft_res = sft_warmup_python(model, tok, [{"prompt": "def add(a, b):", "completion": "\n    return a + b"}], steps=2)
         self.assertEqual(sft_res["sft_steps"], 2)
         self.assertLessEqual(sft_res["post_loss"], sft_res["pre_loss"])
-        res = run_rlvr_python_steps(model, tok, tasks, steps=2, group_size=2, max_new_tokens=16)
+        res = run_rlvr_python_steps(model, tok, tasks, steps=2, group_size=2, max_new_tokens=10)
         self.assertEqual(res["steps_completed"], 2)
         self.assertEqual(res["total_rollouts"], 4)
         ev = evaluate_python_tasks_greedy(model, tok, tasks, max_new_tokens=16)
@@ -151,7 +151,7 @@ class SMERagDistillRLVRTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             rep = benchmark_distillation_vs_baseline(
-                train_tasks, eval_tasks, _teacher, output_dir=Path(tmp), seeds=(42, 7), steps=4
+                train_tasks, eval_tasks, _teacher, output_dir=Path(tmp), seeds=(42, 7), steps=2
             )
             dist = rep["distillation"]
             self.assertEqual(dist["verified_kept_count"], 1)

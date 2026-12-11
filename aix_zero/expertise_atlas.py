@@ -145,6 +145,10 @@ DISCIPLINES: Tuple[str, ...] = (
     "kv_streaming_8t",
     "self_teach_curriculum",
     "opus_coding_parity",
+    "step_provenance_check",
+    "kv_streaming_16t",
+    "auto_teach_loop",
+    "opus_multistep_bench",
 )
 
 # 10 distinct verifiable skills per discipline = 80 total skills (#605)
@@ -612,6 +616,22 @@ ATLAS_SKILLS: Dict[str, Tuple[str, ...]] = {
     "opus_coding_parity": (
         "ast_valid", "unit_pass", "patch_clean", "diff_lines", "humaneval_k",
         "swe_fix_pct", "lint_ok", "type_ok", "speed_gain", "parity_gap",
+    ),
+    "step_provenance_check": (
+        "ctx_op_ok", "carry_op_ok", "ungrounded_pen", "chain_len", "final_match",
+        "prefix_clean", "step_ok_n", "bogus_id_rej", "prov_score", "exact_ans",
+    ),
+    "kv_streaming_16t": (
+        "ctx_16t", "fp32_tb_16t", "sink_win_16t", "q4_bytes_16t", "ratio_16t",
+        "rope_base_16t", "head_dim_16t", "layers_16t", "tok_s_16t", "rss_mb_16t",
+    ),
+    "auto_teach_loop": (
+        "audit_src_n", "teach_steps", "replay_mix", "gain_pct", "rollback_guard",
+        "best_ckpt", "weak_k_n", "eff_ratio", "ci_pass_ok", "loop_iter",
+    ),
+    "opus_multistep_bench": (
+        "step2_acc", "step3_acc", "gsm_hard_ok", "code_ast_ok", "bestk_lift",
+        "fmt_99", "opus_parity", "latency_ms", "tok_budget", "bench_score",
     ),
 }
 
@@ -1946,6 +1966,44 @@ def build_expertise_atlas_rows(
             comp = f"<think>ocode:{ast_ok}+{unit_ok}={ans}</think><ans>{ans}</ans>"
             gold = str(ans)
 
+        elif disc == "step_provenance_check":
+            op_a = rng.randint(10, 30)
+            op_b = rng.randint(4, 15)
+            ans = op_a * op_b
+            ctx = f"[SME_SHARD_CONTEXT]\n- (ProvChk): op_a={op_a}; op_b={op_b}; prod=op_a*op_b\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:ProvChk({skill}): Grounded product?"
+            comp = f"<think>prov:{op_a}*{op_b}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "kv_streaming_16t":
+            layers = rng.randint(4, 16)
+            per_l = rng.randint(32, 80)
+            ans = layers * per_l
+            ctx = f"[SME_SHARD_CONTEXT]\n- (KV16T): layers={layers}; per_layer={per_l}; total=layers*per_layer\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:KV16T({skill}): Total KV bytes?"
+            comp = f"<think>kv16t:{layers}*{per_l}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "auto_teach_loop":
+            b_ok = rng.randint(25, 55)
+            gain = rng.randint(2, 16)
+            ans = b_ok + gain
+            ctx = f"[SME_SHARD_CONTEXT]\n- (AutoTeach): base_ok={b_ok}; gain={gain}; after=base_ok+gain\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:AutoTeach({skill}): After score?"
+            comp = f"<think>teach:{b_ok}+{gain}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "opus_multistep_bench":
+            s1 = rng.randint(12, 32)
+            s2 = rng.randint(2, 8)
+            s3 = rng.randint(5, 20)
+            mid = s1 * s2
+            ans = mid + s3
+            ctx = f"[SME_SHARD_CONTEXT]\n- (OpusMulti): s1={s1}; s2={s2}; s3={s3}; total=s1*s2+s3\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:OpusMulti({skill}): Multi-step total?"
+            comp = f"<think>omulti:{s1}*{s2}={mid};{mid}+{s3}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
         else:
             # finance_ops: 2-step ';' ALU traces
             p = rng.randint(10, 28)
@@ -2009,15 +2067,22 @@ def verify_atlas_candidate(prompt: str, completion: str, discipline: str) -> flo
 
         alu_verified = 0
         last_verified: Optional[int] = None
+        allowed_nums = set(ctx_nums)
         for seg in think_part.split(";"):
             seg_s = seg.strip()
             m_op = _RE_ATLAS_BIN_OP.search(seg_s)
             if m_op:
-                val = _eval_binary_step(int(m_op.group(1)), m_op.group(2), int(m_op.group(3)))
+                op_a, op_sym, op_b = m_op.group(1), m_op.group(2), m_op.group(3)
+                val = _eval_binary_step(int(op_a), op_sym, int(op_b))
                 stated = int(m_op.group(4))
+                if op_a in allowed_nums and op_b in allowed_nums:
+                    score += 0.5
+                else:
+                    score -= 1.5
                 if val is not None and val == stated:
                     alu_verified += 1
                     last_verified = val
+                    allowed_nums.add(str(val))
                 else:
                     score -= 2.0
             else:
@@ -2026,6 +2091,9 @@ def verify_atlas_candidate(prompt: str, completion: str, discipline: str) -> flo
                     score -= 2.0
         if alu_verified >= 1 and last_verified is not None and str(last_verified) == pred.strip():
             score += 2.5
+
+    if not pred.strip().lstrip("-").isdigit() and pred.strip() in prompt:
+        score += 0.75
 
     if discipline == "code_ast":
         try:

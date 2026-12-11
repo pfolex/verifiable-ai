@@ -490,6 +490,32 @@ def estimate_8t_kv_vs_fp32_tb(cfg: Any) -> Dict[str, Any]:
     }
 
 
+def estimate_16t_kv_vs_fp32_tb(cfg: Any) -> Dict[str, Any]:
+    """Report terabytes of KV-cache RAM saved at 17,592,186,044,416 (16T) tokens (#889)."""
+    sav = estimate_kv_cache_savings(17592186044416, cfg)
+    fp32_tb = round(sav["fp32_unbounded_mb"] / (1024.0 * 1024.0), 4)
+    return {
+        "seq_len": 17592186044416,
+        "fp32_unbounded_tb": fp32_tb,
+        "int8_windowed_mb": sav["int8_windowed_mb"],
+        "compression_ratio": sav["compression_ratio"],
+    }
+
+
+def estimate_quantized_kv_savings_summary(seq_len: int, cfg: Any) -> Dict[str, Any]:
+    """Compare FP32 unbounded vs. INT4-weight + INT8-KV bounded runtime RAM (#890)."""
+    kv_sav = estimate_kv_cache_savings(int(seq_len), cfg)
+    fp32_mem = estimate_model_memory_footprint_mb(cfg, int4_weights=False, use_int8_kv=False)
+    int4_mem = estimate_model_memory_footprint_mb(cfg, int4_weights=True, use_int8_kv=True)
+    return {
+        "seq_len": int(seq_len),
+        "kv_compression_ratio": kv_sav["compression_ratio"],
+        "fp32_total_mb": fp32_mem["total_mb"],
+        "int4_total_mb": int4_mem["total_mb"],
+        "weight_ram_ratio": round(fp32_mem["total_mb"] / max(int4_mem["total_mb"], 1e-6), 2),
+    }
+
+
 def estimate_model_memory_footprint_mb(
     cfg: Any,
     *,
