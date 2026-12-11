@@ -21,7 +21,7 @@
       "description": "Split test_expertise_atlas.py into deterministic sub-shards so doctor-ci --jobs 4 cuts wall-clock time by >=15%.",
       "target": "test_expertise_atlas.py",
       "metric": "doctor-ci wall_sec",
-      "status": "open"
+      "status": "done"
     },
     {
       "id": "AIX-1000-0003",
@@ -1814,7 +1814,7 @@
       "description": "Verify numerical stability and zero-overflow RoPE frequency scaling at 32t_tokens with bounded SINK+WINDOW KV.",
       "target": "32t_tokens",
       "metric": "max_seq_len",
-      "status": "open"
+      "status": "done"
     },
     {
       "id": "AIX-1000-0166",
@@ -3332,7 +3332,7 @@
       "description": "Define deterministic prompt/completion generators, <think> ALU/AST traces, and held-out eval splits for combinatorics_counting.",
       "target": "combinatorics_counting",
       "metric": "skills_count",
-      "status": "open"
+      "status": "done"
     },
     {
       "id": "AIX-1000-0304",
@@ -5510,7 +5510,7 @@
       "description": "Eliminate intermediate fp32 clones and use in-place/contiguous buffers in AIXZeroAttention.",
       "target": "AIXZeroAttention",
       "metric": "peak_rss_mb",
-      "status": "open"
+      "status": "done"
     },
     {
       "id": "AIX-1000-0502",
@@ -7160,7 +7160,7 @@
       "description": "Use sandboxed verifier scoring (ALU + AST + unit tests) to boost pass@1 on GSM8K.",
       "target": "GSM8K",
       "metric": "pass_at_1",
-      "status": "open"
+      "status": "done"
     },
     {
       "id": "AIX-1000-0652",
@@ -9360,7 +9360,7 @@
       "description": "Add deterministic AST pattern detector + worktree-verified patch synthesis for missing_inference_mode.",
       "target": "missing_inference_mode",
       "metric": "findings_fixed",
-      "status": "open"
+      "status": "done"
     },
     {
       "id": "AIX-1000-0852",

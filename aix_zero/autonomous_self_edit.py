@@ -678,3 +678,26 @@ def load_backlog_1000(
         "filtered_open": len(items),
         "items": items[: max(1, int(limit))],
     }
+
+
+def mark_backlog_1000_done(issue_ids: Sequence[str], repo_root: Optional[Path] = None) -> Dict[str, Any]:
+    """Mark completed issue IDs as 'done' in backlog_1000.json (#899 / AIX-1000-0851)."""
+    import json
+
+    root = Path(repo_root) if repo_root is not None else Path(__file__).resolve().parent.parent
+    p = root / "aix_zero" / "autopilot_state" / "backlog_1000.json"
+    if not p.is_file():
+        return {"updated": 0, "done_total": 0}
+    data = json.loads(p.read_text(encoding="utf-8"))
+    target_set = set(str(x) for x in issue_ids)
+    updated = 0
+    done_total = 0
+    for it in data.get("items", []):
+        if it.get("id") in target_set and it.get("status") != "done":
+            it["status"] = "done"
+            updated += 1
+        if it.get("status") == "done":
+            done_total += 1
+    if updated > 0:
+        p.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    return {"updated": updated, "done_total": done_total, "total": int(data.get("total", 0))}

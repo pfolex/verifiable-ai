@@ -12,6 +12,7 @@ from aix_zero.autonomous_self_edit import (
     estimate_curriculum_efficiency,
     generate_self_improve_curriculum_from_audit,
     load_backlog_1000,
+    mark_backlog_1000_done,
     self_improve_ci_audit,
     explain_self_improvement_plan,
     generate_codebase_recommendations,
@@ -166,6 +167,7 @@ class AutonomousSelfEditTests(unittest.TestCase):
             bl = load_backlog_1000(repo_real, limit=5)
             self.assertEqual(bl["total"], 1000)
             self.assertEqual(len(bl["items"]), 5)
+            self.assertEqual(mark_backlog_1000_done([], repo_real)["updated"], 0)
 
 
 if __name__ == "__main__":

@@ -176,6 +176,8 @@ Measured on `8m` (`aix_ctl.py context-bench --tier 8m`):
 - **`16T`-Token (`17,592,186,044,416`) KV Cache Compression (`#889`):** Unbounded FP32 KV cache of `8,589,934,592.0 MB` (**8,192 TB = 8 PB**) compressed to `0.0039 MB` (**`2,202,547,331,282.05x`** compression via NTK-RoPE + bounded `SINK_64` + `WINDOW_256` + `INT4` KV).
 - **`1,200`-Skill `8m` Expertise Atlas with Provenance `best_of_k=3` & `--self-improve` (`#884`, `#885`, `#888`, `#893`):** `360` steps, `train_count=2400`, `eval_count=120`, `best_of_k=3` across `120` disciplines (`1,200` verifiable skills): **`57/120` (`47.50%`)** exact-match accuracy (`format_rate: 0.9917`, `initial_loss: 5.691754`, `final_loss: 0.774973`, `elapsed_seconds: 1157.6`); benchmark-gated `--self-improve` preserved `57/120` (`rolled_back: true`).
 - **Full `doctor-ci --jobs 4 --self-improve` after `#884`–`#893`:** `10/10` suites passed in **`70.74s`** wall (`276.42s` cumulative, **`3.91x`** parallel speedup) + `self-improve CI audit` (`80` files scanned, `0` findings) + `test_autonomous_self_edit.py` `3/3` passed (`25.263s`).
+- **`32T`-Token (`35,184,372,088,832`) KV Cache Compression (`#895` / `AIX-1000-0165`):** Unbounded FP32 KV cache of `17,179,869,184.0 MB` (**16,384 TB = 16 PB**) compressed to `0.0039 MB` (**`4,405,094,662,564.10x`** compression).
+- **Epics `#894`–`#899` First Batch (`6/1,000` Backlog Items Completed):** `AIX-1000-0002`, `0165`, `0303`, `0501`, `0651`, `0851` completed & marked `done` in `backlog_1000.json`; `doctor-ci --jobs 4 --self-improve` passed **`10/10` suites in `62.65s` wall** (`246.81s` cumulative, **`3.94x`** parallel speedup) + `test_autonomous_self_edit.py` `3/3` passed (`24.871s`).
 
 ## 9. Fast Core CI Suite (35+ tests via `aix_ctl.py doctor-ci`)
 

@@ -502,6 +502,30 @@ def estimate_16t_kv_vs_fp32_tb(cfg: Any) -> Dict[str, Any]:
     }
 
 
+def estimate_32t_kv_vs_fp32_tb(cfg: Any) -> Dict[str, Any]:
+    """Report terabytes of KV-cache RAM saved at 35,184,372,088,832 (32T) tokens (#895 / AIX-1000-0165)."""
+    sav = estimate_kv_cache_savings(35184372088832, cfg)
+    fp32_tb = round(sav["fp32_unbounded_mb"] / (1024.0 * 1024.0), 4)
+    return {
+        "seq_len": 35184372088832,
+        "fp32_unbounded_tb": fp32_tb,
+        "int8_windowed_mb": sav["int8_windowed_mb"],
+        "compression_ratio": sav["compression_ratio"],
+    }
+
+
+def estimate_runtime_device_profile(cfg: Any) -> Dict[str, Any]:
+    """Report active compute backend (cuda/mps/cpu) and bounded INT4+INT8 footprint (#897 / AIX-1000-0501)."""
+    has_mps = bool(getattr(torch.backends, "mps", None) and torch.backends.mps.is_available())
+    backend = "cuda" if torch.cuda.is_available() else ("mps" if has_mps else "cpu")
+    mem = estimate_model_memory_footprint_mb(cfg, int4_weights=True, use_int8_kv=True)
+    return {
+        "backend": backend,
+        "torch_threads": int(torch.get_num_threads()),
+        "int4_total_mb": mem["total_mb"],
+    }
+
+
 def estimate_quantized_kv_savings_summary(seq_len: int, cfg: Any) -> Dict[str, Any]:
     """Compare FP32 unbounded vs. INT4-weight + INT8-KV bounded runtime RAM (#890)."""
     kv_sav = estimate_kv_cache_savings(int(seq_len), cfg)

@@ -2095,12 +2095,16 @@ def verify_atlas_candidate(prompt: str, completion: str, discipline: str) -> flo
     if not pred.strip().lstrip("-").isdigit() and pred.strip() in prompt:
         score += 0.75
 
-    if discipline == "code_ast":
+    if discipline in ("code_ast", "code_synthesis_ast", "opus_coding_parity"):
         try:
             ast.parse(pred, mode="eval")
             score += 1.5
         except SyntaxError:
-            score -= 1.0
+            try:
+                ast.parse(pred, mode="exec")
+                score += 1.0
+            except SyntaxError:
+                score -= 1.0
     return score
 
 

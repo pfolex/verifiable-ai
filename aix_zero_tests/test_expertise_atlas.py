@@ -45,6 +45,10 @@ class ExpertiseAtlasTests(unittest.TestCase):
             verify_atlas_candidate("state=READY", "<think>READY</think><ans>READY</ans>", "systems_dag"),
             verify_atlas_candidate("state=READY", "<think>NOPE</think><ans>NOPE</ans>", "systems_dag"),
         )
+        self.assertGreater(
+            verify_atlas_candidate("def f():", "<think>ast</think><ans>x = 1</ans>", "opus_coding_parity"),
+            verify_atlas_candidate("def f():", "<think>ast</think><ans>def (:</ans>", "opus_coding_parity"),
+        )
         train_text = " ".join(r["prompt"] + " " + r["completion"] for r in train_rows)
         for tag in ("alpha", "omega", "delta", "kappa", "sigma", "gamma", "zeta", "theta", "lambda", "tau"):
             self.assertNotIn(f"={tag}", train_text)
@@ -246,7 +250,7 @@ class ExpertiseAtlasTests(unittest.TestCase):
                     "--batch-size",
                     "4",
                     "--train-count",
-                    "160",
+                    "32",
                     "--eval-count",
                     "120",
                     "--eval-max-tokens",

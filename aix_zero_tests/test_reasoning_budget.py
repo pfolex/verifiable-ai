@@ -216,8 +216,10 @@ class ReasoningBudgetTests(unittest.TestCase):
             estimate_4t_kv_vs_fp32_tb,
             estimate_8t_kv_vs_fp32_tb,
             estimate_16t_kv_vs_fp32_tb,
+            estimate_32t_kv_vs_fp32_tb,
             estimate_model_memory_footprint_mb,
             estimate_quantized_kv_savings_summary,
+            estimate_runtime_device_profile,
             estimate_self_improve_roi,
             estimate_context_headroom,
             estimate_decode_speedup_vs_fp32,
@@ -249,15 +251,17 @@ class ReasoningBudgetTests(unittest.TestCase):
             use_vocab_copy_head=True,
         )
         m = AIXZeroModel(cfg).eval()
-        m.extend_context(17592186044416)
-        self.assertEqual(m.config.max_seq_len, 17592186044416)
-        savings = estimate_kv_cache_savings(17592186044416, cfg)
-        self.assertGreater(savings["compression_ratio"], 2000000000000.0)
+        m.extend_context(35184372088832)
+        self.assertEqual(m.config.max_seq_len, 35184372088832)
+        savings = estimate_kv_cache_savings(35184372088832, cfg)
+        self.assertGreater(savings["compression_ratio"], 4000000000000.0)
         self.assertGreater(estimate_1t_kv_vs_fp32_tb(cfg)["fp32_unbounded_tb"], 100.0)
         self.assertGreater(estimate_2t_kv_vs_fp32_tb(cfg)["fp32_unbounded_tb"], 200.0)
         self.assertGreater(estimate_4t_kv_vs_fp32_tb(cfg)["fp32_unbounded_tb"], 400.0)
         self.assertGreater(estimate_8t_kv_vs_fp32_tb(cfg)["fp32_unbounded_tb"], 800.0)
         self.assertGreater(estimate_16t_kv_vs_fp32_tb(cfg)["fp32_unbounded_tb"], 1600.0)
+        self.assertGreater(estimate_32t_kv_vs_fp32_tb(cfg)["fp32_unbounded_tb"], 3200.0)
+        self.assertIn(estimate_runtime_device_profile(cfg)["backend"], ("cpu", "mps", "cuda"))
         self.assertGreater(estimate_model_memory_footprint_mb(cfg)["total_mb"], 0.0)
         self.assertGreater(estimate_quantized_kv_savings_summary(17592186044416, cfg)["weight_ram_ratio"], 1.0)
         self.assertGreater(estimate_self_improve_roi(0.28, 0.35, 24, 10.0)["gain_per_step"], 0.0)
