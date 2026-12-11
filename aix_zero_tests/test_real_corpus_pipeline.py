@@ -13,29 +13,56 @@ from aix_zero.real_corpus_pipeline import (
 
 
 class RealCorpusPipelineTests(unittest.TestCase):
-    def test_normalization_decontamination_and_8k_bpe_sme(self) -> None:
+    def test_normalization_decontamination_and_16k_bpe_sme(self) -> None:
         r1 = _normalize_to_aix_row("What is 12 + 15?", "We compute 12 + 15 = 27. #### 27", "", "openai/gsm8k", "real_gsm8k_worked")
-        r2 = _normalize_to_aix_row("Solve x^2 = 16 for x > 0.", "Taking positive root gives \\boxed{4}.", "", "open-r1/OpenR1-Math-220k", "real_math_r1")
+        r2 = _normalize_to_aix_row("Find g(10).", "Solving gives \\boxed{\\frac{40}{3}}.", "", "HuggingFaceTB/smoltalk", "real_smoltalk_sft")
+        r3 = _normalize_to_aix_row(
+            "Reason step by step.",
+            "<|begin_of_thought|>Step 1: add 2+3=5.<|end_of_thought|><|begin_of_solution|>Answer is \\boxed{5}.<|end_of_solution|>",
+            "",
+            "open-thoughts/OpenThoughts-114k",
+            "real_openthoughts",
+        )
+        r4 = _normalize_to_aix_row(
+            "Write add(a, b).",
+            "Here is code:\n```python\ndef add(a, b):\n    return a + b\n```\n",
+            "",
+            "nvidia/OpenCodeReasoning",
+            "real_opencode_python",
+        )
+        r_bad_code = _normalize_to_aix_row(
+            "Write bad code.",
+            "```python\ndef broken(:\n```\n",
+            "",
+            "nvidia/OpenCodeReasoning",
+            "real_opencode_python",
+        )
         self.assertIsNotNone(r1)
         self.assertIsNotNone(r2)
-        assert r1 is not None and r2 is not None
+        self.assertIsNotNone(r3)
+        self.assertIsNotNone(r4)
+        self.assertIsNone(r_bad_code)
+        assert r1 and r2 and r3 and r4
         self.assertEqual(r1["gold"], "27")
-        self.assertEqual(r2["gold"], "4")
+        self.assertEqual(r2["gold"], "\\frac{40}{3}")
+        self.assertEqual(r3["gold"], "5")
+        self.assertNotIn("<|end_of_solution|>", r3["completion"])
+        self.assertIn("def add(a, b):", r4["gold"])
+        self.assertNotEqual(r4["gold"], "```")
 
-        kept, removed = decontaminate_rows([r1, r2], [{"prompt": "What is 12 + 15?", "gold": "27"}])
-        self.assertEqual(removed, 1)
-        self.assertEqual(len(kept), 1)
+        kept, removed = decontaminate_rows([r1, r2, r2, r3, r4], [{"prompt": "What is 12 + 15?", "gold": "27"}])
+        self.assertEqual(removed, 2)  # 1 eval overlap + 1 duplicate r2
+        self.assertEqual(len(kept), 3)
 
         with tempfile.TemporaryDirectory() as tmp:
             corpus = Path(tmp) / "corpus.jsonl"
-            corpus.write_text("\n".join(json.dumps(r) for r in [r1, r2] * 10) + "\n", encoding="utf-8")
+            corpus.write_text("\n".join(json.dumps(r) for r in kept * 5) + "\n", encoding="utf-8")
             tok_rep = upgrade_bpe_tokenizer_8k(corpus, Path(tmp) / "tok.json", target_vocab_size=512)
             self.assertGreaterEqual(tok_rep["vocab_size"], 100)
             tok = AIXSubwordTokenizer.load(Path(tmp) / "tok.json")
-            # Verify split_digits=True kept digits atomic
             self.assertEqual(len(tok.encode("12345", add_bos=False, add_eos=False)), 5)
             sme_rep = populate_real_sme_shards(corpus, Path(tmp) / "sme.sqlite3", max_records=10)
-            self.assertGreaterEqual(sme_rep["inserted"], 2)
+            self.assertGreaterEqual(sme_rep["inserted"], 3)
 
 
 if __name__ == "__main__":

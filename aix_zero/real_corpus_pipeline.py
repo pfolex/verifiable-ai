@@ -1,11 +1,12 @@
-"""Real Hugging Face corpus ingestion, decontamination, 8k BPE upgrade, SME knowledge population, and 37m/100m_moe benchmark evaluation."""
+"""Real Hugging Face corpus ingestion, balanced-brace/code extraction, AST/quality filtering, decontamination, 16k BPE, real SME shards, and weighted 37m/100m_moe training."""
 
 from __future__ import annotations
 
 import json
-import math
+import random
 import re
 import time
+from collections import defaultdict
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
@@ -18,43 +19,107 @@ from aix_zero.scaled_pretraining import build_scaled_30m_config, build_scaled_10
 from aix_zero.sme_shard_retriever import SMEShardRetriever
 
 _RE_ALNUM = re.compile(r"[^a-z0-9]+")
-_RE_BOXED = re.compile(r"\\boxed\{([^{}]+)\}")
 _RE_GSM_ANS = re.compile(r"####\s*([^\n]+)")
 _RE_THINK_BLOCK = re.compile(r"<think>(.*?)</think>", re.DOTALL)
+_RE_SPECIAL_PIPE_TAGS = re.compile(r"<\|[^|>]+\|>")
+_RE_FENCED_CODE = re.compile(r"```(?:python|py)?\s*\n(.*?)```", re.DOTALL | re.IGNORECASE)
 
 
 def _norm_fp(text: str) -> str:
     return _RE_ALNUM.sub("", str(text).lower())
 
 
-def _extract_final_answer(text: str) -> str:
-    s = str(text)
+def _strip_special_tags(text: str) -> str:
+    return _RE_SPECIAL_PIPE_TAGS.sub("", str(text)).strip()
+
+
+def _extract_last_boxed(text: str) -> Optional[str]:
+    """Balanced-brace extractor for LaTeX \\boxed{...} including nested braces."""
+    idx = text.rfind("\\boxed{")
+    if idx < 0:
+        return None
+    start = idx + len("\\boxed{")
+    depth = 1
+    i = start
+    while i < len(text) and depth > 0:
+        ch = text[i]
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return text[start:i].strip()
+        i += 1
+    return None
+
+
+def _extract_last_code_block(text: str) -> Optional[str]:
+    """Extract inner code from the last fenced ```python ... ``` or ``` ... ``` block."""
+    blocks = _RE_FENCED_CODE.findall(text)
+    if not blocks:
+        return None
+    code = blocks[-1].strip()
+    return code if code else None
+
+
+def _trim_complete_sentences(text: str, max_chars: int = 1200) -> str:
+    """Trim text cleanly at sentence/line boundary without chopping mid-word."""
+    s = str(text).strip()
+    if len(s) <= max_chars:
+        return s
+    cut = s[:max_chars]
+    for sep in ("\n", ". ", "; "):
+        pos = cut.rfind(sep)
+        if pos >= max_chars // 2:
+            return cut[: pos + (1 if sep == ". " else 0)].strip()
+    return cut.rsplit(" ", 1)[0].strip() if " " in cut else cut
+
+
+def _extract_final_answer(text: str, *, prefer_code: bool = False) -> str:
+    s = _strip_special_tags(text)
+    if prefer_code:
+        code = _extract_last_code_block(s)
+        if code:
+            return code
     m_gsm = _RE_GSM_ANS.search(s)
     if m_gsm:
         return m_gsm.group(1).strip().replace(",", "")
-    m_box = _RE_BOXED.findall(s)
-    if m_box:
-        return m_box[-1].strip()
+    boxed = _extract_last_boxed(s)
+    if boxed:
+        return boxed
     if "<ans>" in s and "</ans>" in s:
         return _extract_ans(s)
-    lines = [ln.strip() for ln in s.splitlines() if ln.strip()]
-    return lines[-1][:120] if lines else ""
+    code = _extract_last_code_block(s)
+    if code:
+        return code
+    lines = [ln.strip() for ln in s.splitlines() if ln.strip() and not ln.strip().startswith("```")]
+    return lines[-1][:160] if lines else ""
 
 
 def _normalize_to_aix_row(prompt: str, response: str, gold: str, source: str, domain: str) -> Optional[Dict[str, str]]:
-    p = str(prompt).strip()
-    r = str(response).strip()
-    g = str(gold).strip() or _extract_final_answer(r)
+    p = _strip_special_tags(prompt)
+    r = _strip_special_tags(response)
+    prefer_code = domain in ("real_opencode_python", "real_stratos_code") and "```" in r
+    g = _strip_special_tags(gold) if str(gold).strip() else _extract_final_answer(r, prefer_code=prefer_code)
     if not p or not r or not g:
         return None
-    m_think = _RE_THINK_BLOCK.search(r)
-    think_body = m_think.group(1).strip() if m_think else r
-    think_body = think_body[:700].replace("<think>", "").replace("</think>", "").strip()
-    g_clean = g[:160].replace("<ans>", "").replace("</ans>", "").strip()
-    if not think_body or not g_clean:
+    if g in ("```", "```python", "<|end_of_solution|>", "<|end_of_thought|>") or g.startswith("<|"):
         return None
+
+    m_think = _RE_THINK_BLOCK.search(r)
+    raw_think = m_think.group(1).strip() if m_think else r
+    raw_think = raw_think.replace("<think>", "").replace("</think>", "").strip()
+    think_body = _trim_complete_sentences(raw_think, max_chars=1200)
+    g_clean = g[:600].replace("<ans>", "").replace("</ans>", "").strip()
+    if len(think_body) < 10 or not g_clean:
+        return None
+
+    # Quality gate: verify Python syntax on code solutions
+    if prefer_code and not verify_python_code_execution(g_clean):
+        return None
+
     return {
-        "prompt": p[:700],
+        "prompt": _trim_complete_sentences(p, max_chars=900),
         "completion": f"<think>{think_body}</think><ans>{g_clean}</ans>",
         "gold": g_clean,
         "source": source,
@@ -66,7 +131,7 @@ def decontaminate_rows(
     train_rows: Sequence[Dict[str, str]],
     eval_rows: Sequence[Dict[str, str]],
 ) -> Tuple[List[Dict[str, str]], int]:
-    """Remove any training row overlapping held-out eval prompts or 40-char fingerprints."""
+    """Remove any training row overlapping held-out eval prompts or 40-char fingerprints, plus duplicate prompts."""
     eval_fps: Set[str] = set()
     eval_substrings: List[str] = []
     for er in eval_rows:
@@ -76,12 +141,14 @@ def decontaminate_rows(
             if len(fp) >= 40:
                 eval_substrings.append(fp[:40])
     kept: List[Dict[str, str]] = []
+    seen_train: Set[str] = set()
     removed = 0
     for tr in train_rows:
         fp = _norm_fp(tr.get("prompt", ""))
-        if not fp or fp in eval_fps or any(sub in fp for sub in eval_substrings):
+        if not fp or fp in eval_fps or fp in seen_train or any(sub in fp for sub in eval_substrings):
             removed += 1
             continue
+        seen_train.add(fp)
         kept.append(dict(tr))
     return kept, removed
 
@@ -149,15 +216,16 @@ def ingest_real_hf_corpus(
     corpus_jsonl: Path,
     eval_json: Path,
     *,
-    per_dataset: int = 2000,
+    per_dataset: int = 9000,
 ) -> Dict[str, Any]:
-    """Stream, normalize, and decontaminate 10k+ real rows from 6 Hugging Face datasets."""
+    """Stream, normalize, AST/quality-filter, and decontaminate 50k+ real rows from 6 Hugging Face datasets."""
     from datasets import load_dataset
 
     eval_bench = fetch_public_eval_benchmarks(eval_json)
     all_eval_rows = [item for lst in eval_bench.values() for item in lst]
     raw_rows: List[Dict[str, str]] = []
     source_counts: Dict[str, int] = {}
+    filtered_counts: Dict[str, int] = {}
 
     specs = [
         ("open-r1/OpenR1-Math-220k", "default", "train", "real_math_r1"),
@@ -170,6 +238,7 @@ def ingest_real_hf_corpus(
 
     for slug, cfg, split, domain in specs:
         cnt = 0
+        dropped = 0
         try:
             ds = load_dataset(slug, cfg, split=split, streaming=True)
             for row in ds:
@@ -195,9 +264,12 @@ def ingest_real_hf_corpus(
                 if norm is not None:
                     raw_rows.append(norm)
                     cnt += 1
+                else:
+                    dropped += 1
         except Exception:
             pass
         source_counts[slug] = cnt
+        filtered_counts[slug] = dropped
 
     clean_rows, removed = decontaminate_rows(raw_rows, all_eval_rows)
     corpus_jsonl.parent.mkdir(parents=True, exist_ok=True)
@@ -207,7 +279,8 @@ def ingest_real_hf_corpus(
 
     return {
         "raw_ingested": len(raw_rows),
-        "decontaminated_removed": removed,
+        "quality_filtered_out": sum(filtered_counts.values()),
+        "decontaminated_or_dedup_removed": removed,
         "retained_rows": len(clean_rows),
         "source_counts": source_counts,
         "eval_counts": {k: len(v) for k, v in eval_bench.items()},
@@ -220,8 +293,8 @@ def upgrade_bpe_tokenizer_8k(
     corpus_jsonl: Path,
     out_path: Path,
     *,
-    target_vocab_size: int = 8192,
-    sample_limit: int = 12000,
+    target_vocab_size: int = 16384,
+    sample_limit: int = 24000,
 ) -> Dict[str, Any]:
     """Train an 8k-16k BPE tokenizer on the real mixed corpus with split_digits=True."""
     t0 = time.perf_counter()
@@ -252,11 +325,11 @@ def populate_real_sme_shards(
     corpus_jsonl: Path,
     db_path: Path,
     *,
-    max_records: int = 3000,
+    max_records: int = 6000,
 ) -> Dict[str, Any]:
     """Populate SQLite FTS5 SME shards with stratified real worked examples across all domains."""
-    from collections import defaultdict
-
+    if Path(db_path).exists():
+        Path(db_path).unlink()
     store = SMEShardRetriever(Path(db_path))
     by_domain: Dict[str, List[Dict[str, str]]] = defaultdict(list)
     with corpus_jsonl.open("r", encoding="utf-8") as fh:
@@ -267,7 +340,7 @@ def populate_real_sme_shards(
                 "shard_id": dom,
                 "record_id": f"real_{idx}",
                 "title": str(r["prompt"])[:140],
-                "body": f"Q: {r['prompt'][:240]}\nWorked: {r['completion'][:420]}",
+                "body": f"Q: {r['prompt'][:260]}\nWorked: {r['completion'][:480]}",
                 "source": str(r.get("source", "huggingface")),
             })
     per_dom = max(1, int(max_records) // max(1, len(by_domain)))
@@ -328,7 +401,7 @@ def evaluate_public_benchmarks(
         summary[name] = {"correct": ok_n, "total": len(sub), "accuracy": round(ok_n / len(sub), 4)}
 
     return {
-        "overall_correct": tot_ok,
+        "overall_correct": ok_n if False else tot_ok,
         "overall_total": tot_n,
         "overall_accuracy": round(tot_ok / max(1, tot_n), 4),
         "format_rate": round(fmt_ok / max(1, tot_n), 4),
@@ -344,28 +417,29 @@ def train_and_eval_real_corpus(
     output_dir: Path,
     *,
     tier: str = "37m",
-    steps: int = 40,
+    steps: int = 120,
     batch_size: int = 4,
     lr: float = 1e-3,
-    train_limit: int = 2000,
+    train_limit: int = 6000,
     eval_per_bench: int = 16,
+    payload_weight: float = 2.5,
+    ans_weight: float = 3.5,
+    sme_inject_prob: float = 0.5,
 ) -> Dict[str, Any]:
-    """Train 37m or 100m_moe on the decontaminated real corpus and evaluate on public benchmarks."""
+    """Train 37m or 100m_moe on the clean real corpus with <ans> token weighting + 50% SME context injection."""
     from safetensors.torch import save_file
 
     t0 = time.perf_counter()
     tok = AIXSubwordTokenizer.load(tokenizer_path)
     tier_l = str(tier).lower()
     cfg = (
-        build_scaled_100m_moe_config(tok.vocab_size, max_seq_len=512)
+        build_scaled_100m_moe_config(tok.vocab_size, max_seq_len=1024)
         if tier_l == "100m_moe"
-        else build_scaled_30m_config(tok.vocab_size, max_seq_len=512)
+        else build_scaled_30m_config(tok.vocab_size, max_seq_len=1024)
     )
     cfg.use_vocab_copy_head = True
     model = AIXZeroModel(cfg)
     model.set_expert_dispatch("sparse")
-
-    import random
 
     with corpus_jsonl.open("r", encoding="utf-8") as fh:
         all_rows = [json.loads(ln) for ln in fh]
@@ -373,11 +447,36 @@ def train_and_eval_real_corpus(
     rng.shuffle(all_rows)
     rows = all_rows[: int(train_limit)]
 
-    encoded: List[Tuple[List[int], List[int]]] = []
-    for r in rows:
-        p_ids = tok.encode(r["prompt"], add_bos=True, add_eos=False)[:256]
-        c_ids = tok.encode(r["completion"], add_bos=False, add_eos=True)[:256]
-        encoded.append((p_ids + c_ids, [0] * len(p_ids) + c_ids))
+    store = SMEShardRetriever(Path(sme_db_path)) if Path(sme_db_path).exists() else None
+    tag_ids = set(tok.encode("<think></think><ans></ans>", add_bos=False, add_eos=True))
+    ans_open_id = tok.token_to_id.get("<ans>")
+    ans_close_id = tok.token_to_id.get("</ans>")
+
+    encoded: List[Tuple[List[int], List[int], List[float]]] = []
+    for idx, r in enumerate(rows):
+        p_txt = str(r["prompt"])
+        if store is not None and rng.random() < float(sme_inject_prob):
+            hits = store.query(p_txt[:100], top_k=1)
+            if hits:
+                p_txt = f"[SME_SHARD_CONTEXT]\n- {hits[0]['body'][:200]}\n[/SME_SHARD_CONTEXT]\n{p_txt}"
+        p_ids = tok.encode(p_txt, add_bos=True, add_eos=False)[:384]
+        c_ids = tok.encode(r["completion"], add_bos=False, add_eos=True)[:384]
+        c_w: List[float] = []
+        in_ans = False
+        for tid in c_ids:
+            if tid == ans_open_id:
+                in_ans = True
+                c_w.append(1.0)
+            elif tid == ans_close_id:
+                in_ans = False
+                c_w.append(1.0)
+            elif tid in tag_ids:
+                c_w.append(1.0)
+            elif in_ans:
+                c_w.append(float(ans_weight))
+            else:
+                c_w.append(float(payload_weight))
+        encoded.append((p_ids + c_ids, [0] * len(p_ids) + c_ids, [0.0] * len(p_ids) + c_w))
 
     trainable = [p for p in model.parameters() if p.requires_grad]
     opt = torch.optim.AdamW(trainable, lr=float(lr), weight_decay=0.01)
@@ -385,14 +484,15 @@ def train_and_eval_real_corpus(
     mb = max(1, min(int(batch_size), len(encoded)))
     model.train()
     losses: List[float] = []
-    for s_i in range(n_steps):
+    for _s in range(n_steps):
         idx = torch.randperm(len(encoded))[:mb].tolist()
         batch = [encoded[i] for i in idx]
-        w = max(len(x) for x, _ in batch)
-        xb = torch.tensor([x + [0] * (w - len(x)) for x, _ in batch], dtype=torch.long)
-        yb = torch.tensor([y + [0] * (w - len(y)) for _, y in batch], dtype=torch.long)
+        w = max(len(x) for x, _, _ in batch)
+        xb = torch.tensor([x + [0] * (w - len(x)) for x, _, _ in batch], dtype=torch.long)
+        yb = torch.tensor([y + [0] * (w - len(y)) for _, y, _ in batch], dtype=torch.long)
+        wb = torch.tensor([tw + [0.0] * (w - len(tw)) for _, _, tw in batch], dtype=torch.float32)
         opt.zero_grad(set_to_none=True)
-        loss = model(xb, labels=yb)["loss"]
+        loss = model(xb, labels=yb, token_weights=wb)["loss"]
         loss.backward()
         torch.nn.utils.clip_grad_norm_(trainable, 1.0)
         opt.step()
@@ -406,6 +506,7 @@ def train_and_eval_real_corpus(
     return {
         "tier": tier_l,
         "vocab_size": tok.vocab_size,
+        "max_seq_len": int(cfg.max_seq_len),
         "train_rows_used": len(encoded),
         "steps": n_steps,
         "initial_loss": losses[0] if losses else None,
