@@ -654,3 +654,27 @@ def benchmark_and_teach_self(
         "accuracy_delta": si_res["accuracy_delta"],
         "rolled_back": si_res["rolled_back"],
     }
+
+
+def load_backlog_1000(
+    repo_root: Optional[Path] = None,
+    *,
+    pillar: Optional[str] = None,
+    limit: int = 10,
+) -> Dict[str, Any]:
+    """Load and query the 1,000-issue Opus-parity self-improvement backlog."""
+    import json
+
+    root = Path(repo_root) if repo_root is not None else Path(__file__).resolve().parent.parent
+    p = root / "aix_zero" / "autopilot_state" / "backlog_1000.json"
+    if not p.is_file():
+        return {"total": 0, "open_count": 0, "items": []}
+    data = json.loads(p.read_text(encoding="utf-8"))
+    items = [it for it in data.get("items", []) if it.get("status", "open") == "open"]
+    if pillar:
+        items = [it for it in items if str(it.get("pillar", "")).upper() == str(pillar).upper()]
+    return {
+        "total": int(data.get("total", len(data.get("items", [])))),
+        "filtered_open": len(items),
+        "items": items[: max(1, int(limit))],
+    }

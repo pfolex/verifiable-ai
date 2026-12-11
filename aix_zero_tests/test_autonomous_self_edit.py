@@ -11,6 +11,7 @@ from aix_zero.autonomous_self_edit import (
     benchmark_self_improve_gain,
     estimate_curriculum_efficiency,
     generate_self_improve_curriculum_from_audit,
+    load_backlog_1000,
     self_improve_ci_audit,
     explain_self_improvement_plan,
     generate_codebase_recommendations,
@@ -162,6 +163,9 @@ class AutonomousSelfEditTests(unittest.TestCase):
             self.assertGreaterEqual(len(ranked_cur), 4)
             auto_t = benchmark_and_teach_self(repo_real, m_si, tok_si, build_expertise_atlas_rows("heldout_eval", count=2, seed=8888), steps=1)
             self.assertIn("accuracy_delta", auto_t)
+            bl = load_backlog_1000(repo_real, limit=5)
+            self.assertEqual(bl["total"], 1000)
+            self.assertEqual(len(bl["items"]), 5)
 
 
 if __name__ == "__main__":

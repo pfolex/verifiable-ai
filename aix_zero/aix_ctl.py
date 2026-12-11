@@ -403,6 +403,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_si.add_argument("--measure-gain", action="store_true", help="Measure before/after accuracy delta from self-improvement (#858)")
     p_si.add_argument("--teach-self", action="store_true", help="Synthesize self-teaching curriculum from AST/CI/Atlas audit (#876)")
     p_si.add_argument("--auto-teach", action="store_true", help="Execute audit-driven self-teaching burst with benchmark rollback (#886)")
+    p_si.add_argument("--backlog-next", type=int, default=0, help="Show next N open issues from the 1,000-issue Opus-parity backlog")
 
     p_scratch = sub.add_parser("train-scratch", help="Run reproducible random-initialized reasoning baseline (#448 / Goal #5)")
     p_scratch.add_argument("--output-dir", type=Path, default=Path("aix_zero/autopilot_state/scratch_baseline"))
@@ -1863,6 +1864,10 @@ def main(argv: Optional[List[str]] = None) -> int:
             report["auto_teach"] = benchmark_and_teach_self(
                 Path("."), m, tok_at, build_expertise_atlas_rows("heldout_eval", count=4, seed=8888), steps=2
             )
+        if int(getattr(args, "backlog_next", 0)) > 0:
+            from aix_zero.autonomous_self_edit import load_backlog_1000
+
+            report["backlog_1000_next"] = load_backlog_1000(Path("."), limit=int(args.backlog_next))
         if bool(args.run_cycle):
             from aix_zero.autonomous_self_edit import run_autonomous_self_improve_cycle
             from aix_zero.bpe_tokenizer import AIXSubwordTokenizer
