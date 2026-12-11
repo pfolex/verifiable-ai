@@ -406,6 +406,13 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_si.add_argument("--backlog-next", type=int, default=0, help="Show next N open issues from the 1,000-issue Opus-parity backlog")
     p_si.add_argument("--backlog-complete", nargs="*", default=None, help="Mark backlog_1000 issue IDs as done")
 
+    p_rcp = sub.add_parser("real-corpus", help="Ingest HF datasets, upgrade 8k BPE, populate real SME shards, train 37m/100m_moe")
+    p_rcp.add_argument("--per-dataset", type=int, default=2000)
+    p_rcp.add_argument("--vocab-size", type=int, default=8192)
+    p_rcp.add_argument("--tier", choices=["37m", "100m_moe"], default="37m")
+    p_rcp.add_argument("--steps", type=int, default=40)
+    p_rcp.add_argument("--skip-ingest", action="store_true")
+
     p_scratch = sub.add_parser("train-scratch", help="Run reproducible random-initialized reasoning baseline (#448 / Goal #5)")
     p_scratch.add_argument("--output-dir", type=Path, default=Path("aix_zero/autopilot_state/scratch_baseline"))
     p_scratch.add_argument("--steps", type=int, default=20)
@@ -1936,6 +1943,35 @@ def main(argv: Optional[List[str]] = None) -> int:
             ev_g = build_expertise_atlas_rows("heldout_eval", count=4, seed=8888)
             report["self_improve_gain"] = benchmark_self_improve_gain(m, tok_g, ev_g, steps=2)
         print(json.dumps(report, indent=2))
+        return 0
+
+    if args.command == "real-corpus":
+        from aix_zero.real_corpus_pipeline import (
+            ingest_real_hf_corpus,
+            populate_real_sme_shards,
+            train_and_eval_real_corpus,
+            upgrade_bpe_tokenizer_8k,
+        )
+
+        corpus_jsonl = ctrl.state_dir / "real_corpus_10k.jsonl"
+        eval_json = ctrl.state_dir / "public_eval_benchmarks.json"
+        tok_path = ctrl.state_dir / "bpe_tokenizer_8k.json"
+        sme_db = ctrl.state_dir / "real_sme_shards.sqlite3"
+        out: Dict[str, Any] = {}
+        if not bool(args.skip_ingest) or not corpus_jsonl.is_file():
+            out["ingest"] = ingest_real_hf_corpus(corpus_jsonl, eval_json, per_dataset=int(args.per_dataset))
+        out["tokenizer"] = upgrade_bpe_tokenizer_8k(corpus_jsonl, tok_path, target_vocab_size=int(args.vocab_size))
+        out["sme_shards"] = populate_real_sme_shards(corpus_jsonl, sme_db)
+        out["train_eval"] = train_and_eval_real_corpus(
+            corpus_jsonl,
+            eval_json,
+            tok_path,
+            sme_db,
+            ctrl.state_dir / "real_corpus_ckpt",
+            tier=str(args.tier),
+            steps=int(args.steps),
+        )
+        print(json.dumps(out, indent=2))
         return 0
 
     return 1

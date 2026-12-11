@@ -91,38 +91,55 @@ class AIXSubwordTokenizer:
                 if tok:
                     counts[tok] += 1
                     counts[" " + tok] += 1
-        for w, freq in counts.items():
+        from collections import defaultdict
+
+        iter_counts = counts.most_common(15000) if len(counts) > 15000 else counts.items()
+        for w, freq in iter_counts:
             if char_identifiers and any(c.islower() for c in w):
                 # Keep lowercase identifiers & words character-atomic so unseen keys never collide with merges (#591)
                 continue
-            word_seqs.append((list(w), freq))
+            if len(w) <= 64:
+                word_seqs.append((list(w), freq))
 
         digit_toks = {chr(c) for c in range(48, 58)}
+        pair_counts: Counter[Tuple[str, str]] = Counter()
+        pair_to_words: Dict[Tuple[str, str], set] = defaultdict(set)
+        for idx, (seq, freq) in enumerate(word_seqs):
+            for i in range(len(seq) - 1):
+                pa, pb = seq[i], seq[i + 1]
+                if split_digits and (pa in digit_toks or pb in digit_toks):
+                    continue
+                pair = (pa, pb)
+                pair_counts[pair] += freq
+                pair_to_words[pair].add(idx)
+
         merges: List[Tuple[str, str]] = []
-        while len(vocab) < int(target_vocab_size):
-            pair_counts: Counter[Tuple[str, str]] = Counter()
-            for seq, freq in word_seqs:
-                for i in range(len(seq) - 1):
-                    a, b = seq[i], seq[i + 1]
-                    if split_digits and (a in digit_toks or b in digit_toks):
-                        continue
-                    pair_counts[(a, b)] += freq
-            if not pair_counts:
-                break
+        while len(vocab) < int(target_vocab_size) and pair_counts:
             best_pair, best_freq = pair_counts.most_common(1)[0]
             if best_freq < 2:
                 break
             merged_tok = best_pair[0] + best_pair[1]
-            if merged_tok in seen:
-                # Remove exhausted pair by merging anyway without duplicating vocab
-                pass
-            else:
+            if merged_tok not in seen:
                 vocab.append(merged_tok)
                 seen.add(merged_tok)
             merges.append(best_pair)
-            new_seqs: List[Tuple[List[str], int]] = []
             a, b = best_pair
-            for seq, freq in word_seqs:
+            affected = list(pair_to_words.pop(best_pair, ()))
+            pair_counts.pop(best_pair, None)
+            for idx in affected:
+                seq, freq = word_seqs[idx]
+                if len(seq) < 2:
+                    continue
+                for i in range(len(seq) - 1):
+                    pa, pb = seq[i], seq[i + 1]
+                    if split_digits and (pa in digit_toks or pb in digit_toks):
+                        continue
+                    old_p = (pa, pb)
+                    if old_p in pair_counts:
+                        pair_counts[old_p] -= freq
+                        if pair_counts[old_p] <= 0:
+                            pair_counts.pop(old_p, None)
+                    pair_to_words[old_p].discard(idx)
                 out: List[str] = []
                 i = 0
                 while i < len(seq):
@@ -132,8 +149,14 @@ class AIXSubwordTokenizer:
                     else:
                         out.append(seq[i])
                         i += 1
-                new_seqs.append((out, freq))
-            word_seqs = new_seqs
+                word_seqs[idx] = (out, freq)
+                for i in range(len(out) - 1):
+                    pa, pb = out[i], out[i + 1]
+                    if split_digits and (pa in digit_toks or pb in digit_toks):
+                        continue
+                    new_p = (pa, pb)
+                    pair_counts[new_p] += freq
+                    pair_to_words[new_p].add(idx)
 
         return cls(vocab, merges)
 
