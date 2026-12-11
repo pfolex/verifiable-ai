@@ -110,15 +110,50 @@ def _extract_final_answer(text: str, *, prefer_code: bool = False) -> str:
     return lines[-1][:160] if lines else ""
 
 
-def _normalize_to_aix_row(prompt: str, response: str, gold: str, source: str, domain: str) -> Optional[Dict[str, str]]:
+_RE_FRAC = re.compile(r"\\(?:d|t)?frac\{([^{}]+)\}\{([^{}]+)\}")
+_RE_LATEX_TEXT = re.compile(r"\\(?:text|mathrm|mathbf)\{([^{}]*)\}")
+
+
+def _normalize_math_gold(s: str) -> str:
+    """Normalize \\frac{a}{b} -> a/b, strip LaTeX wrappers, commas, and trailing .0 (#2)."""
+    t = str(s).strip().strip("$").strip()
+    t = _RE_FRAC.sub(r"\1/\2", t)
+    t = _RE_LATEX_TEXT.sub(r"\1", t)
+    if t.endswith(".0") and t[:-2].lstrip("-").isdigit():
+        t = t[:-2]
+    return t.replace(",", "").strip()
+
+
+def _difficulty_bucket(prompt: str, completion: str) -> str:
+    total_chars = len(prompt) + len(completion)
+    if total_chars <= 380:
+        return "short"
+    if total_chars <= 800:
+        return "medium"
+    return "long"
+
+
+def _normalize_to_aix_row(
+    prompt: str,
+    response: str,
+    gold: str,
+    source: str,
+    domain: str,
+    *,
+    unit_tests: Sequence[str] = (),
+) -> Optional[Dict[str, str]]:
     p = _strip_special_tags(prompt)
     r = _strip_special_tags(response)
-    prefer_code = domain in ("real_opencode_python", "real_stratos_code") and "```" in r
+    prefer_code = domain in ("real_opencode_python", "real_stratos_code", "real_kodcode_verified") and ("```" in r or "def " in r)
     g = _strip_special_tags(gold) if str(gold).strip() else _extract_final_answer(r, prefer_code=prefer_code)
     if not p or not r or not g:
         return None
     if g in ("```", "```python", "<|end_of_solution|>", "<|end_of_thought|>") or g.startswith("<|"):
         return None
+    if not prefer_code and domain not in ("real_tool_calling",):
+        g = _normalize_math_gold(g)
+        if len(g) > 220 or g.count(". ") >= 2:
+            return None
 
     m_think = _RE_THINK_BLOCK.search(r)
     raw_think = m_think.group(1).strip() if m_think else r
@@ -128,24 +163,36 @@ def _normalize_to_aix_row(prompt: str, response: str, gold: str, source: str, do
     if len(think_body) < 10 or not g_clean:
         return None
 
-    # Quality gate: verify Python syntax on code solutions
-    if prefer_code and not verify_python_code_execution(g_clean):
+    # Outcome-verified code execution / AST gate
+    if prefer_code and not verify_python_code_execution(g_clean, unit_tests):
         return None
 
+    comp = f"<think>{think_body}</think><ans>{g_clean}</ans>"
+    p_trim = _trim_complete_sentences(p, max_chars=900)
     return {
-        "prompt": _trim_complete_sentences(p, max_chars=900),
-        "completion": f"<think>{think_body}</think><ans>{g_clean}</ans>",
+        "prompt": p_trim,
+        "completion": comp,
         "gold": g_clean,
         "source": source,
         "domain": domain,
+        "difficulty_bucket": _difficulty_bucket(p_trim, comp),
     }
+
+
+def _shingles_5(text: str) -> Set[str]:
+    words = _RE_ALNUM.sub(" ", str(text).lower()).split()
+    if len(words) < 5:
+        return {" ".join(words)} if words else set()
+    return {" ".join(words[i : i + 5]) for i in range(len(words) - 4)}
 
 
 def decontaminate_rows(
     train_rows: Sequence[Dict[str, str]],
     eval_rows: Sequence[Dict[str, str]],
+    *,
+    jaccard_threshold: float = 0.80,
 ) -> Tuple[List[Dict[str, str]], int]:
-    """Remove any training row overlapping held-out eval prompts or 40-char fingerprints, plus duplicate prompts."""
+    """Remove eval overlaps, exact duplicates, and >=0.80 5-gram Jaccard near-duplicates (#3, #4)."""
     eval_fps: Set[str] = set()
     eval_substrings: List[str] = []
     for er in eval_rows:
@@ -156,13 +203,36 @@ def decontaminate_rows(
                 eval_substrings.append(fp[:40])
     kept: List[Dict[str, str]] = []
     seen_train: Set[str] = set()
+    shingle_index: Dict[str, List[int]] = defaultdict(list)
+    kept_shingles: List[Set[str]] = []
     removed = 0
     for tr in train_rows:
         fp = _norm_fp(tr.get("prompt", ""))
         if not fp or fp in eval_fps or fp in seen_train or any(sub in fp for sub in eval_substrings):
             removed += 1
             continue
+        sh = _shingles_5(tr.get("prompt", ""))
+        is_near_dup = False
+        if sh:
+            cand_counts: Dict[int, int] = defaultdict(int)
+            for s in list(sh)[:24]:
+                for cid in shingle_index.get(s, ())[:16]:
+                    cand_counts[cid] += 1
+            for cid, overlap in cand_counts.items():
+                if overlap >= 2:
+                    other = kept_shingles[cid]
+                    jacc = len(sh & other) / max(1, len(sh | other))
+                    if jacc >= float(jaccard_threshold):
+                        is_near_dup = True
+                        break
+        if is_near_dup:
+            removed += 1
+            continue
         seen_train.add(fp)
+        doc_idx = len(kept_shingles)
+        kept_shingles.append(sh)
+        for s in list(sh)[:24]:
+            shingle_index[s].append(doc_idx)
         kept.append(dict(tr))
     return kept, removed
 
@@ -178,7 +248,7 @@ def fetch_public_eval_benchmarks(
     """Stream held-out public test splits (GSM8K, MATH-500, HumanEval, MBPP) via HF datasets."""
     from datasets import load_dataset
 
-    benchmarks: Dict[str, List[Dict[str, Any]]] = {"gsm8k": [], "math500": [], "humaneval": [], "mbpp": []}
+    benchmarks: Dict[str, List[Dict[str, Any]]] = {"gsm8k": [], "math500": [], "humaneval": [], "mbpp": [], "arc_challenge": []}
     try:
         ds = load_dataset("openai/gsm8k", "main", split="test", streaming=True)
         for i, r in enumerate(ds):
@@ -192,7 +262,7 @@ def fetch_public_eval_benchmarks(
         for i, r in enumerate(ds):
             if i >= math500_n:
                 break
-            benchmarks["math500"].append({"prompt": str(r["problem"]).strip(), "gold": str(r["answer"]).strip()})
+            benchmarks["math500"].append({"prompt": str(r["problem"]).strip(), "gold": _normalize_math_gold(str(r["answer"]))})
     except Exception:
         pass
     try:
@@ -220,6 +290,14 @@ def fetch_public_eval_benchmarks(
             })
     except Exception:
         pass
+    try:
+        ds = load_dataset("allenai/ai2_arc", "ARC-Challenge", split="test", streaming=True)
+        for i, r in enumerate(ds):
+            if i >= gsm8k_n:
+                break
+            benchmarks["arc_challenge"].append({"prompt": str(r["question"]).strip(), "gold": str(r.get("answerKey", "")).strip()})
+    except Exception:
+        pass
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(benchmarks, indent=2), encoding="utf-8")
@@ -242,8 +320,13 @@ def ingest_real_hf_corpus(
     filtered_counts: Dict[str, int] = {}
 
     specs = [
+        ("KodCode/KodCode-V1", "default", "train", "real_kodcode_verified"),
+        ("smolagents/glaive-function-calling-with-reasoning", "default", "train", "real_tool_calling"),
+        ("project-numina/NuminaMath-1.5", "default", "train", "real_numina_math15"),
+        ("open-thoughts/OpenThoughts3-1.2M", "default", "train", "real_openthoughts3"),
+        ("allenai/ai2_arc", "ARC-Challenge", "train", "real_science_arc"),
+        ("derek-thomas/ScienceQA", "default", "train", "real_science_qa"),
         ("open-r1/OpenR1-Math-220k", "default", "train", "real_math_r1"),
-        ("open-thoughts/OpenThoughts-114k", "default", "train", "real_openthoughts"),
         ("bespokelabs/Bespoke-Stratos-17k", "default", "train", "real_stratos_code"),
         ("openai/gsm8k", "main", "train", "real_gsm8k_worked"),
         ("HuggingFaceTB/smoltalk", "all", "train", "real_smoltalk_sft"),
@@ -255,11 +338,42 @@ def ingest_real_hf_corpus(
         dropped = 0
         try:
             ds = load_dataset(slug, cfg, split=split, streaming=True)
+            if slug == "derek-thomas/ScienceQA":
+                ds = ds.remove_columns(["image"])
             for row in ds:
                 if cnt >= int(per_dataset):
                     break
                 norm: Optional[Dict[str, str]] = None
-                if slug == "open-r1/OpenR1-Math-220k":
+                if slug == "KodCode/KodCode-V1":
+                    t_str = str(row.get("test", "")).strip()
+                    tests = [t_str] if (t_str and "pytest" not in t_str and "def test_" not in t_str) else ()
+                    norm = _normalize_to_aix_row(row.get("question", ""), row.get("solution", ""), row.get("solution", ""), slug, domain, unit_tests=tests)
+                elif slug == "smolagents/glaive-function-calling-with-reasoning":
+                    msgs = row.get("messages") or []
+                    u_msg = next((m.get("content", "") for m in msgs if m.get("role") == "user"), "")
+                    a_msg = next((m.get("content", "") for m in reversed(msgs) if m.get("role") == "assistant"), "")
+                    norm = _normalize_to_aix_row(u_msg, a_msg, "", slug, domain)
+                elif slug == "project-numina/NuminaMath-1.5":
+                    if row.get("problem_is_valid") == "No" or row.get("solution_is_valid") == "No":
+                        dropped += 1
+                        continue
+                    norm = _normalize_to_aix_row(row.get("problem", ""), row.get("solution", ""), row.get("answer", ""), slug, domain)
+                elif slug == "open-thoughts/OpenThoughts3-1.2M":
+                    convs = row.get("conversations") or []
+                    if len(convs) >= 2:
+                        norm = _normalize_to_aix_row(convs[0].get("value", ""), convs[1].get("value", ""), "", slug, domain)
+                elif slug == "allenai/ai2_arc":
+                    ch = row.get("choices") or {}
+                    opts = " ".join(f"{l}) {t}" for l, t in zip(ch.get("label", []), ch.get("text", [])))
+                    ak = str(row.get("answerKey", "")).strip()
+                    norm = _normalize_to_aix_row(f"{row.get('question', '')} Options: {opts}", f"Evaluating options gives {ak}.", ak, slug, domain)
+                elif slug == "derek-thomas/ScienceQA":
+                    ch = row.get("choices") or []
+                    ans_i = int(row.get("answer", 0)) if row.get("answer") is not None else 0
+                    ans_txt = ch[ans_i] if 0 <= ans_i < len(ch) else str(ans_i)
+                    lec = f"{row.get('lecture', '')} {row.get('solution', '')}".strip()
+                    norm = _normalize_to_aix_row(f"{row.get('question', '')} Choices: {ch}", lec or ans_txt, ans_txt, slug, domain)
+                elif slug == "open-r1/OpenR1-Math-220k":
                     norm = _normalize_to_aix_row(row.get("problem", ""), row.get("solution", ""), row.get("answer", ""), slug, domain)
                 elif slug in ("open-thoughts/OpenThoughts-114k", "bespokelabs/Bespoke-Stratos-17k"):
                     convs = row.get("conversations") or []
@@ -404,7 +518,7 @@ def evaluate_public_benchmarks(
             if "<think>" in comp and "<ans>" in comp:
                 fmt_ok += 1
             pred = _extract_ans(comp) if "<ans>" in comp else comp.strip()
-            if name in ("gsm8k", "math500"):
+            if name in ("gsm8k", "math500", "arc_challenge"):
                 if pred.strip() == str(item["gold"]).strip():
                     ok_n += 1
             else:

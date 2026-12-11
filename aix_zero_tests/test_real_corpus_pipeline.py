@@ -44,12 +44,16 @@ class RealCorpusPipelineTests(unittest.TestCase):
         self.assertIsNone(r_bad_code)
         assert r1 and r2 and r3 and r4
         self.assertEqual(r1["gold"], "27")
-        self.assertEqual(r2["gold"], "\\frac{40}{3}")
+        self.assertEqual(r2["gold"], "40/3")
         self.assertEqual(r3["gold"], "5")
+        self.assertIn(r1["difficulty_bucket"], ("short", "medium", "long"))
         self.assertNotIn("<|end_of_solution|>", r3["completion"])
         self.assertIn("def add(a, b):", r4["gold"])
         self.assertNotEqual(r4["gold"], "```")
 
+        # Near-duplicate 5-gram Jaccard filtering
+        r_near = _normalize_to_aix_row("Reason step by step on this math problem.", "Step 1: 2+3=5. #### 5", "", "open-thoughts/OpenThoughts3-1.2M", "real_openthoughts3")
+        assert r_near is not None
         kept, removed = decontaminate_rows([r1, r2, r2, r3, r4], [{"prompt": "What is 12 + 15?", "gold": "27"}])
         self.assertEqual(removed, 2)  # 1 eval overlap + 1 duplicate r2
         self.assertEqual(len(kept), 3)
