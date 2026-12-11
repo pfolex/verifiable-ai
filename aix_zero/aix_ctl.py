@@ -406,11 +406,15 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_si.add_argument("--backlog-next", type=int, default=0, help="Show next N open issues from the 1,000-issue Opus-parity backlog")
     p_si.add_argument("--backlog-complete", nargs="*", default=None, help="Mark backlog_1000 issue IDs as done")
 
-    p_rcp = sub.add_parser("real-corpus", help="Ingest HF datasets, upgrade 16k BPE, populate real SME shards, train 37m/100m_moe")
+    p_rcp = sub.add_parser("real-corpus", help="Ingest HF datasets, upgrade 8k/16k BPE, populate real SME shards, train 37m/100m_moe")
     p_rcp.add_argument("--per-dataset", type=int, default=9000)
-    p_rcp.add_argument("--vocab-size", type=int, default=16384)
+    p_rcp.add_argument("--vocab-size", type=int, default=8192)
     p_rcp.add_argument("--tier", choices=["37m", "100m_moe"], default="37m")
     p_rcp.add_argument("--steps", type=int, default=120)
+    p_rcp.add_argument("--grad-accum", type=int, default=4)
+    p_rcp.add_argument("--concise-max-tokens", type=int, default=256)
+    p_rcp.add_argument("--resume-checkpoint", type=Path, default=None)
+    p_rcp.add_argument("--device", default="auto")
     p_rcp.add_argument("--skip-ingest", action="store_true")
 
     p_scratch = sub.add_parser("train-scratch", help="Run reproducible random-initialized reasoning baseline (#448 / Goal #5)")
@@ -1970,6 +1974,10 @@ def main(argv: Optional[List[str]] = None) -> int:
             ctrl.state_dir / "real_corpus_ckpt",
             tier=str(args.tier),
             steps=int(args.steps),
+            grad_accum_steps=int(args.grad_accum),
+            concise_max_tokens=int(args.concise_max_tokens),
+            resume_checkpoint=args.resume_checkpoint,
+            device=str(args.device),
         )
         print(json.dumps(out, indent=2))
         return 0

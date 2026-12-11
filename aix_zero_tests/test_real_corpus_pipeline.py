@@ -63,6 +63,8 @@ class RealCorpusPipelineTests(unittest.TestCase):
             self.assertEqual(len(tok.encode("12345", add_bos=False, add_eos=False)), 5)
             sme_rep = populate_real_sme_shards(corpus, Path(tmp) / "sme.sqlite3", max_records=10)
             self.assertGreaterEqual(sme_rep["inserted"], 3)
+            from aix_zero.real_corpus_pipeline import _resolve_train_device
+            self.assertIn(_resolve_train_device("auto"), ("cpu", "mps", "cuda"))
 
 
 if __name__ == "__main__":

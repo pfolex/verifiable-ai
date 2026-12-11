@@ -409,6 +409,17 @@ def evaluate_public_benchmarks(
     }
 
 
+def _resolve_train_device(device: str = "auto") -> str:
+    d = str(device).lower()
+    if d != "auto":
+        return d
+    if torch.cuda.is_available():
+        return "cuda"
+    if getattr(torch.backends, "mps", None) and torch.backends.mps.is_available():
+        return "mps"
+    return "cpu"
+
+
 def train_and_eval_real_corpus(
     corpus_jsonl: Path,
     eval_json: Path,
@@ -419,15 +430,20 @@ def train_and_eval_real_corpus(
     tier: str = "37m",
     steps: int = 120,
     batch_size: int = 4,
+    grad_accum_steps: int = 4,
     lr: float = 1e-3,
     train_limit: int = 6000,
+    concise_max_tokens: int = 256,
     eval_per_bench: int = 16,
     payload_weight: float = 2.5,
     ans_weight: float = 3.5,
     sme_inject_prob: float = 0.5,
+    resume_checkpoint: Optional[Path] = None,
+    device: str = "auto",
 ) -> Dict[str, Any]:
-    """Train 37m or 100m_moe on the clean real corpus with <ans> token weighting + 50% SME context injection."""
-    from safetensors.torch import save_file
+    """Train 37m/100m_moe with length-bucketed batching, concise <=256 filtering, .pt cache, warmup+cosine+grad_accum, warm-start, and autocast."""
+    import math
+    from safetensors.torch import load_file, save_file
 
     t0 = time.perf_counter()
     tok = AIXSubwordTokenizer.load(tokenizer_path)
@@ -438,76 +454,126 @@ def train_and_eval_real_corpus(
         else build_scaled_30m_config(tok.vocab_size, max_seq_len=1024)
     )
     cfg.use_vocab_copy_head = True
-    model = AIXZeroModel(cfg)
+    dev = _resolve_train_device(device)
+    model = AIXZeroModel(cfg).to(dev)
     model.set_expert_dispatch("sparse")
+    resumed_from: Optional[str] = None
+    if resume_checkpoint is not None and Path(resume_checkpoint).is_file():
+        model.load_state_dict(load_file(str(resume_checkpoint)), strict=False)
+        resumed_from = str(resume_checkpoint)
 
-    with corpus_jsonl.open("r", encoding="utf-8") as fh:
-        all_rows = [json.loads(ln) for ln in fh]
+    output_dir.mkdir(parents=True, exist_ok=True)
+    cache_pt = output_dir / f"real_corpus_encoded_v{tok.vocab_size}_m{int(concise_max_tokens)}_n{int(train_limit)}.pt"
+    cache_hit = False
     rng = random.Random(42)
-    rng.shuffle(all_rows)
-    rows = all_rows[: int(train_limit)]
 
-    store = SMEShardRetriever(Path(sme_db_path)) if Path(sme_db_path).exists() else None
-    tag_ids = set(tok.encode("<think></think><ans></ans>", add_bos=False, add_eos=True))
-    ans_open_id = tok.token_to_id.get("<ans>")
-    ans_close_id = tok.token_to_id.get("</ans>")
+    if cache_pt.is_file():
+        encoded = torch.load(cache_pt, weights_only=False)
+        cache_hit = True
+    else:
+        with corpus_jsonl.open("r", encoding="utf-8") as fh:
+            all_rows = [json.loads(ln) for ln in fh]
+        rng.shuffle(all_rows)
+        rows = all_rows[: int(train_limit)]
 
-    encoded: List[Tuple[List[int], List[int], List[float]]] = []
-    for idx, r in enumerate(rows):
-        p_txt = str(r["prompt"])
-        if store is not None and rng.random() < float(sme_inject_prob):
-            hits = store.query(p_txt[:100], top_k=1)
-            if hits:
-                p_txt = f"[SME_SHARD_CONTEXT]\n- {hits[0]['body'][:200]}\n[/SME_SHARD_CONTEXT]\n{p_txt}"
-        p_ids = tok.encode(p_txt, add_bos=True, add_eos=False)[:384]
-        c_ids = tok.encode(r["completion"], add_bos=False, add_eos=True)[:384]
-        c_w: List[float] = []
-        in_ans = False
-        for tid in c_ids:
-            if tid == ans_open_id:
-                in_ans = True
-                c_w.append(1.0)
-            elif tid == ans_close_id:
-                in_ans = False
-                c_w.append(1.0)
-            elif tid in tag_ids:
-                c_w.append(1.0)
-            elif in_ans:
-                c_w.append(float(ans_weight))
-            else:
-                c_w.append(float(payload_weight))
-        encoded.append((p_ids + c_ids, [0] * len(p_ids) + c_ids, [0.0] * len(p_ids) + c_w))
+        store = SMEShardRetriever(Path(sme_db_path)) if Path(sme_db_path).exists() else None
+        tag_ids = set(tok.encode("<think></think><ans></ans>", add_bos=False, add_eos=True))
+        ans_open_id = tok.token_to_id.get("<ans>")
+        ans_close_id = tok.token_to_id.get("</ans>")
+
+        all_encoded: List[Tuple[List[int], List[int], List[float]]] = []
+        concise_encoded: List[Tuple[List[int], List[int], List[float]]] = []
+        cap_toks = max(64, int(concise_max_tokens)) if int(concise_max_tokens) > 0 else 768
+        for r in rows:
+            p_txt = str(r["prompt"])
+            if store is not None and rng.random() < float(sme_inject_prob):
+                hits = store.query(p_txt[:100], top_k=1)
+                if hits:
+                    p_txt = f"[SME_SHARD_CONTEXT]\n- {hits[0]['body'][:200]}\n[/SME_SHARD_CONTEXT]\n{p_txt}"
+            p_ids = tok.encode(p_txt, add_bos=True, add_eos=False)[:384]
+            c_ids = tok.encode(r["completion"], add_bos=False, add_eos=True)[:384]
+            c_w: List[float] = []
+            in_ans = False
+            for tid in c_ids:
+                if tid == ans_open_id:
+                    in_ans = True
+                    c_w.append(1.0)
+                elif tid == ans_close_id:
+                    in_ans = False
+                    c_w.append(1.0)
+                elif tid in tag_ids:
+                    c_w.append(1.0)
+                elif in_ans:
+                    c_w.append(float(ans_weight))
+                else:
+                    c_w.append(float(payload_weight))
+            item = (p_ids + c_ids, [0] * len(p_ids) + c_ids, [0.0] * len(p_ids) + c_w)
+            all_encoded.append(item)
+            if len(item[0]) <= cap_toks:
+                concise_encoded.append(item)
+
+        encoded = concise_encoded if len(concise_encoded) >= max(4, int(batch_size)) else all_encoded
+        # Sort by sequence length for bucketed batching (~3-5x less padding waste)
+        encoded.sort(key=lambda t: len(t[0]))
+        torch.save(encoded, cache_pt)
 
     trainable = [p for p in model.parameters() if p.requires_grad]
     opt = torch.optim.AdamW(trainable, lr=float(lr), weight_decay=0.01)
     n_steps = max(1, int(steps))
+    accum = max(1, int(grad_accum_steps))
+    warmup = max(1, int(0.10 * n_steps))
+    min_lr = float(lr) * 0.05
     mb = max(1, min(int(batch_size), len(encoded)))
+    bucket_starts = list(range(0, len(encoded), mb))
+    use_amp = dev in ("cuda", "mps")
+
     model.train()
     losses: List[float] = []
-    for _s in range(n_steps):
-        idx = torch.randperm(len(encoded))[:mb].tolist()
-        batch = [encoded[i] for i in idx]
-        w = max(len(x) for x, _, _ in batch)
-        xb = torch.tensor([x + [0] * (w - len(x)) for x, _, _ in batch], dtype=torch.long)
-        yb = torch.tensor([y + [0] * (w - len(y)) for _, y, _ in batch], dtype=torch.long)
-        wb = torch.tensor([tw + [0.0] * (w - len(tw)) for _, _, tw in batch], dtype=torch.float32)
+    for s_i in range(n_steps):
+        if s_i < warmup:
+            cur_lr = float(lr) * float(s_i + 1) / float(warmup)
+        else:
+            prog = float(s_i - warmup) / float(max(1, n_steps - warmup))
+            cur_lr = min_lr + 0.5 * (float(lr) - min_lr) * (1.0 + math.cos(math.pi * prog))
+        for pg in opt.param_groups:
+            pg["lr"] = cur_lr
+
         opt.zero_grad(set_to_none=True)
-        loss = model(xb, labels=yb, token_weights=wb)["loss"]
-        loss.backward()
+        step_loss = 0.0
+        for _a in range(accum):
+            b_start = rng.choice(bucket_starts)
+            batch = encoded[b_start : b_start + mb]
+            w = max(len(x) for x, _, _ in batch)
+            xb = torch.tensor([x + [0] * (w - len(x)) for x, _, _ in batch], dtype=torch.long, device=dev)
+            yb = torch.tensor([y + [0] * (w - len(y)) for _, y, _ in batch], dtype=torch.long, device=dev)
+            wb = torch.tensor([tw + [0.0] * (w - len(tw)) for _, _, tw in batch], dtype=torch.float32, device=dev)
+            if use_amp:
+                with torch.amp.autocast(dev, dtype=torch.bfloat16):
+                    loss = model(xb, labels=yb, token_weights=wb)["loss"] / float(accum)
+            else:
+                loss = model(xb, labels=yb, token_weights=wb)["loss"] / float(accum)
+            loss.backward()
+            step_loss += float(loss.detach().item())
         torch.nn.utils.clip_grad_norm_(trainable, 1.0)
         opt.step()
-        losses.append(round(float(loss.detach().item()), 6))
+        losses.append(round(step_loss, 6))
 
+    model_cpu = model.to("cpu") if dev != "cpu" else model
     eval_bench = json.loads(eval_json.read_text(encoding="utf-8"))
-    eval_rep = evaluate_public_benchmarks(model, tok, eval_bench, sme_db_path, max_per_bench=eval_per_bench)
-    output_dir.mkdir(parents=True, exist_ok=True)
+    eval_rep = evaluate_public_benchmarks(model_cpu, tok, eval_bench, sme_db_path, max_per_bench=eval_per_bench)
     ckpt_path = output_dir / f"aix_zero_{tier_l}_real_corpus.safetensors"
-    save_file({k: v.detach().cpu().contiguous() for k, v in model.state_dict().items()}, str(ckpt_path))
+    save_file({k: v.detach().cpu().contiguous() for k, v in model_cpu.state_dict().items()}, str(ckpt_path))
     return {
         "tier": tier_l,
+        "device": dev,
         "vocab_size": tok.vocab_size,
         "max_seq_len": int(cfg.max_seq_len),
+        "concise_max_tokens": int(concise_max_tokens),
+        "cache_hit": cache_hit,
+        "resumed_from": resumed_from,
         "train_rows_used": len(encoded),
+        "grad_accum_steps": accum,
+        "effective_batch_size": mb * accum,
         "steps": n_steps,
         "initial_loss": losses[0] if losses else None,
         "final_loss": losses[-1] if losses else None,
