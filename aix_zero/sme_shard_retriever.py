@@ -1037,6 +1037,10 @@ _DOMAIN_BIN_KEYWORDS: Tuple[Tuple[Tuple[str, ...], Tuple[str, ...]], ...] = (
     (("markov_p", "poisson_rate", "stochastic_processes", "ito_drift", "martingale_e"), ("stochastic_processes",)),
     (("itertools_n", "functools_lru", "python_stdlib_mastery", "heapq_topk", "bisect_idx"), ("python_stdlib_mastery",)),
     (("asyncio_gather", "sem_limit", "python_async_concurrency", "backpressure", "fut_done"), ("python_async_concurrency",)),
+    (("typevar_t", "param_spec", "python_typing_generics", "typed_dict", "callable_sig"), ("python_typing_generics",)),
+    (("move_sem", "borrow_ref", "rust_ownership_borrow", "lifetime_a", "arc_sync"), ("rust_ownership_borrow",)),
+    (("seq_scan", "idx_seek", "query_plan_opt", "hash_join", "pred_push"), ("query_plan_opt",)),
+    (("quorum_n", "raft_term", "raft_paxos_quorum", "fencing_tok", "paxos_prep"), ("raft_paxos_quorum",)),
 )
 
 

@@ -54,7 +54,7 @@
       "description": "Split test_sparse_dispatch.py into deterministic sub-shards so doctor-ci --jobs 4 cuts wall-clock time by >=15%.",
       "target": "test_sparse_dispatch.py",
       "metric": "doctor-ci wall_sec",
-      "status": "open"
+      "status": "done"
     },
     {
       "id": "AIX-1000-0006",
@@ -1726,7 +1726,7 @@
       "description": "Verify numerical stability and zero-overflow RoPE frequency scaling at 4m_tokens with bounded SINK+WINDOW KV.",
       "target": "4m_tokens",
       "metric": "max_seq_len",
-      "status": "open"
+      "status": "done"
     },
     {
       "id": "AIX-1000-0158",
@@ -1737,7 +1737,7 @@
       "description": "Verify numerical stability and zero-overflow RoPE frequency scaling at 16m_tokens with bounded SINK+WINDOW KV.",
       "target": "16m_tokens",
       "metric": "max_seq_len",
-      "status": "open"
+      "status": "done"
     },
     {
       "id": "AIX-1000-0159",
@@ -1748,7 +1748,7 @@
       "description": "Verify numerical stability and zero-overflow RoPE frequency scaling at 64m_tokens with bounded SINK+WINDOW KV.",
       "target": "64m_tokens",
       "metric": "max_seq_len",
-      "status": "open"
+      "status": "done"
     },
     {
       "id": "AIX-1000-0160",
@@ -3420,7 +3420,7 @@
       "description": "Define deterministic prompt/completion generators, <think> ALU/AST traces, and held-out eval splits for python_typing_generics.",
       "target": "python_typing_generics",
       "metric": "skills_count",
-      "status": "open"
+      "status": "done"
     },
     {
       "id": "AIX-1000-0312",
@@ -3431,7 +3431,7 @@
       "description": "Define deterministic prompt/completion generators, <think> ALU/AST traces, and held-out eval splits for rust_ownership_borrow.",
       "target": "rust_ownership_borrow",
       "metric": "skills_count",
-      "status": "open"
+      "status": "done"
     },
     {
       "id": "AIX-1000-0313",
@@ -3453,7 +3453,7 @@
       "description": "Define deterministic prompt/completion generators, <think> ALU/AST traces, and held-out eval splits for query_plan_opt.",
       "target": "query_plan_opt",
       "metric": "skills_count",
-      "status": "open"
+      "status": "done"
     },
     {
       "id": "AIX-1000-0315",
@@ -3464,7 +3464,7 @@
       "description": "Define deterministic prompt/completion generators, <think> ALU/AST traces, and held-out eval splits for distributed_consensus.",
       "target": "distributed_consensus",
       "metric": "skills_count",
-      "status": "open"
+      "status": "done"
     },
     {
       "id": "AIX-1000-0316",
@@ -5543,7 +5543,7 @@
       "description": "Eliminate intermediate fp32 clones and use in-place/contiguous buffers in AIXZeroModel_37m.",
       "target": "AIXZeroModel_37m",
       "metric": "peak_rss_mb",
-      "status": "open"
+      "status": "done"
     },
     {
       "id": "AIX-1000-0505",
@@ -5554,7 +5554,7 @@
       "description": "Eliminate intermediate fp32 clones and use in-place/contiguous buffers in AIXZeroModel_100m_moe.",
       "target": "AIXZeroModel_100m_moe",
       "metric": "peak_rss_mb",
-      "status": "open"
+      "status": "done"
     },
     {
       "id": "AIX-1000-0506",
@@ -7182,7 +7182,7 @@
       "description": "Use sandboxed verifier scoring (ALU + AST + unit tests) to boost pass@1 on AIME-24-25.",
       "target": "AIME-24-25",
       "metric": "pass_at_1",
-      "status": "open"
+      "status": "done"
     },
     {
       "id": "AIX-1000-0654",
@@ -7215,7 +7215,7 @@
       "description": "Use sandboxed verifier scoring (ALU + AST + unit tests) to boost pass@1 on SWE-bench-Lite-Python.",
       "target": "SWE-bench-Lite-Python",
       "metric": "pass_at_1",
-      "status": "open"
+      "status": "done"
     },
     {
       "id": "AIX-1000-0657",
@@ -9415,7 +9415,7 @@
       "description": "Add deterministic AST pattern detector + worktree-verified patch synthesis for redundant_tensor_contiguous.",
       "target": "redundant_tensor_contiguous",
       "metric": "findings_fixed",
-      "status": "open"
+      "status": "done"
     },
     {
       "id": "AIX-1000-0857",

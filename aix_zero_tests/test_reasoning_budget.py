@@ -219,9 +219,11 @@ class ReasoningBudgetTests(unittest.TestCase):
             estimate_32t_kv_vs_fp32_tb,
             estimate_64t_kv_vs_fp32_tb,
             estimate_128t_kv_vs_fp32_tb,
+            estimate_256t_kv_vs_fp32_tb,
             estimate_model_memory_footprint_mb,
             estimate_moe_sparse_savings,
             estimate_peak_rss_savings_mb,
+            estimate_tier_memory_matrix,
             estimate_quantized_kv_savings_summary,
             estimate_runtime_device_profile,
             verify_ntk_rope_stability,
@@ -268,6 +270,8 @@ class ReasoningBudgetTests(unittest.TestCase):
         self.assertGreater(estimate_32t_kv_vs_fp32_tb(cfg)["fp32_unbounded_tb"], 3200.0)
         self.assertGreater(estimate_64t_kv_vs_fp32_tb(cfg)["fp32_unbounded_tb"], 6400.0)
         self.assertGreater(estimate_128t_kv_vs_fp32_tb(cfg)["fp32_unbounded_tb"], 12800.0)
+        self.assertGreater(estimate_256t_kv_vs_fp32_tb(cfg)["fp32_unbounded_tb"], 25600.0)
+        self.assertIn("100m_moe", estimate_tier_memory_matrix())
         self.assertGreater(estimate_peak_rss_savings_mb(cfg)["rss_reduction_ratio"], 1.0)
         self.assertTrue(verify_ntk_rope_stability(cfg)["all_bounded"])
         self.assertGreaterEqual(estimate_moe_sparse_savings(cfg)["active_ffn_pct"], 0.0)

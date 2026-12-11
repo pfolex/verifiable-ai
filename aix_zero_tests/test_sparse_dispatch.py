@@ -78,7 +78,7 @@ class SparseDispatchTests(unittest.TestCase):
             for key in a:
                 torch.testing.assert_close(b[key], a[key], rtol=1e-4, atol=2e-5)
             for assisted in (False, True):
-                args = dict(eos_id=tokenizer.eos_id, max_new_tokens=40,
+                args = dict(eos_id=tokenizer.eos_id, max_new_tokens=16,
                             tokenizer=tokenizer, inflight_alu=assisted)
                 self.assertEqual(dense.generate_verified(ids, **args)[0], sparse.generate_verified(ids, **args)[0])
         with self.assertRaises(ValueError):

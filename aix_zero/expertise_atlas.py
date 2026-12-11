@@ -157,6 +157,10 @@ DISCIPLINES: Tuple[str, ...] = (
     "stochastic_processes",
     "python_stdlib_mastery",
     "python_async_concurrency",
+    "python_typing_generics",
+    "rust_ownership_borrow",
+    "query_plan_opt",
+    "raft_paxos_quorum",
 )
 
 # 10 distinct verifiable skills per discipline = 80 total skills (#605)
@@ -672,6 +676,22 @@ ATLAS_SKILLS: Dict[str, Tuple[str, ...]] = {
     "python_async_concurrency": (
         "asyncio_gather", "sem_limit", "queue_put", "task_cancel", "lock_acquire",
         "event_wait", "timeout_s", "pool_workers", "fut_done", "backpressure",
+    ),
+    "python_typing_generics": (
+        "typevar_t", "param_spec", "protocol_chk", "generic_cls", "union_narrow",
+        "literal_t", "typed_dict", "overload_fn", "final_attr", "callable_sig",
+    ),
+    "rust_ownership_borrow": (
+        "move_sem", "borrow_ref", "mut_alias", "lifetime_a", "slice_view",
+        "box_heap", "rc_count", "arc_sync", "drop_order", "pin_unpin",
+    ),
+    "query_plan_opt": (
+        "seq_scan", "idx_seek", "hash_join", "merge_join", "nl_cost",
+        "card_est", "pred_push", "proj_prune", "sort_spill", "cost_units",
+    ),
+    "raft_paxos_quorum": (
+        "quorum_n", "raft_term", "paxos_prep", "lease_ttl", "log_commit",
+        "split_brain", "fencing_tok", "heartbeat_ms", "election_t", "epoch_seq",
     ),
 }
 
@@ -2123,6 +2143,41 @@ def build_expertise_atlas_rows(
             comp = f"<think>async:{workers}*{per_w}={ans}</think><ans>{ans}</ans>"
             gold = str(ans)
 
+        elif disc == "python_typing_generics":
+            n_tv = rng.randint(2, 6)
+            n_m = rng.randint(3, 10)
+            ans = n_tv + n_m
+            ctx = f"[SME_SHARD_CONTEXT]\n- (PyType): typevars={n_tv}; methods={n_m}; total=typevars+methods\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:PyType({skill}): Total typed symbols?"
+            comp = f"<think>pytype:{n_tv}+{n_m}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "rust_ownership_borrow":
+            refs = rng.randint(1, 5)
+            sz = rng.randint(4, 16)
+            ans = refs * sz
+            ctx = f"[SME_SHARD_CONTEXT]\n- (RustOwn): refs={refs}; bytes={sz}; total=refs*bytes\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:RustOwn({skill}): Borrowed bytes?"
+            comp = f"<think>rust:{refs}*{sz}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "query_plan_opt":
+            rows_n = rng.randint(100, 400)
+            sel = rng.randint(2, 8)
+            ans = rows_n // sel
+            ctx = f"[SME_SHARD_CONTEXT]\n- (QPlan): rows={rows_n}; div={sel}; est=rows//div\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:QPlan({skill}): Estimated rows?"
+            comp = f"<think>qplan:{rows_n}//{sel}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "raft_paxos_quorum":
+            nodes = rng.choice([3, 5, 7, 9, 11])
+            ans = nodes // 2 + 1
+            ctx = f"[SME_SHARD_CONTEXT]\n- (Quorum): nodes={nodes}; quorum=nodes//2+1\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:Quorum({skill}): Majority size?"
+            comp = f"<think>quor:{nodes}//2={nodes//2};{nodes//2}+1={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
         else:
             # finance_ops: 2-step ';' ALU traces
             p = rng.randint(10, 28)
@@ -2179,6 +2234,21 @@ def verify_python_code_execution(code_snippet: str, test_asserts: Sequence[str] 
         return True
     except Exception:
         return False
+
+
+def verify_aime_integer_answer(pred: str) -> bool:
+    """Verify AIME-style integer answer in [0, 999] (#898 / AIX-1000-0653)."""
+    s = str(pred).strip()
+    return s.isdigit() and 0 <= int(s) <= 999
+
+
+def verify_unified_diff_patch(diff_text: str) -> bool:
+    """Verify SWE-bench-Lite-Python unified diff structure (#898 / AIX-1000-0656)."""
+    lines = str(diff_text).splitlines()
+    has_from = any(ln.startswith("--- ") for ln in lines)
+    has_to = any(ln.startswith("+++ ") for ln in lines)
+    has_hunk = any(ln.startswith("@@ ") for ln in lines)
+    return bool(has_from and has_to and has_hunk)
 
 
 def _norm_math_ans(s: str) -> str:

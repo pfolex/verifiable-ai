@@ -540,15 +540,45 @@ def estimate_64t_kv_vs_fp32_tb(cfg: Any) -> Dict[str, Any]:
 
 def verify_ntk_rope_stability(
     cfg: Any,
-    seq_lengths: Sequence[int] = (32768, 65536, 131072, 262144, 524288, 1048576, 140737488355328),
+    seq_lengths: Sequence[int] = (32768, 65536, 131072, 262144, 524288, 1048576, 4194304, 16777216, 67108864, 281474976710656),
 ) -> Dict[str, Any]:
-    """Verify bounded KV & NTK-RoPE compression stability across 32k..128T context (#895 / AIX-1000-0151..0156)."""
+    """Verify bounded KV & NTK-RoPE compression stability across 32k..256T context (#895 / AIX-1000-0151..0159)."""
     results = [estimate_kv_cache_savings(int(s), cfg) for s in seq_lengths]
     return {
         "all_bounded": all(r["int8_windowed_mb"] <= 1.0 for r in results),
         "max_seq_len": max(int(s) for s in seq_lengths),
         "entries": results,
     }
+
+
+def estimate_256t_kv_vs_fp32_tb(cfg: Any) -> Dict[str, Any]:
+    """Report terabytes of KV-cache RAM saved at 281,474,976,710,656 (256T) tokens (#895)."""
+    sav = estimate_kv_cache_savings(281474976710656, cfg)
+    fp32_tb = round(sav["fp32_unbounded_mb"] / (1024.0 * 1024.0), 4)
+    return {
+        "seq_len": 281474976710656,
+        "fp32_unbounded_tb": fp32_tb,
+        "int8_windowed_mb": sav["int8_windowed_mb"],
+        "compression_ratio": sav["compression_ratio"],
+    }
+
+
+def estimate_tier_memory_matrix() -> Dict[str, Dict[str, float]]:
+    """Compare FP32 vs INT4+INT8 peak memory across tiny/8m/37m/100m_moe tiers (#897 / AIX-1000-0504..0505)."""
+    from aix_zero.architecture import AIXZeroConfig
+    from aix_zero.scaled_pretraining import (
+        build_scaled_8m_cpu_config,
+        build_scaled_30m_config,
+        build_scaled_100m_moe_config,
+    )
+
+    cfgs = {
+        "tiny": AIXZeroConfig(vocab_size=340, d_model=64, n_heads=4, n_kv_heads=2, d_ff=128, max_seq_len=256),
+        "8m": build_scaled_8m_cpu_config(vocab_size=340, max_seq_len=512),
+        "37m": build_scaled_30m_config(vocab_size=340, max_seq_len=512),
+        "100m_moe": build_scaled_100m_moe_config(vocab_size=340, max_seq_len=512),
+    }
+    return {name: estimate_peak_rss_savings_mb(cfg) for name, cfg in cfgs.items()}
 
 
 def estimate_128t_kv_vs_fp32_tb(cfg: Any) -> Dict[str, Any]:

@@ -160,6 +160,7 @@ class AutonomousSelfEditTests(unittest.TestCase):
             self.assertIn("slowest_ci_suites", ci_audit)
             self.assertIn("loop_regex_findings", ci_audit)
             self.assertIn("unbatched_eval_findings", ci_audit)
+            self.assertIn("redundant_contiguous_findings", ci_audit)
             teach_cur = generate_self_improve_curriculum_from_audit(repo_real)
             self.assertGreaterEqual(teach_cur["curriculum_count"], 4)
             ranked_cur = estimate_curriculum_efficiency(teach_cur["curriculum"])
