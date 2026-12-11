@@ -1029,6 +1029,10 @@ _DOMAIN_BIN_KEYWORDS: Tuple[Tuple[Tuple[str, ...], Tuple[str, ...]], ...] = (
     (("ctx_16t", "fp32_tb_16t", "kv_streaming_16t", "q4_bytes_16t", "ratio_16t"), ("kv_streaming_16t",)),
     (("audit_src_n", "teach_steps", "auto_teach_loop", "rollback_guard", "eff_ratio"), ("auto_teach_loop",)),
     (("step2_acc", "step3_acc", "opus_multistep_bench", "gsm_hard_ok", "opus_parity"), ("opus_multistep_bench",)),
+    (("poly_eval", "vieta_sum", "symbolic_algebra", "quad_disc", "coeff_match"), ("symbolic_algebra",)),
+    (("mod_pow", "gcd_euclid", "number_theory_olympiad", "totient_phi", "crt_rem"), ("number_theory_olympiad",)),
+    (("euler_step", "ode_slope", "differential_equations", "rk2_mid", "damping_zeta"), ("differential_equations",)),
+    (("grad_step", "hessian_pos", "convex_analysis", "prox_step", "dual_gap"), ("convex_analysis",)),
 )
 
 

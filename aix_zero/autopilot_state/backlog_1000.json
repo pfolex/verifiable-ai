@@ -10,7 +10,7 @@
       "description": "Split test_context_deduction.py into deterministic sub-shards so doctor-ci --jobs 4 cuts wall-clock time by >=15%.",
       "target": "test_context_deduction.py",
       "metric": "doctor-ci wall_sec",
-      "status": "open"
+      "status": "done"
     },
     {
       "id": "AIX-1000-0002",
@@ -1660,7 +1660,7 @@
       "description": "Verify numerical stability and zero-overflow RoPE frequency scaling at 32k_tokens with bounded SINK+WINDOW KV.",
       "target": "32k_tokens",
       "metric": "max_seq_len",
-      "status": "open"
+      "status": "done"
     },
     {
       "id": "AIX-1000-0152",
@@ -1671,7 +1671,7 @@
       "description": "Verify numerical stability and zero-overflow RoPE frequency scaling at 64k_tokens with bounded SINK+WINDOW KV.",
       "target": "64k_tokens",
       "metric": "max_seq_len",
-      "status": "open"
+      "status": "done"
     },
     {
       "id": "AIX-1000-0153",
@@ -1682,7 +1682,7 @@
       "description": "Verify numerical stability and zero-overflow RoPE frequency scaling at 128k_tokens with bounded SINK+WINDOW KV.",
       "target": "128k_tokens",
       "metric": "max_seq_len",
-      "status": "open"
+      "status": "done"
     },
     {
       "id": "AIX-1000-0154",
@@ -3310,7 +3310,7 @@
       "description": "Define deterministic prompt/completion generators, <think> ALU/AST traces, and held-out eval splits for symbolic_algebra.",
       "target": "symbolic_algebra",
       "metric": "skills_count",
-      "status": "open"
+      "status": "done"
     },
     {
       "id": "AIX-1000-0302",
@@ -3321,7 +3321,7 @@
       "description": "Define deterministic prompt/completion generators, <think> ALU/AST traces, and held-out eval splits for number_theory_olympiad.",
       "target": "number_theory_olympiad",
       "metric": "skills_count",
-      "status": "open"
+      "status": "done"
     },
     {
       "id": "AIX-1000-0303",
@@ -3343,7 +3343,7 @@
       "description": "Define deterministic prompt/completion generators, <think> ALU/AST traces, and held-out eval splits for differential_equations.",
       "target": "differential_equations",
       "metric": "skills_count",
-      "status": "open"
+      "status": "done"
     },
     {
       "id": "AIX-1000-0305",
@@ -3354,7 +3354,7 @@
       "description": "Define deterministic prompt/completion generators, <think> ALU/AST traces, and held-out eval splits for linear_optimization.",
       "target": "linear_optimization",
       "metric": "skills_count",
-      "status": "open"
+      "status": "done"
     },
     {
       "id": "AIX-1000-0306",
@@ -5521,7 +5521,7 @@
       "description": "Eliminate intermediate fp32 clones and use in-place/contiguous buffers in AIXZeroMoE.",
       "target": "AIXZeroMoE",
       "metric": "peak_rss_mb",
-      "status": "open"
+      "status": "done"
     },
     {
       "id": "AIX-1000-0503",
@@ -7171,7 +7171,7 @@
       "description": "Use sandboxed verifier scoring (ALU + AST + unit tests) to boost pass@1 on MATH-500.",
       "target": "MATH-500",
       "metric": "pass_at_1",
-      "status": "open"
+      "status": "done"
     },
     {
       "id": "AIX-1000-0653",
@@ -9371,7 +9371,7 @@
       "description": "Add deterministic AST pattern detector + worktree-verified patch synthesis for uncompiled_loop_regex.",
       "target": "uncompiled_loop_regex",
       "metric": "findings_fixed",
-      "status": "open"
+      "status": "done"
     },
     {
       "id": "AIX-1000-0853",

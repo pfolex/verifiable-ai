@@ -149,6 +149,10 @@ DISCIPLINES: Tuple[str, ...] = (
     "kv_streaming_16t",
     "auto_teach_loop",
     "opus_multistep_bench",
+    "symbolic_algebra",
+    "number_theory_olympiad",
+    "differential_equations",
+    "convex_analysis",
 )
 
 # 10 distinct verifiable skills per discipline = 80 total skills (#605)
@@ -632,6 +636,22 @@ ATLAS_SKILLS: Dict[str, Tuple[str, ...]] = {
     "opus_multistep_bench": (
         "step2_acc", "step3_acc", "gsm_hard_ok", "code_ast_ok", "bestk_lift",
         "fmt_99", "opus_parity", "latency_ms", "tok_budget", "bench_score",
+    ),
+    "symbolic_algebra": (
+        "poly_eval", "linear_root", "quad_disc", "factor_sum", "coeff_match",
+        "binom_term", "vieta_sum", "vieta_prod", "slope_int", "expr_norm",
+    ),
+    "number_theory_olympiad": (
+        "mod_pow", "gcd_euclid", "lcm_pair", "totient_phi", "crt_rem",
+        "fermat_mod", "div_count", "prime_gap", "diophantine", "ord_mod",
+    ),
+    "differential_equations": (
+        "euler_step", "ode_slope", "decay_half", "growth_rate", "rk2_mid",
+        "init_val", "equil_pt", "char_root", "damping_zeta", "step_err",
+    ),
+    "convex_analysis": (
+        "grad_step", "hessian_pos", "l2_proj", "subgrad_norm", "lip_bound",
+        "strong_conv", "dual_gap", "jensen_gap", "prox_step", "opt_val",
     ),
 }
 
@@ -2004,6 +2024,49 @@ def build_expertise_atlas_rows(
             comp = f"<think>omulti:{s1}*{s2}={mid};{mid}+{s3}={ans}</think><ans>{ans}</ans>"
             gold = str(ans)
 
+        elif disc == "symbolic_algebra":
+            a_c = rng.randint(2, 12)
+            x_v = rng.randint(3, 15)
+            b_c = rng.randint(4, 25)
+            mid = a_c * x_v
+            ans = mid + b_c
+            ctx = f"[SME_SHARD_CONTEXT]\n- (SymAlg): a={a_c}; x={x_v}; b={b_c}; f=a*x+b\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:SymAlg({skill}): Evaluate f(x)?"
+            comp = f"<think>sym:{a_c}*{x_v}={mid};{mid}+{b_c}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "number_theory_olympiad":
+            p_m = rng.choice([7, 11, 13, 17, 19])
+            a_m = rng.randint(20, 90)
+            b_m = rng.randint(10, 50)
+            ans = (a_m + b_m) % p_m
+            ctx = f"[SME_SHARD_CONTEXT]\n- (NTOly): a={a_m}; b={b_m}; p={p_m}; rem=(a+b)%p\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:NTOly({skill}): Remainder?"
+            comp = f"<think>nt:{a_m}+{b_m}={a_m+b_m};{a_m+b_m}%{p_m}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "differential_equations":
+            y0 = rng.randint(10, 40)
+            slope = rng.randint(2, 9)
+            dt = rng.randint(2, 6)
+            delta = slope * dt
+            ans = y0 + delta
+            ctx = f"[SME_SHARD_CONTEXT]\n- (ODE): y0={y0}; dy={slope}; dt={dt}; y1=y0+dy*dt\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:ODE({skill}): Euler step y1?"
+            comp = f"<think>ode:{slope}*{dt}={delta};{y0}+{delta}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "convex_analysis":
+            w0 = rng.randint(20, 60)
+            lr_i = rng.randint(2, 5)
+            g_v = rng.randint(2, 7)
+            step = lr_i * g_v
+            ans = w0 - step
+            ctx = f"[SME_SHARD_CONTEXT]\n- (Convex): w0={w0}; eta={lr_i}; grad={g_v}; w1=w0-eta*grad\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:Convex({skill}): Updated w1?"
+            comp = f"<think>conv:{lr_i}*{g_v}={step};{w0}-{step}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
         else:
             # finance_ops: 2-step ';' ALU traces
             p = rng.randint(10, 28)
@@ -2039,8 +2102,15 @@ def _eval_binary_step(a: int, op: str, b: int) -> Optional[int]:
     return None
 
 
+def _norm_math_ans(s: str) -> str:
+    t = str(s).strip()
+    if t.endswith(".0") and t[:-2].lstrip("-").isdigit():
+        t = t[:-2]
+    return t
+
+
 def verify_atlas_candidate(prompt: str, completion: str, discipline: str) -> float:
-    """Score candidate completion on format, operand grounding, AST syntax, and ALU arithmetic (#874, #875)."""
+    """Score candidate completion on format, operand grounding, AST syntax, and ALU arithmetic (#874, #875, #898)."""
     import ast
 
     score = 0.0
@@ -2050,6 +2120,7 @@ def verify_atlas_candidate(prompt: str, completion: str, discipline: str) -> flo
     if not pred:
         return score
     score += 0.5
+    pred_norm = _norm_math_ans(pred)
 
     think_part = ""
     if "<think>" in completion and "</think>" in completion:
@@ -2062,7 +2133,7 @@ def verify_atlas_candidate(prompt: str, completion: str, discipline: str) -> flo
         lhs_nums = _RE_ATLAS_NUMS.findall(lhs)
         if lhs_nums and all(n in ctx_nums for n in lhs_nums):
             score += 1.5
-        if rhs.strip() == pred.strip():
+        if _norm_math_ans(rhs) == pred_norm:
             score += 1.0
 
         alu_verified = 0

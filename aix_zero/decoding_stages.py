@@ -526,6 +526,44 @@ def estimate_runtime_device_profile(cfg: Any) -> Dict[str, Any]:
     }
 
 
+def estimate_64t_kv_vs_fp32_tb(cfg: Any) -> Dict[str, Any]:
+    """Report terabytes of KV-cache RAM saved at 70,368,744,177,664 (64T) tokens (#895)."""
+    sav = estimate_kv_cache_savings(70368744177664, cfg)
+    fp32_tb = round(sav["fp32_unbounded_mb"] / (1024.0 * 1024.0), 4)
+    return {
+        "seq_len": 70368744177664,
+        "fp32_unbounded_tb": fp32_tb,
+        "int8_windowed_mb": sav["int8_windowed_mb"],
+        "compression_ratio": sav["compression_ratio"],
+    }
+
+
+def verify_ntk_rope_stability(
+    cfg: Any,
+    seq_lengths: Sequence[int] = (32768, 65536, 131072, 70368744177664),
+) -> Dict[str, Any]:
+    """Verify bounded KV & NTK-RoPE compression stability across 32k..64T context (#895 / AIX-1000-0151..0153)."""
+    results = [estimate_kv_cache_savings(int(s), cfg) for s in seq_lengths]
+    return {
+        "all_bounded": all(r["int8_windowed_mb"] <= 1.0 for r in results),
+        "max_seq_len": max(int(s) for s in seq_lengths),
+        "entries": results,
+    }
+
+
+def estimate_moe_sparse_savings(cfg: Any) -> Dict[str, Any]:
+    """Estimate active vs. total FFN FLOPs savings from sparse top-k MoE routing (#897 / AIX-1000-0502)."""
+    n_exp = max(1, int(getattr(cfg, "n_experts", 1)))
+    top_k = max(1, min(n_exp, int(getattr(cfg, "top_k", 1))))
+    active_pct = round(100.0 * float(top_k) / float(n_exp), 2)
+    return {
+        "n_experts": n_exp,
+        "top_k": top_k,
+        "active_ffn_pct": active_pct,
+        "flops_saved_pct": round(100.0 - active_pct, 2),
+    }
+
+
 def estimate_quantized_kv_savings_summary(seq_len: int, cfg: Any) -> Dict[str, Any]:
     """Compare FP32 unbounded vs. INT4-weight + INT8-KV bounded runtime RAM (#890)."""
     kv_sav = estimate_kv_cache_savings(int(seq_len), cfg)

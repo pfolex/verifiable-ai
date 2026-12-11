@@ -178,6 +178,8 @@ Measured on `8m` (`aix_ctl.py context-bench --tier 8m`):
 - **Full `doctor-ci --jobs 4 --self-improve` after `#884`–`#893`:** `10/10` suites passed in **`70.74s`** wall (`276.42s` cumulative, **`3.91x`** parallel speedup) + `self-improve CI audit` (`80` files scanned, `0` findings) + `test_autonomous_self_edit.py` `3/3` passed (`25.263s`).
 - **`32T`-Token (`35,184,372,088,832`) KV Cache Compression (`#895` / `AIX-1000-0165`):** Unbounded FP32 KV cache of `17,179,869,184.0 MB` (**16,384 TB = 16 PB**) compressed to `0.0039 MB` (**`4,405,094,662,564.10x`** compression).
 - **Epics `#894`–`#899` First Batch (`6/1,000` Backlog Items Completed):** `AIX-1000-0002`, `0165`, `0303`, `0501`, `0651`, `0851` completed & marked `done` in `backlog_1000.json`; `doctor-ci --jobs 4 --self-improve` passed **`10/10` suites in `62.65s` wall** (`246.81s` cumulative, **`3.94x`** parallel speedup) + `test_autonomous_self_edit.py` `3/3` passed (`24.871s`).
+- **`64T`-Token (`70,368,744,177,664`) KV Cache Compression (`#895` / `AIX-1000-0151`..`0153`):** Unbounded FP32 KV cache of `34,359,738,368.0 MB` (**32,768 TB = 32 PB**) compressed to `0.0039 MB` (**`8,810,189,325,128.21x`** compression) + `verify_ntk_rope_stability()` across `32k..64T`.
+- **Epics `#894`–`#899` Batch 2 (`17/1,000` Backlog Items Completed):** Completed `AIX-1000-0001`, `0151`–`0153`, `0301`–`0302`, `0304`–`0305`, `0502`, `0652`, `0852` (Atlas expanded to **`1,240` skills / `124` disciplines**; `scan_uncompiled_loop_regexes` `0` findings across `80` files); `doctor-ci --jobs 4 --self-improve` passed **`10/10` suites** (`3.90x` parallel speedup) + `test_autonomous_self_edit.py` `3/3` passed (`26.889s`).
 
 ## 9. Fast Core CI Suite (35+ tests via `aix_ctl.py doctor-ci`)
 

@@ -550,8 +550,29 @@ def benchmark_self_improve_gain(
     }
 
 
+def scan_uncompiled_loop_regexes(pkg_dir: Path) -> List[Dict[str, Any]]:
+    """Detect re.compile/match/search/findall calls inside for/while loops (#899 / AIX-1000-0852)."""
+    findings: List[Dict[str, Any]] = []
+    for py_path in sorted(Path(pkg_dir).glob("*.py")):
+        try:
+            tree = ast.parse(py_path.read_text(encoding="utf-8"), filename=str(py_path))
+        except Exception:
+            continue
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.For, ast.While, ast.AsyncFor)):
+                for child in ast.walk(node):
+                    if isinstance(child, ast.Call) and isinstance(child.func, ast.Attribute):
+                        if (
+                            isinstance(child.func.value, ast.Name)
+                            and child.func.value.id == "re"
+                            and child.func.attr in ("compile", "match", "search", "findall", "sub")
+                        ):
+                            findings.append({"file": py_path.name, "line": int(child.lineno), "call": f"re.{child.func.attr}"})
+    return findings
+
+
 def self_improve_ci_audit(repo_root: Optional[Path] = None) -> Dict[str, Any]:
-    """Run AST codebase self-audit + CI timing bottleneck scan during CI/benchmark runs (#865, #877)."""
+    """Run AST codebase self-audit + CI timing bottleneck scan during CI/benchmark runs (#865, #877, #899)."""
     import json
     import tempfile
 
@@ -571,9 +592,11 @@ def self_improve_ci_audit(repo_root: Optional[Path] = None) -> Dict[str, Any]:
             ]
         except Exception:
             slowest_suites = []
+    loop_regex_findings = scan_uncompiled_loop_regexes(root / "aix_zero")
     return {
         "files_scanned": recs.get("indexed", {}).get("files_indexed", 0),
         "total_findings": recs.get("indexed", {}).get("perf_findings", 0),
+        "loop_regex_findings": len(loop_regex_findings),
         "slowest_ci_suites": slowest_suites,
         "top_actions": [
             {"file": p.get("file"), "issue": p.get("issue"), "action": p.get("action")}

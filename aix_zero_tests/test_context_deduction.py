@@ -29,6 +29,7 @@ class ContextDeductionTests(unittest.TestCase):
                 steps=3,
                 train_count=8,
                 eval_count=4,
+                max_seq_len=256,
                 skip_eval_before=True,
             )
             self.assertEqual(rep["steps"], 3)
@@ -113,6 +114,7 @@ class ContextDeductionTests(unittest.TestCase):
                 batch_size=4,
                 train_count=8,
                 eval_count=2,
+                max_seq_len=256,
                 seed=7,
                 skip_eval_before=True,
             )
@@ -130,6 +132,7 @@ class ContextDeductionTests(unittest.TestCase):
                 grad_accum_steps=2,
                 train_count=8,
                 eval_count=2,
+                max_seq_len=256,
                 seed=7,
                 resume=True,
                 curriculum_schedule=True,
@@ -151,6 +154,7 @@ class ContextDeductionTests(unittest.TestCase):
                 batch_size=4,
                 train_count=8,
                 eval_count=2,
+                max_seq_len=256,
                 seed=7,
                 resume=True,
                 skip_eval_before=True,
