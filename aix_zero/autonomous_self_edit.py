@@ -551,7 +551,8 @@ def benchmark_self_improve_gain(
 
 
 def self_improve_ci_audit(repo_root: Optional[Path] = None) -> Dict[str, Any]:
-    """Run AST codebase self-audit during CI/benchmark runs to surface top optimizations (#865)."""
+    """Run AST codebase self-audit + CI timing bottleneck scan during CI/benchmark runs (#865, #877)."""
+    import json
     import tempfile
 
     root = Path(repo_root) if repo_root is not None else Path(__file__).resolve().parent.parent
@@ -559,11 +560,53 @@ def self_improve_ci_audit(repo_root: Optional[Path] = None) -> Dict[str, Any]:
         db_path = Path(tmp) / "ci_audit.sqlite3"
         recs = generate_codebase_recommendations(root, db_path=db_path, top_k=5)
         plan = explain_self_improvement_plan(root, db_path=db_path, top_k=5)
+    timings_file = root / "aix_zero" / "autopilot_state" / "doctor_ci_timings.json"
+    slowest_suites: List[Dict[str, Any]] = []
+    if timings_file.is_file():
+        try:
+            raw_t = json.loads(timings_file.read_text(encoding="utf-8"))
+            slowest_suites = [
+                {"suite": k, "elapsed_sec": float(v)}
+                for k, v in sorted(raw_t.items(), key=lambda kv: float(kv[1]), reverse=True)[:3]
+            ]
+        except Exception:
+            slowest_suites = []
     return {
         "files_scanned": recs.get("indexed", {}).get("files_indexed", 0),
         "total_findings": recs.get("indexed", {}).get("perf_findings", 0),
+        "slowest_ci_suites": slowest_suites,
         "top_actions": [
             {"file": p.get("file"), "issue": p.get("issue"), "action": p.get("action")}
             for p in plan.get("steps", [])
         ],
+    }
+
+
+def generate_self_improve_curriculum_from_audit(
+    repo_root: Optional[Path] = None,
+    eval_report: Optional[Dict[str, Any]] = None,
+    *,
+    top_k_weak: int = 4,
+) -> Dict[str, Any]:
+    """Synthesize a prioritized self-teaching curriculum from AST audit, CI timings, and weak Atlas bins (#876)."""
+    from aix_zero.expertise_atlas import select_weakest_disciplines
+
+    audit = self_improve_ci_audit(repo_root)
+    weak_bins = (
+        select_weakest_disciplines(eval_report, top_k=max(1, int(top_k_weak)))
+        if eval_report
+        else ["physics_engineering", "code_ast", "alu_verify_rerank", "self_teach_curriculum"]
+    )
+    curriculum_items: List[Dict[str, Any]] = []
+    for act in audit.get("top_actions", []):
+        curriculum_items.append({"kind": "ast_opt", "target": act.get("file"), "goal": act.get("action")})
+    for sw in audit.get("slowest_ci_suites", []):
+        curriculum_items.append({"kind": "ci_speed", "target": sw.get("suite"), "elapsed_sec": sw.get("elapsed_sec")})
+    for disc in weak_bins:
+        curriculum_items.append({"kind": "atlas_skill", "discipline": disc, "strategy": "replay_50pct_weighted"})
+    return {
+        "files_scanned": audit["files_scanned"],
+        "weak_disciplines": weak_bins,
+        "curriculum_count": len(curriculum_items),
+        "curriculum": curriculum_items,
     }

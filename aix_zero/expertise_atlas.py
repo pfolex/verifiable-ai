@@ -141,6 +141,10 @@ DISCIPLINES: Tuple[str, ...] = (
     "ast_hotpath_opt",
     "kv_streaming_4t",
     "opus_reasoning_eval",
+    "alu_verify_rerank",
+    "kv_streaming_8t",
+    "self_teach_curriculum",
+    "opus_coding_parity",
 )
 
 # 10 distinct verifiable skills per discipline = 80 total skills (#605)
@@ -592,6 +596,22 @@ ATLAS_SKILLS: Dict[str, Tuple[str, ...]] = {
     "opus_reasoning_eval": (
         "opus_gap", "gsm_exact", "humaneval_pass", "math_step_n", "verify_k",
         "carry_acc", "abstain_ok", "syntax_ok", "cot_len", "parity_pct",
+    ),
+    "alu_verify_rerank": (
+        "lhs_ok", "rhs_eq_pred", "op_eval", "carry_match", "cand_score",
+        "reject_bogus", "step_cnt", "exact_hit", "tie_break", "verify_ms",
+    ),
+    "kv_streaming_8t": (
+        "ctx_8t", "fp32_tb_8t", "sink_win_8t", "q4_bytes_8t", "ratio_8t",
+        "rope_base_8t", "head_dim_8t", "layers_8t", "tok_s_8t", "rss_mb_8t",
+    ),
+    "self_teach_curriculum": (
+        "audit_find_n", "slow_suite_n", "weak_bin_n", "curric_steps", "replay_pct",
+        "lr_scale", "gain_est", "rollback_ok", "cycle_id", "teach_score",
+    ),
+    "opus_coding_parity": (
+        "ast_valid", "unit_pass", "patch_clean", "diff_lines", "humaneval_k",
+        "swe_fix_pct", "lint_ok", "type_ok", "speed_gain", "parity_gap",
     ),
 }
 
@@ -1890,6 +1910,42 @@ def build_expertise_atlas_rows(
             comp = f"<think>opus:{base_ok}+{lift_ok}={ans}</think><ans>{ans}</ans>"
             gold = str(ans)
 
+        elif disc == "alu_verify_rerank":
+            a_v = rng.randint(12, 48)
+            b_v = rng.randint(3, 15)
+            ans = a_v * b_v
+            ctx = f"[SME_SHARD_CONTEXT]\n- (ALUVer): a={a_v}; b={b_v}; prod=a*b\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:ALUVer({skill}): Verified product?"
+            comp = f"<think>aluver:{a_v}*{b_v}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "kv_streaming_8t":
+            layers = rng.randint(4, 16)
+            per_l = rng.randint(24, 72)
+            ans = layers * per_l
+            ctx = f"[SME_SHARD_CONTEXT]\n- (KV8T): layers={layers}; per_layer={per_l}; total=layers*per_layer\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:KV8T({skill}): Total KV bytes?"
+            comp = f"<think>kv8t:{layers}*{per_l}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "self_teach_curriculum":
+            weak_n = rng.randint(4, 18)
+            replay_n = rng.randint(4, 18)
+            ans = weak_n + replay_n
+            ctx = f"[SME_SHARD_CONTEXT]\n- (SelfTeach): weak_n={weak_n}; replay_n={replay_n}; batch=weak_n+replay_n\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:SelfTeach({skill}): Curriculum batch?"
+            comp = f"<think>teach:{weak_n}+{replay_n}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "opus_coding_parity":
+            ast_ok = rng.randint(30, 60)
+            unit_ok = rng.randint(5, 25)
+            ans = ast_ok + unit_ok
+            ctx = f"[SME_SHARD_CONTEXT]\n- (OpusCode): ast_ok={ast_ok}; unit_ok={unit_ok}; total=ast_ok+unit_ok\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:OpusCode({skill}): Verified total?"
+            comp = f"<think>ocode:{ast_ok}+{unit_ok}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
         else:
             # finance_ops: 2-step ';' ALU traces
             p = rng.randint(10, 28)
@@ -1906,10 +1962,28 @@ def build_expertise_atlas_rows(
     return rows
 
 
+import re
+
+_RE_ATLAS_NUMS = re.compile(r"\d+")
+_RE_ATLAS_BIN_OP = re.compile(r"(?:[a-zA-Z_]+:)?\s*(-?\d+)\s*(\+|-|\*|//|/)\s*(-?\d+)\s*=\s*(-?\d+)")
+_RE_ATLAS_BOGUS_ID = re.compile(r"^(-?\d+)\s*=\s*(-?\d+)$")
+
+
+def _eval_binary_step(a: int, op: str, b: int) -> Optional[int]:
+    if op == "+":
+        return a + b
+    if op == "-":
+        return a - b
+    if op == "*":
+        return a * b
+    if op in ("//", "/") and b != 0:
+        return a // b
+    return None
+
+
 def verify_atlas_candidate(prompt: str, completion: str, discipline: str) -> float:
-    """Score candidate completion on format, operand grounding, AST syntax, and ALU consistency."""
+    """Score candidate completion on format, operand grounding, AST syntax, and ALU arithmetic (#874, #875)."""
     import ast
-    import re
 
     score = 0.0
     if "<think>" in completion and "</think>" in completion and "<ans>" in completion and "</ans>" in completion:
@@ -1923,15 +1997,35 @@ def verify_atlas_candidate(prompt: str, completion: str, discipline: str) -> flo
     if "<think>" in completion and "</think>" in completion:
         think_part = completion.split("<think>", 1)[1].split("</think>", 1)[0]
 
-    # Operand grounding: check if numbers on LHS of '=' in <think> appear in prompt
-    ctx_nums = set(re.findall(r"\d+", prompt))
+    # Operand grounding + real ALU arithmetic verification across ';'-separated steps
+    ctx_nums = set(_RE_ATLAS_NUMS.findall(prompt))
     if "=" in think_part:
         lhs, rhs = think_part.rsplit("=", 1)
-        lhs_nums = re.findall(r"\d+", lhs)
+        lhs_nums = _RE_ATLAS_NUMS.findall(lhs)
         if lhs_nums and all(n in ctx_nums for n in lhs_nums):
             score += 1.5
         if rhs.strip() == pred.strip():
             score += 1.0
+
+        alu_verified = 0
+        last_verified: Optional[int] = None
+        for seg in think_part.split(";"):
+            seg_s = seg.strip()
+            m_op = _RE_ATLAS_BIN_OP.search(seg_s)
+            if m_op:
+                val = _eval_binary_step(int(m_op.group(1)), m_op.group(2), int(m_op.group(3)))
+                stated = int(m_op.group(4))
+                if val is not None and val == stated:
+                    alu_verified += 1
+                    last_verified = val
+                else:
+                    score -= 2.0
+            else:
+                m_id = _RE_ATLAS_BOGUS_ID.match(seg_s)
+                if m_id and m_id.group(1) != m_id.group(2):
+                    score -= 2.0
+        if alu_verified >= 1 and last_verified is not None and str(last_verified) == pred.strip():
+            score += 2.5
 
     if discipline == "code_ast":
         try:

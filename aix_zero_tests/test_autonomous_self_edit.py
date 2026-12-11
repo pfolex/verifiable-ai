@@ -8,6 +8,7 @@ import unittest
 from aix_zero.autonomous_self_edit import (
     auto_apply_safe_perf_patches,
     benchmark_self_improve_gain,
+    generate_self_improve_curriculum_from_audit,
     self_improve_ci_audit,
     explain_self_improvement_plan,
     generate_codebase_recommendations,
@@ -152,6 +153,9 @@ class AutonomousSelfEditTests(unittest.TestCase):
             self.assertIn("accuracy_delta", gain_rep)
             ci_audit = self_improve_ci_audit(repo_real)
             self.assertGreater(ci_audit["files_scanned"], 10)
+            self.assertIn("slowest_ci_suites", ci_audit)
+            teach_cur = generate_self_improve_curriculum_from_audit(repo_real)
+            self.assertGreaterEqual(teach_cur["curriculum_count"], 4)
 
 
 if __name__ == "__main__":

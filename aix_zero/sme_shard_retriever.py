@@ -1021,6 +1021,10 @@ _DOMAIN_BIN_KEYWORDS: Tuple[Tuple[Tuple[str, ...], Tuple[str, ...]], ...] = (
     (("infer_mode_n", "regex_pre_n", "ast_hotpath_opt", "wall_saved_s", "speedup_x"), ("ast_hotpath_opt",)),
     (("ctx_4t", "fp32_tb_4t", "kv_streaming_4t", "q4_bytes_4t", "ratio_4t"), ("kv_streaming_4t",)),
     (("opus_gap", "gsm_exact", "opus_reasoning_eval", "humaneval_pass", "parity_pct"), ("opus_reasoning_eval",)),
+    (("lhs_ok", "rhs_eq_pred", "alu_verify_rerank", "reject_bogus", "carry_match"), ("alu_verify_rerank",)),
+    (("ctx_8t", "fp32_tb_8t", "kv_streaming_8t", "q4_bytes_8t", "ratio_8t"), ("kv_streaming_8t",)),
+    (("audit_find_n", "slow_suite_n", "self_teach_curriculum", "curric_steps", "teach_score"), ("self_teach_curriculum",)),
+    (("ast_valid", "swe_fix_pct", "opus_coding_parity", "humaneval_k", "parity_gap"), ("opus_coding_parity",)),
 )
 
 

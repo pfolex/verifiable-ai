@@ -478,6 +478,43 @@ def estimate_4t_kv_vs_fp32_tb(cfg: Any) -> Dict[str, Any]:
     }
 
 
+def estimate_8t_kv_vs_fp32_tb(cfg: Any) -> Dict[str, Any]:
+    """Report terabytes of KV-cache RAM saved at 8,796,093,022,208 (8T) tokens (#879)."""
+    sav = estimate_kv_cache_savings(8796093022208, cfg)
+    fp32_tb = round(sav["fp32_unbounded_mb"] / (1024.0 * 1024.0), 4)
+    return {
+        "seq_len": 8796093022208,
+        "fp32_unbounded_tb": fp32_tb,
+        "int8_windowed_mb": sav["int8_windowed_mb"],
+        "compression_ratio": sav["compression_ratio"],
+    }
+
+
+def estimate_model_memory_footprint_mb(
+    cfg: Any,
+    *,
+    int4_weights: bool = True,
+    use_int8_kv: bool = True,
+    window_size: int = 32,
+) -> Dict[str, float]:
+    """Estimate static weights + bounded KV runtime RAM footprint in MB (#880)."""
+    d = int(getattr(cfg, "d_model", 64))
+    n_layers = int(getattr(cfg, "n_layers", 4))
+    vocab = int(getattr(cfg, "vocab_size", 340))
+    d_ff = int(getattr(cfg, "d_ff", d * 4))
+    n_experts = max(1, int(getattr(cfg, "n_experts", 1)))
+    approx_params = vocab * d + n_layers * (4 * d * d + n_experts * 3 * d * d_ff)
+    bytes_per_param = 0.5 if bool(int4_weights) else 4.0
+    weights_mb = (approx_params * bytes_per_param) / (1024.0 * 1024.0)
+    kv_mb = estimate_kv_cache_mb(int(window_size), cfg, use_int8_kv=bool(use_int8_kv))
+    return {
+        "approx_params": float(approx_params),
+        "weights_mb": round(weights_mb, 4),
+        "kv_mb": round(kv_mb, 4),
+        "total_mb": round(weights_mb + kv_mb, 4),
+    }
+
+
 def estimate_self_improve_roi(
     accuracy_before: float,
     accuracy_after: float,
