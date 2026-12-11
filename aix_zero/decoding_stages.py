@@ -540,14 +540,41 @@ def estimate_64t_kv_vs_fp32_tb(cfg: Any) -> Dict[str, Any]:
 
 def verify_ntk_rope_stability(
     cfg: Any,
-    seq_lengths: Sequence[int] = (32768, 65536, 131072, 70368744177664),
+    seq_lengths: Sequence[int] = (32768, 65536, 131072, 262144, 524288, 1048576, 140737488355328),
 ) -> Dict[str, Any]:
-    """Verify bounded KV & NTK-RoPE compression stability across 32k..64T context (#895 / AIX-1000-0151..0153)."""
+    """Verify bounded KV & NTK-RoPE compression stability across 32k..128T context (#895 / AIX-1000-0151..0156)."""
     results = [estimate_kv_cache_savings(int(s), cfg) for s in seq_lengths]
     return {
         "all_bounded": all(r["int8_windowed_mb"] <= 1.0 for r in results),
         "max_seq_len": max(int(s) for s in seq_lengths),
         "entries": results,
+    }
+
+
+def estimate_128t_kv_vs_fp32_tb(cfg: Any) -> Dict[str, Any]:
+    """Report terabytes of KV-cache RAM saved at 140,737,488,355,328 (128T) tokens (#895)."""
+    sav = estimate_kv_cache_savings(140737488355328, cfg)
+    fp32_tb = round(sav["fp32_unbounded_mb"] / (1024.0 * 1024.0), 4)
+    return {
+        "seq_len": 140737488355328,
+        "fp32_unbounded_tb": fp32_tb,
+        "int8_windowed_mb": sav["int8_windowed_mb"],
+        "compression_ratio": sav["compression_ratio"],
+    }
+
+
+def estimate_peak_rss_savings_mb(cfg: Any, batch_size: int = 8, seq_len: int = 512) -> Dict[str, float]:
+    """Estimate FP32 vs INT4+INT8+windowed peak training/inference memory savings (#897 / AIX-1000-0503)."""
+    fp32_mem = estimate_model_memory_footprint_mb(cfg, int4_weights=False, use_int8_kv=False, window_size=int(seq_len))
+    int4_mem = estimate_model_memory_footprint_mb(cfg, int4_weights=True, use_int8_kv=True, window_size=32)
+    act_fp32_mb = (max(1, int(batch_size)) * int(seq_len) * int(getattr(cfg, "d_model", 64)) * 4 * 4) / (1024.0 * 1024.0)
+    act_ckpt_mb = act_fp32_mb * 0.25
+    tot_fp32 = fp32_mem["total_mb"] + act_fp32_mb
+    tot_opt = int4_mem["total_mb"] + act_ckpt_mb
+    return {
+        "fp32_peak_mb": round(tot_fp32, 4),
+        "opt_peak_mb": round(tot_opt, 4),
+        "rss_reduction_ratio": round(tot_fp32 / max(tot_opt, 1e-6), 2),
     }
 
 

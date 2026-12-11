@@ -1033,6 +1033,10 @@ _DOMAIN_BIN_KEYWORDS: Tuple[Tuple[Tuple[str, ...], Tuple[str, ...]], ...] = (
     (("mod_pow", "gcd_euclid", "number_theory_olympiad", "totient_phi", "crt_rem"), ("number_theory_olympiad",)),
     (("euler_step", "ode_slope", "differential_equations", "rk2_mid", "damping_zeta"), ("differential_equations",)),
     (("grad_step", "hessian_pos", "convex_analysis", "prox_step", "dual_gap"), ("convex_analysis",)),
+    (("prior_odds", "bayes_post", "bayesian_inference", "elbo_bound", "mcmc_acc"), ("bayesian_inference",)),
+    (("markov_p", "poisson_rate", "stochastic_processes", "ito_drift", "martingale_e"), ("stochastic_processes",)),
+    (("itertools_n", "functools_lru", "python_stdlib_mastery", "heapq_topk", "bisect_idx"), ("python_stdlib_mastery",)),
+    (("asyncio_gather", "sem_limit", "python_async_concurrency", "backpressure", "fut_done"), ("python_async_concurrency",)),
 )
 
 

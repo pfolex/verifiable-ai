@@ -153,6 +153,10 @@ DISCIPLINES: Tuple[str, ...] = (
     "number_theory_olympiad",
     "differential_equations",
     "convex_analysis",
+    "bayesian_inference",
+    "stochastic_processes",
+    "python_stdlib_mastery",
+    "python_async_concurrency",
 )
 
 # 10 distinct verifiable skills per discipline = 80 total skills (#605)
@@ -652,6 +656,22 @@ ATLAS_SKILLS: Dict[str, Tuple[str, ...]] = {
     "convex_analysis": (
         "grad_step", "hessian_pos", "l2_proj", "subgrad_norm", "lip_bound",
         "strong_conv", "dual_gap", "jensen_gap", "prox_step", "opt_val",
+    ),
+    "bayesian_inference": (
+        "prior_odds", "bayes_post", "likelihood_r", "map_est", "beta_mean",
+        "dirichlet_w", "kl_div", "elbo_bound", "evidence_z", "mcmc_acc",
+    ),
+    "stochastic_processes": (
+        "markov_p", "poisson_rate", "brownian_var", "ito_drift", "martingale_e",
+        "hitting_t", "ergodic_pi", "autocov_k", "branching_r0", "queue_rho",
+    ),
+    "python_stdlib_mastery": (
+        "itertools_n", "functools_lru", "collections_cnt", "heapq_topk", "bisect_idx",
+        "pathlib_glob", "json_dumps", "re_sub_n", "dataclasses_f", "contextlib_cm",
+    ),
+    "python_async_concurrency": (
+        "asyncio_gather", "sem_limit", "queue_put", "task_cancel", "lock_acquire",
+        "event_wait", "timeout_s", "pool_workers", "fut_done", "backpressure",
     ),
 }
 
@@ -2067,6 +2087,42 @@ def build_expertise_atlas_rows(
             comp = f"<think>conv:{lr_i}*{g_v}={step};{w0}-{step}={ans}</think><ans>{ans}</ans>"
             gold = str(ans)
 
+        elif disc == "bayesian_inference":
+            prior = rng.randint(2, 9)
+            like = rng.randint(2, 8)
+            ans = prior * like
+            ctx = f"[SME_SHARD_CONTEXT]\n- (Bayes): prior_odds={prior}; lr={like}; post_odds=prior_odds*lr\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:Bayes({skill}): Posterior odds?"
+            comp = f"<think>bayes:{prior}*{like}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "stochastic_processes":
+            lam = rng.randint(2, 10)
+            t_s = rng.randint(3, 12)
+            ans = lam * t_s
+            ctx = f"[SME_SHARD_CONTEXT]\n- (Stoch): rate={lam}; t={t_s}; mean=rate*t\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:Stoch({skill}): Expected count?"
+            comp = f"<think>stoch:{lam}*{t_s}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "python_stdlib_mastery":
+            n_items = rng.randint(10, 40)
+            k_top = rng.randint(2, 8)
+            ans = n_items - k_top
+            ctx = f"[SME_SHARD_CONTEXT]\n- (PyStd): n={n_items}; k={k_top}; rem=n-k\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:PyStd({skill}): Remaining items?"
+            comp = f"<think>pystd:{n_items}-{k_top}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
+        elif disc == "python_async_concurrency":
+            workers = rng.randint(2, 8)
+            per_w = rng.randint(4, 15)
+            ans = workers * per_w
+            ctx = f"[SME_SHARD_CONTEXT]\n- (Async): workers={workers}; per_w={per_w}; cap=workers*per_w\n[/SME_SHARD_CONTEXT]"
+            prompt = f"{ctx}\nQ:Async({skill}): Total capacity?"
+            comp = f"<think>async:{workers}*{per_w}={ans}</think><ans>{ans}</ans>"
+            gold = str(ans)
+
         else:
             # finance_ops: 2-step ';' ALU traces
             p = rng.randint(10, 28)
@@ -2100,6 +2156,29 @@ def _eval_binary_step(a: int, op: str, b: int) -> Optional[int]:
     if op in ("//", "/") and b != 0:
         return a // b
     return None
+
+
+def verify_python_code_execution(code_snippet: str, test_asserts: Sequence[str] = ()) -> bool:
+    """Safely AST-validate and execute a Python snippet with optional assertions (#898 / AIX-1000-0654)."""
+    import ast
+
+    src = str(code_snippet).strip()
+    if not src:
+        return False
+    try:
+        ast.parse(src, mode="exec")
+    except SyntaxError:
+        return False
+    if not test_asserts:
+        return True
+    ns: Dict[str, Any] = {"__builtins__": {"len": len, "range": range, "sum": sum, "min": min, "max": max, "abs": abs, "int": int, "float": float, "str": str, "list": list, "dict": dict, "set": set, "tuple": tuple, "sorted": sorted, "enumerate": enumerate, "zip": zip}}
+    try:
+        exec(compile(src, "<aix_verify>", "exec"), ns, ns)
+        for a in test_asserts:
+            exec(compile(str(a), "<aix_assert>", "exec"), ns, ns)
+        return True
+    except Exception:
+        return False
 
 
 def _norm_math_ans(s: str) -> str:

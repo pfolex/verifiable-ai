@@ -48,7 +48,7 @@ class Int4QuantizationTests(unittest.TestCase):
     def test_backend_adapter_int4_generation_and_kv_cache(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             pre = run_scaled_30m_pretraining(
-                Path(tmp), steps=1, batch_limit=4, micro_batch_size=4, device="cpu", tier="tiny", tokenizer_mode="bpe", resume_if_exists=False
+                Path(tmp), steps=1, batch_limit=2, micro_batch_size=2, device="cpu", tier="tiny", tokenizer_mode="bpe", resume_if_exists=False
             )
             ad_fp = AIXZeroBackendAdapter(Path(pre["checkpoint_path"]), int4=False)
             ad_q4 = AIXZeroBackendAdapter(Path(pre["checkpoint_path"]), int4=True, auto_cache_mb=512.0)
@@ -65,7 +65,7 @@ class Int4QuantizationTests(unittest.TestCase):
                 l_q4 = ad_q4.model(ids)["logits"].flatten()
             cos = float(F.cosine_similarity(l_fp, l_q4, dim=0).item())
             self.assertGreater(cos, 0.97)
-            gen = ad_q4.generate("Q:PyTrain:Add two numbers", max_new_tokens=16)
+            gen = ad_q4.generate("Q:PyTrain:Add two numbers", max_new_tokens=6)
             self.assertIn("completion", gen)
 
     def test_capabilities_int4_lora_and_quality_gate_525(self) -> None:

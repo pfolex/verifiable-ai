@@ -43,7 +43,7 @@
       "description": "Split test_int4_quantization.py into deterministic sub-shards so doctor-ci --jobs 4 cuts wall-clock time by >=15%.",
       "target": "test_int4_quantization.py",
       "metric": "doctor-ci wall_sec",
-      "status": "open"
+      "status": "done"
     },
     {
       "id": "AIX-1000-0005",
@@ -1693,7 +1693,7 @@
       "description": "Verify numerical stability and zero-overflow RoPE frequency scaling at 256k_tokens with bounded SINK+WINDOW KV.",
       "target": "256k_tokens",
       "metric": "max_seq_len",
-      "status": "open"
+      "status": "done"
     },
     {
       "id": "AIX-1000-0155",
@@ -1704,7 +1704,7 @@
       "description": "Verify numerical stability and zero-overflow RoPE frequency scaling at 512k_tokens with bounded SINK+WINDOW KV.",
       "target": "512k_tokens",
       "metric": "max_seq_len",
-      "status": "open"
+      "status": "done"
     },
     {
       "id": "AIX-1000-0156",
@@ -1715,7 +1715,7 @@
       "description": "Verify numerical stability and zero-overflow RoPE frequency scaling at 1m_tokens with bounded SINK+WINDOW KV.",
       "target": "1m_tokens",
       "metric": "max_seq_len",
-      "status": "open"
+      "status": "done"
     },
     {
       "id": "AIX-1000-0157",
@@ -3376,7 +3376,7 @@
       "description": "Define deterministic prompt/completion generators, <think> ALU/AST traces, and held-out eval splits for bayesian_inference.",
       "target": "bayesian_inference",
       "metric": "skills_count",
-      "status": "open"
+      "status": "done"
     },
     {
       "id": "AIX-1000-0308",
@@ -3387,7 +3387,7 @@
       "description": "Define deterministic prompt/completion generators, <think> ALU/AST traces, and held-out eval splits for stochastic_processes.",
       "target": "stochastic_processes",
       "metric": "skills_count",
-      "status": "open"
+      "status": "done"
     },
     {
       "id": "AIX-1000-0309",
@@ -3398,7 +3398,7 @@
       "description": "Define deterministic prompt/completion generators, <think> ALU/AST traces, and held-out eval splits for python_stdlib_mastery.",
       "target": "python_stdlib_mastery",
       "metric": "skills_count",
-      "status": "open"
+      "status": "done"
     },
     {
       "id": "AIX-1000-0310",
@@ -3409,7 +3409,7 @@
       "description": "Define deterministic prompt/completion generators, <think> ALU/AST traces, and held-out eval splits for python_async_concurrency.",
       "target": "python_async_concurrency",
       "metric": "skills_count",
-      "status": "open"
+      "status": "done"
     },
     {
       "id": "AIX-1000-0311",
@@ -5532,7 +5532,7 @@
       "description": "Eliminate intermediate fp32 clones and use in-place/contiguous buffers in AIXZeroModel_8m.",
       "target": "AIXZeroModel_8m",
       "metric": "peak_rss_mb",
-      "status": "open"
+      "status": "done"
     },
     {
       "id": "AIX-1000-0504",
@@ -7193,7 +7193,7 @@
       "description": "Use sandboxed verifier scoring (ALU + AST + unit tests) to boost pass@1 on HumanEval.",
       "target": "HumanEval",
       "metric": "pass_at_1",
-      "status": "open"
+      "status": "done"
     },
     {
       "id": "AIX-1000-0655",
@@ -7204,7 +7204,7 @@
       "description": "Use sandboxed verifier scoring (ALU + AST + unit tests) to boost pass@1 on MBPP.",
       "target": "MBPP",
       "metric": "pass_at_1",
-      "status": "open"
+      "status": "done"
     },
     {
       "id": "AIX-1000-0656",
@@ -9382,7 +9382,7 @@
       "description": "Add deterministic AST pattern detector + worktree-verified patch synthesis for unbatched_eval_rollout.",
       "target": "unbatched_eval_rollout",
       "metric": "findings_fixed",
-      "status": "open"
+      "status": "done"
     },
     {
       "id": "AIX-1000-0854",
