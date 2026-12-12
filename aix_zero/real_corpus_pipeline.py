@@ -530,7 +530,7 @@ def evaluate_public_benchmarks(
     sme_db_path: Optional[Path] = None,
     *,
     max_per_bench: int = 20,
-    max_new_tokens: int = 32,
+    max_new_tokens: int = 128,
 ) -> Dict[str, Any]:
     """Evaluate trained AIX model on held-out GSM8K, MATH-500, HumanEval, and MBPP."""
     model.eval()
@@ -561,8 +561,11 @@ def evaluate_public_benchmarks(
             if "<think>" in comp and "<ans>" in comp:
                 fmt_ok += 1
             pred = _extract_ans(comp) if "<ans>" in comp else comp.strip()
-            if name in ("gsm8k", "math500", "arc_challenge"):
-                if pred.strip() == str(item["gold"]).strip():
+            if name in ("gsm8k", "math500"):
+                if _normalize_math_gold(pred) == _normalize_math_gold(str(item["gold"])):
+                    ok_n += 1
+            elif name == "arc_challenge":
+                if pred.strip().upper() == str(item["gold"]).strip().upper():
                     ok_n += 1
             else:
                 if verify_python_code_execution(pred, item.get("test_list", ())[:1]):
@@ -667,7 +670,7 @@ def train_and_eval_real_corpus(
     train_limit: int = 20000,
     concise_max_tokens: int = 256,
     eval_per_bench: int = 16,
-    eval_max_new_tokens: int = 48,
+    eval_max_new_tokens: int = 128,
     skip_eval: bool = False,
     payload_weight: float = 2.5,
     ans_weight: float = 3.5,
@@ -884,9 +887,28 @@ def train_and_eval_real_corpus(
     if int(rlvr_steps) > 0:
         from aix_zero.expertise_atlas import run_self_distillation_step, build_expertise_atlas_rows
 
-        rl_rows = build_expertise_atlas_rows("train", count=16, seed=909)
+        rl_rows = build_expertise_atlas_rows("train", count=8, seed=909)
+        real_rl: List[Dict[str, Any]] = []
+        with corpus_jsonl.open("r", encoding="utf-8") as fh:
+            for ln in fh:
+                r = json.loads(ln)
+                dom = str(r.get("domain", ""))
+                if r.get("gold") and r.get("difficulty_bucket") in ("short", "medium") and dom in (
+                    "real_gsm8k_worked", "real_numina_math15", "real_math_r1", "real_science_arc", "real_kodcode_verified"
+                ):
+                    real_rl.append({
+                        "prompt": str(r["prompt"])[:280],
+                        "gold": str(r["gold"]),
+                        "discipline": "python" if dom == "real_kodcode_verified" else "math",
+                        "kind": "python" if dom == "real_kodcode_verified" else "math",
+                        "test_list": [],
+                    })
+                if len(real_rl) >= 24:
+                    break
+        rng.shuffle(real_rl)
+        rl_rows = rl_rows + real_rl[:8]
         rlvr_rep = run_self_distillation_step(
-            model, tok, rl_rows, max_new_tokens=16, n_samples=1, steps=int(rlvr_steps)
+            model, tok, rl_rows, max_new_tokens=32, n_samples=2, steps=int(rlvr_steps)
         )
 
     model_cpu = model.to("cpu") if dev != "cpu" else model

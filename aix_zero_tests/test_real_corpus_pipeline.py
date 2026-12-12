@@ -82,6 +82,7 @@ class RealCorpusPipelineTests(unittest.TestCase):
             for ds in TOP_PUBLIC_DATASETS:
                 self.assertIn(ds["slug"], ingest_src)
             self.assertIn("z_loss_weight", inspect.signature(train_and_eval_real_corpus).parameters)
+            self.assertEqual(inspect.signature(train_and_eval_real_corpus).parameters["eval_max_new_tokens"].default, 128)
 
 
 if __name__ == "__main__":
