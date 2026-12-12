@@ -352,7 +352,7 @@ def ingest_real_hf_corpus(
         ("nvidia/AceReason-1.1-SFT", "default", "train", "real_opencode_python"),
         ("PrimeIntellect/SYNTHETIC-1", "default", "train", "real_math_r1"),
         ("allenai/tulu-3-sft-mixture", "default", "train", "real_smoltalk_sft"),
-        ("HuggingFaceTB/smoltalk2", "SFT", "train", "real_smoltalk_sft"),
+        ("HuggingFaceTB/smoltalk2", "SFT", "s1k_1.1_think", "real_smoltalk_sft"),
         ("allenai/ai2_arc", "ARC-Challenge", "train", "real_science_arc"),
         ("derek-thomas/ScienceQA", "default", "train", "real_science_qa"),
         ("open-r1/OpenR1-Math-220k", "default", "train", "real_math_r1"),
@@ -365,13 +365,16 @@ def ingest_real_hf_corpus(
     for slug, cfg, split, domain in specs:
         cnt = 0
         dropped = 0
+        attempts = 0
+        max_attempts = max(int(per_dataset) * 5, 3000)
         try:
             ds = load_dataset(slug, cfg, split=split, streaming=True)
             if slug == "derek-thomas/ScienceQA":
                 ds = ds.remove_columns(["image"])
             for row in ds:
-                if cnt >= int(per_dataset):
+                if cnt >= int(per_dataset) or attempts >= max_attempts:
                     break
+                attempts += 1
                 norm: Optional[Dict[str, str]] = None
                 if slug == "KodCode/KodCode-V1":
                     t_str = str(row.get("test", "")).strip()
@@ -417,8 +420,12 @@ def ingest_real_hf_corpus(
                     if u_msg and a_msg:
                         norm = _normalize_to_aix_row(u_msg, a_msg, "", slug, domain)
                 elif slug == "PrimeIntellect/SYNTHETIC-1":
+                    sc = row.get("score")
+                    if sc is not None and float(sc) < 1.0:
+                        dropped += 1
+                        continue
                     inp = row.get("prompt") or row.get("question") or ""
-                    out = row.get("response") or row.get("solution") or ""
+                    out = row.get("llm_response") or row.get("response") or row.get("solution") or ""
                     norm = _normalize_to_aix_row(inp, out, row.get("answer", ""), slug, domain)
                 elif slug in ("nvidia/OpenCodeReasoning", "nvidia/AceReason-1.1-SFT"):
                     inp = row.get("input") or row.get("question") or row.get("problem") or ""
@@ -433,6 +440,7 @@ def ingest_real_hf_corpus(
             pass
         source_counts[slug] = cnt
         filtered_counts[slug] = dropped
+        print(f"[ingest] {slug}: kept={cnt} dropped={dropped}", flush=True)
 
     clean_rows, removed = decontaminate_rows(raw_rows, all_eval_rows)
     corpus_jsonl.parent.mkdir(parents=True, exist_ok=True)
@@ -656,7 +664,7 @@ def train_and_eval_real_corpus(
     batch_size: int = 4,
     grad_accum_steps: int = 4,
     lr: float = 1e-3,
-    train_limit: int = 6000,
+    train_limit: int = 20000,
     concise_max_tokens: int = 256,
     eval_per_bench: int = 16,
     eval_max_new_tokens: int = 48,
@@ -711,7 +719,11 @@ def train_and_eval_real_corpus(
         freeze_base_for_lora(model)
 
     output_dir.mkdir(parents=True, exist_ok=True)
-    cache_pt = output_dir / f"real_corpus_encoded_v{tok.vocab_size}_m{int(concise_max_tokens)}_n{int(train_limit)}_p{int(pack_sequences)}.pt"
+    c_stat = corpus_jsonl.stat()
+    cache_pt = output_dir / (
+        f"real_corpus_encoded_v{tok.vocab_size}_m{int(concise_max_tokens)}"
+        f"_n{int(train_limit)}_p{int(pack_sequences)}_s{c_stat.st_size}_{int(c_stat.st_mtime)}.pt"
+    )
     cache_hit = False
     rng = random.Random(42)
 
@@ -926,12 +938,14 @@ def train_best_aix_program(
     lora_steps: int = 12,
     rlvr_steps: int = 2,
     eval_per_bench: int = 8,
+    resume_checkpoint: Optional[Path] = None,
     device: str = "auto",
 ) -> Dict[str, Any]:
     """Best-practice 3-stage AIX training program: Packed SFT -> INT4-LoRA Specialist -> RLVR -> Public Eval."""
     stage1 = train_and_eval_real_corpus(
         corpus_jsonl, eval_json, tokenizer_path, sme_db_path, output_dir,
-        tier=tier, steps=int(sft_steps), grad_accum_steps=2, skip_eval=True, device=device,
+        tier=tier, steps=int(sft_steps), grad_accum_steps=2, skip_eval=True,
+        resume_checkpoint=resume_checkpoint, device=device,
     )
     stage2 = train_and_eval_real_corpus(
         corpus_jsonl, eval_json, tokenizer_path, sme_db_path, output_dir,

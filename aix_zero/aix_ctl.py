@@ -1995,6 +1995,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 sft_steps=int(args.steps),
                 rlvr_steps=max(2, int(args.rlvr_steps)),
                 eval_per_bench=int(args.eval_per_bench),
+                resume_checkpoint=Path(args.resume_checkpoint) if args.resume_checkpoint else None,
                 device=str(args.device),
             )
         else:
