@@ -406,10 +406,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_si.add_argument("--backlog-next", type=int, default=0, help="Show next N open issues from the 1,000-issue Opus-parity backlog")
     p_si.add_argument("--backlog-complete", nargs="*", default=None, help="Mark backlog_1000 issue IDs as done")
 
-    p_rcp = sub.add_parser("real-corpus", help="Ingest HF datasets, upgrade 8k/16k BPE, populate real SME shards, train 37m/100m_moe")
+    p_rcp = sub.add_parser("real-corpus", help="Ingest HF datasets, upgrade 8k/16k BPE, populate real SME shards, train 8m/37m/100m_moe")
     p_rcp.add_argument("--per-dataset", type=int, default=9000)
     p_rcp.add_argument("--vocab-size", type=int, default=8192)
-    p_rcp.add_argument("--tier", choices=["37m", "100m_moe"], default="37m")
+    p_rcp.add_argument("--tier", choices=["8m", "37m", "100m_moe"], default="37m")
     p_rcp.add_argument("--steps", type=int, default=120)
     p_rcp.add_argument("--grad-accum", type=int, default=4)
     p_rcp.add_argument("--concise-max-tokens", type=int, default=256)
@@ -425,6 +425,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_rcp.add_argument("--eval-max-tokens", type=int, default=48)
     p_rcp.add_argument("--no-pack", action="store_true")
     p_rcp.add_argument("--atlas-mix", type=float, default=0.25)
+    p_rcp.add_argument("--best-program", action="store_true", help="Run 3-stage Packed SFT -> INT4-LoRA -> RLVR -> Public Eval")
 
     p_scratch = sub.add_parser("train-scratch", help="Run reproducible random-initialized reasoning baseline (#448 / Goal #5)")
     p_scratch.add_argument("--output-dir", type=Path, default=Path("aix_zero/autopilot_state/scratch_baseline"))
@@ -1981,26 +1982,42 @@ def main(argv: Optional[List[str]] = None) -> int:
             out["sme_shards"] = populate_real_sme_shards(corpus_jsonl, sme_db)
         else:
             out["sme_shards"] = {"reused": str(sme_db)}
-        out["train_eval"] = train_and_eval_real_corpus(
-            corpus_jsonl,
-            eval_json,
-            tok_path,
-            sme_db,
-            ctrl.state_dir / "real_corpus_ckpt",
-            tier=str(args.tier),
-            steps=int(args.steps),
-            grad_accum_steps=int(args.grad_accum),
-            concise_max_tokens=int(args.concise_max_tokens),
-            eval_per_bench=int(args.eval_per_bench),
-            eval_max_new_tokens=int(args.eval_max_tokens),
-            skip_eval=bool(args.skip_eval),
-            atlas_mix_ratio=float(args.atlas_mix),
-            pack_sequences=(not bool(args.no_pack)),
-            use_int4_lora=bool(args.int4_lora),
-            rlvr_steps=int(args.rlvr_steps),
-            resume_checkpoint=args.resume_checkpoint,
-            device=str(args.device),
-        )
+        if bool(getattr(args, "best_program", False)):
+            from aix_zero.real_corpus_pipeline import train_best_aix_program
+
+            out["best_program"] = train_best_aix_program(
+                corpus_jsonl,
+                eval_json,
+                tok_path,
+                sme_db,
+                ctrl.state_dir / "real_corpus_ckpt",
+                tier=str(args.tier),
+                sft_steps=int(args.steps),
+                rlvr_steps=max(2, int(args.rlvr_steps)),
+                eval_per_bench=int(args.eval_per_bench),
+                device=str(args.device),
+            )
+        else:
+            out["train_eval"] = train_and_eval_real_corpus(
+                corpus_jsonl,
+                eval_json,
+                tok_path,
+                sme_db,
+                ctrl.state_dir / "real_corpus_ckpt",
+                tier=str(args.tier),
+                steps=int(args.steps),
+                grad_accum_steps=int(args.grad_accum),
+                concise_max_tokens=int(args.concise_max_tokens),
+                eval_per_bench=int(args.eval_per_bench),
+                eval_max_new_tokens=int(args.eval_max_tokens),
+                skip_eval=bool(args.skip_eval),
+                atlas_mix_ratio=float(args.atlas_mix),
+                pack_sequences=(not bool(args.no_pack)),
+                use_int4_lora=bool(args.int4_lora),
+                rlvr_steps=int(args.rlvr_steps),
+                resume_checkpoint=args.resume_checkpoint,
+                device=str(args.device),
+            )
         print(json.dumps(out, indent=2))
         return 0
 

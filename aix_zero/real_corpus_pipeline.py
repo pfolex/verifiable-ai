@@ -15,7 +15,31 @@ import torch
 from aix_zero.architecture import AIXZeroModel
 from aix_zero.bpe_tokenizer import AIXSubwordTokenizer
 from aix_zero.expertise_atlas import _extract_ans, verify_python_code_execution
-from aix_zero.scaled_pretraining import build_scaled_30m_config, build_scaled_100m_moe_config
+from aix_zero.scaled_pretraining import build_scaled_8m_cpu_config, build_scaled_30m_config, build_scaled_100m_moe_config
+
+TOP_PUBLIC_DATASETS: Tuple[Dict[str, str], ...] = (
+    {"slug": "KodCode/KodCode-V1", "focus": "Unit-test-verified Python coding", "domain": "real_kodcode_verified"},
+    {"slug": "project-numina/NuminaMath-1.5", "focus": "Curated competition & Olympiad math", "domain": "real_numina_math15"},
+    {"slug": "open-r1/OpenR1-Math-220k", "focus": "Verified R1 math CoT", "domain": "real_math_r1"},
+    {"slug": "open-r1/Mixture-of-Thoughts", "focus": "Multi-domain <think> reasoning traces", "domain": "real_openthoughts3"},
+    {"slug": "open-thoughts/OpenThoughts3-1.2M", "focus": "1.2M reasoning trajectories", "domain": "real_openthoughts3"},
+    {"slug": "nvidia/AceReason-1.1-SFT", "focus": "Competition math & code SFT", "domain": "real_opencode_python"},
+    {"slug": "PrimeIntellect/SYNTHETIC-1", "focus": "Verifiable R1 math/code/logic", "domain": "real_math_r1"},
+    {"slug": "smolagents/glaive-function-calling-with-reasoning", "focus": "Tool-use & function calling CoT", "domain": "real_tool_calling"},
+    {"slug": "allenai/tulu-3-sft-mixture", "focus": "939k SFT+DPO+RLVR instruction mix", "domain": "real_smoltalk_sft"},
+    {"slug": "HuggingFaceTB/smoltalk2", "focus": "3.3M+ compact SLM SFT+reasoning mix", "domain": "real_smoltalk_sft"},
+    {"slug": "allenai/ai2_arc", "focus": "ARC-Challenge science reasoning", "domain": "real_science_arc"},
+    {"slug": "openai/gsm8k", "focus": "Multi-step arithmetic word problems", "domain": "real_gsm8k_worked"},
+)
+
+DEFAULT_DOMAIN_WEIGHTS: Dict[str, float] = {
+    "real_kodcode_verified": 2.0,
+    "real_numina_math15": 2.0,
+    "real_math_r1": 2.0,
+    "real_gsm8k_worked": 2.0,
+    "real_tool_calling": 1.5,
+    "real_science_arc": 1.5,
+}
 from aix_zero.sme_shard_retriever import SMEShardRetriever
 
 _RE_ALNUM = re.compile(r"[^a-z0-9]+")
@@ -634,10 +658,12 @@ def train_and_eval_real_corpus(
     curriculum_ramp: bool = True,
     use_int4_lora: bool = False,
     rlvr_steps: int = 0,
+    val_split: float = 0.05,
+    domain_weights: Optional[Dict[str, float]] = None,
     resume_checkpoint: Optional[Path] = None,
     device: str = "auto",
 ) -> Dict[str, Any]:
-    """Train 37m/100m_moe with in-memory SME index, Atlas mix, packing, curriculum ramp, INT4-LoRA, and RLVR."""
+    """Train 8m/37m/100m_moe with domain-weighted sampling, val-loss best checkpointing, packing, and INT4-LoRA/RLVR."""
     import math
     import os
     from safetensors.torch import load_file, save_file
@@ -646,13 +672,16 @@ def train_and_eval_real_corpus(
     t0 = time.perf_counter()
     if os.cpu_count():
         torch.set_num_threads(max(1, int(os.cpu_count() or 1)))
+    if hasattr(torch, "set_float32_matmul_precision"):
+        torch.set_float32_matmul_precision("high")
     tok = AIXSubwordTokenizer.load(tokenizer_path)
     tier_l = str(tier).lower()
-    cfg = (
-        build_scaled_100m_moe_config(tok.vocab_size, max_seq_len=1024)
-        if tier_l == "100m_moe"
-        else build_scaled_30m_config(tok.vocab_size, max_seq_len=1024)
-    )
+    if tier_l == "8m":
+        cfg = build_scaled_8m_cpu_config(tok.vocab_size, max_seq_len=1024)
+    elif tier_l == "100m_moe":
+        cfg = build_scaled_100m_moe_config(tok.vocab_size, max_seq_len=1024)
+    else:
+        cfg = build_scaled_30m_config(tok.vocab_size, max_seq_len=1024)
     cfg.use_vocab_copy_head = True
     dev = _resolve_train_device(device)
     model = AIXZeroModel(cfg).to(dev)
@@ -682,6 +711,14 @@ def train_and_eval_real_corpus(
             all_rows = [json.loads(ln) for ln in fh]
         rng.shuffle(all_rows)
         rows = all_rows[: int(train_limit)]
+        d_weights = domain_weights if domain_weights is not None else DEFAULT_DOMAIN_WEIGHTS
+        weighted_rows: List[Dict[str, str]] = []
+        for r in rows:
+            w_mul = float(d_weights.get(str(r.get("domain", "")), 1.0))
+            weighted_rows.append(r)
+            if w_mul >= 1.5 and rng.random() < (w_mul - 1.0):
+                weighted_rows.append(r)
+        rows = weighted_rows
         if float(atlas_mix_ratio) > 0.0:
             n_atlas = max(1, int(len(rows) * float(atlas_mix_ratio)))
             rows = rows + build_expertise_atlas_rows("train", count=n_atlas, seed=202)
@@ -730,16 +767,38 @@ def train_and_eval_real_corpus(
             encoded.sort(key=lambda t: len(t[0]))
         torch.save(encoded, cache_pt)
 
+    # Split held-out validation blocks for best-val-loss checkpointing
+    val_n = max(1, int(len(encoded) * float(val_split))) if len(encoded) >= 20 else 0
+    val_encoded = encoded[-val_n:] if val_n > 0 else []
+    train_encoded = encoded[:-val_n] if val_n > 0 else encoded
+
     trainable = [p for p in model.parameters() if p.requires_grad]
-    opt = torch.optim.AdamW(trainable, lr=float(lr), weight_decay=0.01)
+    opt = torch.optim.AdamW(trainable, lr=float(lr), weight_decay=0.01, foreach=True)
     n_steps = max(1, int(steps))
     accum = max(1, int(grad_accum_steps))
     warmup = max(1, int(0.10 * n_steps))
     min_lr = float(lr) * 0.05
-    mb = max(1, min(int(batch_size), len(encoded)))
-    bucket_starts = list(range(0, len(encoded), mb))
+    mb = max(1, min(int(batch_size), len(train_encoded)))
+    bucket_starts = list(range(0, len(train_encoded), mb))
     short_buckets = bucket_starts[: max(1, len(bucket_starts) // 2)]
     use_amp = dev in ("cuda", "mps")
+
+    @torch.inference_mode()
+    def _eval_val_loss() -> Optional[float]:
+        if not val_encoded:
+            return None
+        model.eval()
+        v_batch = val_encoded[: min(8, len(val_encoded))]
+        w = max(len(x) for x, _, _ in v_batch)
+        xb = torch.tensor([x + [0] * (w - len(x)) for x, _, _ in v_batch], dtype=torch.long, device=dev)
+        yb = torch.tensor([y + [0] * (w - len(y)) for _, y, _ in v_batch], dtype=torch.long, device=dev)
+        wb = torch.tensor([tw + [0.0] * (w - len(tw)) for _, _, tw in v_batch], dtype=torch.float32, device=dev)
+        vl = float(model(xb, labels=yb, token_weights=wb)["loss"].detach().item())
+        model.train()
+        return round(vl, 6)
+
+    best_val_loss: Optional[float] = _eval_val_loss()
+    best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()} if best_val_loss is not None else None
 
     model.train()
     losses: List[float] = []
@@ -757,7 +816,7 @@ def train_and_eval_real_corpus(
         step_loss = 0.0
         for _a in range(accum):
             b_start = rng.choice(active_buckets)
-            batch = encoded[b_start : b_start + mb]
+            batch = train_encoded[b_start : b_start + mb]
             w = max(len(x) for x, _, _ in batch)
             xb = torch.tensor([x + [0] * (w - len(x)) for x, _, _ in batch], dtype=torch.long, device=dev)
             yb = torch.tensor([y + [0] * (w - len(y)) for _, y, _ in batch], dtype=torch.long, device=dev)
@@ -772,6 +831,14 @@ def train_and_eval_real_corpus(
         torch.nn.utils.clip_grad_norm_(trainable, 1.0)
         opt.step()
         losses.append(round(step_loss, 6))
+        if val_encoded and (s_i == n_steps - 1 or (s_i + 1) % max(1, n_steps // 2) == 0):
+            vl = _eval_val_loss()
+            if vl is not None and (best_val_loss is None or vl <= best_val_loss):
+                best_val_loss = vl
+                best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+
+    if best_state is not None:
+        model.load_state_dict({k: v.to(dev) for k, v in best_state.items()}, strict=False)
 
     rlvr_rep: Optional[Dict[str, Any]] = None
     if int(rlvr_steps) > 0:
@@ -801,7 +868,9 @@ def train_and_eval_real_corpus(
         "use_int4_lora": bool(use_int4_lora),
         "cache_hit": cache_hit,
         "resumed_from": resumed_from,
-        "train_rows_used": len(encoded),
+        "train_rows_used": len(train_encoded),
+        "val_rows_used": len(val_encoded),
+        "best_val_loss": best_val_loss,
         "grad_accum_steps": accum,
         "effective_batch_size": mb * accum,
         "steps": n_steps,
@@ -811,4 +880,37 @@ def train_and_eval_real_corpus(
         "eval_public": eval_rep,
         "checkpoint_path": str(ckpt_path),
         "elapsed_seconds": round(time.perf_counter() - t0, 2),
+    }
+
+
+def train_best_aix_program(
+    corpus_jsonl: Path,
+    eval_json: Path,
+    tokenizer_path: Path,
+    sme_db_path: Path,
+    output_dir: Path,
+    *,
+    tier: str = "8m",
+    sft_steps: int = 30,
+    lora_steps: int = 12,
+    rlvr_steps: int = 2,
+    eval_per_bench: int = 8,
+    device: str = "auto",
+) -> Dict[str, Any]:
+    """Best-practice 3-stage AIX training program: Packed SFT -> INT4-LoRA Specialist -> RLVR -> Public Eval."""
+    stage1 = train_and_eval_real_corpus(
+        corpus_jsonl, eval_json, tokenizer_path, sme_db_path, output_dir,
+        tier=tier, steps=int(sft_steps), grad_accum_steps=2, skip_eval=True, device=device,
+    )
+    stage2 = train_and_eval_real_corpus(
+        corpus_jsonl, eval_json, tokenizer_path, sme_db_path, output_dir,
+        tier=tier, steps=int(lora_steps), grad_accum_steps=2, use_int4_lora=True,
+        rlvr_steps=int(rlvr_steps), eval_per_bench=int(eval_per_bench),
+        resume_checkpoint=Path(stage1["checkpoint_path"]), device=device,
+    )
+    return {
+        "program": "3-stage (Packed SFT -> INT4-LoRA -> RLVR -> Public Eval)",
+        "tier": tier,
+        "stage1_sft": stage1,
+        "stage2_lora_rlvr_eval": stage2,
     }
