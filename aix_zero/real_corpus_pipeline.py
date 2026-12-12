@@ -370,7 +370,7 @@ def ingest_real_hf_corpus(
         try:
             ds = load_dataset(slug, cfg, split=split, streaming=True)
             if slug == "derek-thomas/ScienceQA":
-                ds = ds.remove_columns(["image"])
+                ds = ds.select_columns(["question", "choices", "answer", "lecture", "solution"])
             for row in ds:
                 if cnt >= int(per_dataset) or attempts >= max_attempts:
                     break
@@ -720,9 +720,10 @@ def train_and_eval_real_corpus(
 
     output_dir.mkdir(parents=True, exist_ok=True)
     c_stat = corpus_jsonl.stat()
+    t_stat = Path(tokenizer_path).stat()
     cache_pt = output_dir / (
         f"real_corpus_encoded_v{tok.vocab_size}_m{int(concise_max_tokens)}"
-        f"_n{int(train_limit)}_p{int(pack_sequences)}_s{c_stat.st_size}_{int(c_stat.st_mtime)}.pt"
+        f"_n{int(train_limit)}_p{int(pack_sequences)}_s{c_stat.st_size}_{int(c_stat.st_mtime)}_t{int(t_stat.st_mtime)}.pt"
     )
     cache_hit = False
     rng = random.Random(42)
