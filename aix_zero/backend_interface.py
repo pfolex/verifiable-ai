@@ -116,7 +116,21 @@ class AIXZeroBackendAdapter(ModelBackendAdapter):
                 "instead of silent format conversion."
             )
 
-        bpe_tok_path = Path(tokenizer_path) if tokenizer_path is not None else (self.checkpoint_path.parent / "bpe_tokenizer.json")
+        if tokenizer_path is not None:
+            bpe_tok_path = Path(tokenizer_path)
+        else:
+            bpe_tok_path = next(
+                (
+                    cand
+                    for cand in (
+                        self.checkpoint_path.parent / "bpe_tokenizer.json",
+                        self.checkpoint_path.parent / "bpe_tokenizer_8k.json",
+                        self.checkpoint_path.parent.parent / "bpe_tokenizer_8k.json",
+                    )
+                    if cand.is_file()
+                ),
+                self.checkpoint_path.parent / "bpe_tokenizer.json",
+            )
         loaded_bpe = False
         if bpe_tok_path.is_file() and self.checkpoint_path.suffix.lower() == ".safetensors":
             from safetensors import safe_open
@@ -139,6 +153,8 @@ class AIXZeroBackendAdapter(ModelBackendAdapter):
                     cfg.max_seq_len = int(meta["max_seq_len"])
                 self.model = AIXZeroModel(cfg)
                 self.model.load_state_dict(st, strict=True)
+                if getattr(cfg, "use_moe", False):
+                    self.model.set_expert_dispatch("sparse")
                 if max_seq_len is not None and int(max_seq_len) != int(self.model.config.max_seq_len):
                     self.model.extend_context(int(max_seq_len), rope_scaling_type=rope_scaling_type)
                 self.tokenizer = bpe_tok
@@ -227,6 +243,91 @@ class AIXZeroBackendAdapter(ModelBackendAdapter):
             "verifier_confidence": round(float(conf), 4),
             "ponder_depth": round(float(ponder), 4),
         }
+
+    def chat_reply(
+        self,
+        messages: Sequence[Dict[str, str]],
+        *,
+        max_new_tokens: int = 192,
+        repetition_penalty: float = 1.0,
+        no_repeat_ngram_size: int = 4,
+        budget_force: bool = True,
+    ) -> Dict[str, Any]:
+        """Generate a conversational reply over multi-turn messages with anti-repetition and </think><ans> forcing."""
+        import re as _re
+
+        turns = [m for m in messages if str(m.get("content", "")).strip()]
+        if not turns:
+            return {"reply": "", "thinking": "", "completion": ""}
+
+        def _render(t_list: Sequence[Dict[str, str]]) -> str:
+            if len(t_list) == 1 and t_list[0].get("role") == "user":
+                return str(t_list[0]["content"])
+            lines = []
+            for m in t_list[:-1]:
+                role = "User" if m.get("role") == "user" else "Assistant"
+                lines.append(f"{role}: {m['content']}")
+            lines.append(f"User: {t_list[-1]['content']}")
+            return "\n".join(lines)
+
+        max_ctx = max(64, int(self.model.config.max_seq_len) - int(max_new_tokens) - 24)
+        kept = list(turns)
+        p_ids = self.tokenizer.encode(_render(kept), add_bos=True, add_eos=False)
+        while len(p_ids) > max_ctx and len(kept) > 1:
+            kept.pop(0)
+            p_ids = self.tokenizer.encode(_render(kept), add_bos=True, add_eos=False)
+        p_ids = p_ids[-max_ctx:]
+
+        device = next(self.model.parameters()).device
+        self.model.eval()
+        with torch.no_grad():
+            prompt_t = torch.tensor([p_ids], dtype=torch.long, device=device)
+            res, past_kv = self.model.forward_step_cached(prompt_t)
+            gen_ids: List[int] = []
+            eos_id = int(self.tokenizer.eos_id)
+            logits = res["logits"][0, -1, :].clone()
+            for step_i in range(max(1, int(max_new_tokens))):
+                if float(repetition_penalty) > 1.0 and gen_ids:
+                    for seen_id in set(gen_ids[-48:]):
+                        if logits[seen_id] > 0:
+                            logits[seen_id] /= float(repetition_penalty)
+                        else:
+                            logits[seen_id] *= float(repetition_penalty)
+                if int(no_repeat_ngram_size) >= 2 and len(gen_ids) >= int(no_repeat_ngram_size) - 1:
+                    n_g = int(no_repeat_ngram_size)
+                    prefix_ng = tuple(gen_ids[-(n_g - 1) :])
+                    for j in range(len(gen_ids) - n_g + 1):
+                        if tuple(gen_ids[j : j + n_g - 1]) == prefix_ng:
+                            logits[gen_ids[j + n_g - 1]] = -1e9
+                nxt = int(torch.argmax(logits).item())
+                gen_ids.append(nxt)
+                if nxt == eos_id:
+                    break
+                if step_i + 1 >= int(max_new_tokens):
+                    break
+                step_t = torch.tensor([[nxt]], dtype=torch.long, device=device)
+                res, past_kv = self.model.forward_step_cached(step_t, past_key_values=past_kv)
+                logits = res["logits"][0, -1, :].clone()
+
+            comp = self.tokenizer.decode(gen_ids, skip_special=False)
+            if bool(budget_force) and int(max_new_tokens) >= 40 and "<ans>" not in comp:
+                ans_tag_ids = self.tokenizer.encode("</think><ans>", add_bos=False, add_eos=False)
+                prefix = gen_ids[: max(0, len(gen_ids) - 24)]
+                f_prompt = (p_ids + prefix + ans_tag_ids)[-max_ctx:]
+                f_ids = self.model.generate_batch_greedy([f_prompt], eos_id=eos_id, max_new_tokens=24)[0]
+                comp = self.tokenizer.decode(prefix + ans_tag_ids + f_ids, skip_special=False)
+
+        thinking = ""
+        m_th = _re.search(r"<think>(.*?)</think>", comp, _re.DOTALL)
+        if m_th:
+            thinking = m_th.group(1).strip()
+        if "<ans>" in comp:
+            reply = comp.split("<ans>", 1)[1].split("</ans>", 1)[0].strip()
+        else:
+            reply = _re.sub(r"<think>.*?</think>", "", comp, flags=_re.DOTALL).strip()
+        for sp in ("<eos>", "<bos>", "<pad>", "<think>", "</think>", "<ans>", "</ans>", "</tool_call>", "<tool_call>"):
+            reply = reply.replace(sp, "")
+        return {"reply": reply.strip(), "thinking": thinking, "completion": comp}
 
     def generate_with_sme_shards(
         self,

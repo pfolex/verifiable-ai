@@ -579,6 +579,7 @@ def evaluate_public_benchmarks(
     best_of_n: int = 1,
     seed: int = 42,
     use_sme: bool = True,
+    budget_force: bool = True,
 ) -> Dict[str, Any]:
     """Evaluate trained AIX model on held-out GSM8K, MATH-500, HumanEval, MBPP, and ARC-Challenge."""
     model.eval()
@@ -613,11 +614,24 @@ def evaluate_public_benchmarks(
             prompts.append(p)
         p_ids = [tokenizer.encode(p, add_bos=True, add_eos=False)[-384:] for p in prompts]
 
-        # Candidate 0: greedy
+        # Candidate 0: greedy (with optional s1-style </think><ans> budget forcing #904)
         cand_lists: List[List[str]] = [[] for _ in sub]
         greedy_outs = model.generate_batch_greedy(p_ids, eos_id=tokenizer.eos_id, max_new_tokens=int(max_new_tokens))
+        ans_tag_ids = tokenizer.encode("</think><ans>", add_bos=False, add_eos=False)
+        need_force_idx: List[int] = []
+        force_prompts: List[List[int]] = []
         for i, g_ids in enumerate(greedy_outs):
-            cand_lists[i].append(tokenizer.decode(g_ids, skip_special=False))
+            comp = tokenizer.decode(g_ids, skip_special=False)
+            if bool(budget_force) and int(max_new_tokens) >= 32 and "<ans>" not in comp:
+                prefix = g_ids[: max(0, len(g_ids) - 16)]
+                need_force_idx.append(i)
+                force_prompts.append((p_ids[i] + prefix + ans_tag_ids)[-400:])
+            cand_lists[i].append(comp)
+        if need_force_idx:
+            forced_outs = model.generate_batch_greedy(force_prompts, eos_id=tokenizer.eos_id, max_new_tokens=16)
+            for idx_i, f_ids in zip(need_force_idx, forced_outs):
+                prefix = greedy_outs[idx_i][: max(0, len(greedy_outs[idx_i]) - 16)]
+                cand_lists[idx_i][0] = tokenizer.decode(prefix + ans_tag_ids + f_ids, skip_special=False)
 
         # Candidates 1..n_cand-1: fixed-seed batched sampling with KV cache
         for c_idx in range(1, n_cand):
@@ -794,6 +808,8 @@ def train_and_eval_real_corpus(
     rlvr_steps: int = 0,
     val_split: float = 0.05,
     z_loss_weight: float = 1e-4,
+    mtp_weight: float = 0.05,
+    optimizer_name: str = "adamw",
     domain_weights: Optional[Dict[str, float]] = None,
     resume_checkpoint: Optional[Path] = None,
     output_ckpt: Optional[Path] = None,
@@ -923,7 +939,13 @@ def train_and_eval_real_corpus(
     train_encoded = encoded[:-val_n] if val_n > 0 else encoded
 
     trainable = [p for p in model.parameters() if p.requires_grad]
-    opt = torch.optim.AdamW(trainable, lr=float(lr), weight_decay=0.01, foreach=True)
+    eff_opt = str(optimizer_name or "adamw").lower()
+    if eff_opt == "muon":
+        from aix_zero.muon_optimizer import MuonHybridOptimizer
+
+        opt = MuonHybridOptimizer(model, lr_adam=float(lr), lr_muon=float(lr) * 10.0, weight_decay=0.01)
+    else:
+        opt = torch.optim.AdamW(trainable, lr=float(lr), weight_decay=0.01, foreach=True)
     n_steps = max(1, int(steps))
     accum = max(1, int(grad_accum_steps))
     warmup = max(1, int(0.10 * n_steps))
@@ -981,6 +1003,13 @@ def train_and_eval_real_corpus(
                         mask = (yb != 0).float()
                         z = torch.logsumexp(out["logits"].float(), dim=-1)
                         loss = loss + float(z_loss_weight) * ((z * z * mask).sum() / mask.sum().clamp_min(1.0))
+                    if float(mtp_weight) > 0.0 and "logits" in out and out["logits"].size(1) > 2:
+                        mtp_l = torch.nn.functional.cross_entropy(
+                            out["logits"][:, :-2, :].reshape(-1, out["logits"].size(-1)),
+                            yb[:, 2:].reshape(-1),
+                            ignore_index=0,
+                        )
+                        loss = loss + float(mtp_weight) * mtp_l
                     loss = loss / float(accum)
             else:
                 out = model(xb, labels=yb, token_weights=wb)
@@ -989,6 +1018,13 @@ def train_and_eval_real_corpus(
                     mask = (yb != 0).float()
                     z = torch.logsumexp(out["logits"].float(), dim=-1)
                     loss = loss + float(z_loss_weight) * ((z * z * mask).sum() / mask.sum().clamp_min(1.0))
+                if float(mtp_weight) > 0.0 and "logits" in out and out["logits"].size(1) > 2:
+                    mtp_l = torch.nn.functional.cross_entropy(
+                        out["logits"][:, :-2, :].reshape(-1, out["logits"].size(-1)),
+                        yb[:, 2:].reshape(-1),
+                        ignore_index=0,
+                    )
+                    loss = loss + float(mtp_weight) * mtp_l
                 loss = loss / float(accum)
             loss.backward()
             step_loss += float(loss.detach().item())
@@ -1063,7 +1099,9 @@ def train_and_eval_real_corpus(
         "pack_sequences": bool(pack_sequences),
         "lora_mode": eff_lora,
         "use_int4_lora": eff_lora == "int4",
+        "optimizer": eff_opt,
         "z_loss_weight": float(z_loss_weight),
+        "mtp_weight": float(mtp_weight),
         "cache_hit": cache_hit,
         "resumed_from": resumed_from,
         "train_rows_used": len(train_encoded),
