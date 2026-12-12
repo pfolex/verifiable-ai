@@ -193,7 +193,7 @@ def _normalize_to_aix_row(
 
     comp = f"<think>{think_body}</think><ans>{g_clean}</ans>"
     p_trim = _trim_complete_sentences(p, max_chars=900)
-    return {
+    row_out: Dict[str, Any] = {
         "prompt": p_trim,
         "completion": comp,
         "gold": g_clean,
@@ -201,6 +201,9 @@ def _normalize_to_aix_row(
         "domain": domain,
         "difficulty_bucket": _difficulty_bucket(p_trim, comp),
     }
+    if unit_tests:
+        row_out["test_list"] = [str(t) for t in unit_tests if str(t).strip()]
+    return row_out
 
 
 def _shingles_5(text: str) -> Set[str]:
@@ -1008,4 +1011,263 @@ def train_best_aix_program(
         "tier": tier,
         "stage1_sft": stage1,
         "stage2_lora_rlvr_eval": stage2,
+    }
+
+
+def verify_training_outcome(
+    prompt: str,
+    completion: str,
+    *,
+    discipline: str = "math",
+    gold: str = "",
+    test_list: Sequence[str] = (),
+) -> Dict[str, Any]:
+    """Track format validity separately from normalized math/ARC or isolated code execution correctness."""
+    fmt_ok = "<think>" in completion and "</think>" in completion and "<ans>" in completion and "</ans>" in completion
+    pred = _extract_ans(completion) if "<ans>" in completion else ""
+    correct = False
+    if discipline in ("python", "code"):
+        if pred and test_list:
+            correct = bool(verify_python_code_execution(pred, test_list))
+    elif discipline == "tool":
+        if pred:
+            try:
+                obj = json.loads(pred)
+                correct = isinstance(obj, dict) and bool(obj)
+            except Exception:
+                correct = False
+    else:
+        if pred and str(gold).strip():
+            correct = _normalize_math_gold(pred) == _normalize_math_gold(str(gold))
+    reward = (0.5 if fmt_ok else 0.0) + (1.5 if correct else 0.0)
+    return {"format_valid": fmt_ok, "correct": correct, "reward": reward, "pred": pred}
+
+
+def run_real_corpus_rlvr(
+    model: AIXZeroModel,
+    tokenizer: AIXSubwordTokenizer,
+    rows: Sequence[Dict[str, Any]],
+    *,
+    max_new_tokens: int = 64,
+    n_samples: int = 2,
+    lr: float = 2e-4,
+    steps: int = 16,
+    seed: int = 42,
+) -> Dict[str, Any]:
+    """Outcome-verified RLVR over math/ARC/code rows tracking format validity separately from correctness."""
+    rng = random.Random(seed)
+    torch.manual_seed(seed)
+    device = next(model.parameters()).device
+    model.eval()
+    format_valid_n = 0
+    correct_n = 0
+    total_rollouts = 0
+    verified_pairs: List[Tuple[List[int], List[int], float]] = []
+
+    for r in rows:
+        p_txt = str(r["prompt"])
+        p_ids = tokenizer.encode(p_txt, add_bos=True, add_eos=False)[-320:]
+        best_pair: Optional[Tuple[List[int], List[int], float]] = None
+        for _ in range(max(1, int(n_samples))):
+            # Greedy on sample 0, stochastic temperature=0.7 on subsequent samples
+            if _ == 0:
+                g_ids = model.generate_batch_greedy([p_ids], eos_id=tokenizer.eos_id, max_new_tokens=int(max_new_tokens))[0]
+            else:
+                ids = list(p_ids)
+                for _t in range(int(max_new_tokens)):
+                    inp = torch.tensor([ids[-384:]], dtype=torch.long, device=device)
+                    logits = model(inp)["logits"][:, -1, :] / 0.7
+                    probs = torch.softmax(logits, dim=-1)
+                    nxt = int(torch.multinomial(probs, 1).item())
+                    ids.append(nxt)
+                    if nxt == tokenizer.eos_id:
+                        break
+                g_ids = ids[len(p_ids):]
+            comp = tokenizer.decode(g_ids, skip_special=False)
+            out = verify_training_outcome(
+                p_txt,
+                comp,
+                discipline=str(r.get("discipline", "math")),
+                gold=str(r.get("gold", "")),
+                test_list=r.get("test_list", ()),
+            )
+            total_rollouts += 1
+            if out["format_valid"]:
+                format_valid_n += 1
+            if out["correct"]:
+                correct_n += 1
+            if out["reward"] > 0.0:
+                c_ids = tokenizer.encode(comp, add_bos=False, add_eos=True)[:256]
+                cand = (p_ids + c_ids, [0] * len(p_ids) + c_ids, float(out["reward"]))
+                if best_pair is None or cand[2] > best_pair[2]:
+                    best_pair = cand
+        if best_pair is not None:
+            verified_pairs.append(best_pair)
+
+    if not verified_pairs:
+        return {
+            "total_rollouts": total_rollouts,
+            "format_valid": format_valid_n,
+            "correct": correct_n,
+            "verified_traces": 0,
+            "distill_steps": 0,
+            "final_loss": None,
+        }
+
+    trainable = [p for p in model.parameters() if p.requires_grad]
+    if not trainable:
+        return {
+            "total_rollouts": total_rollouts,
+            "format_valid": format_valid_n,
+            "correct": correct_n,
+            "verified_traces": len(verified_pairs),
+            "distill_steps": 0,
+            "final_loss": None,
+        }
+    opt = torch.optim.AdamW(trainable, lr=float(lr), weight_decay=0.01, foreach=True)
+    model.train()
+    last_loss: Optional[float] = None
+    for _s in range(max(1, int(steps))):
+        batch = rng.sample(verified_pairs, min(4, len(verified_pairs)))
+        w = max(len(x) for x, _, _ in batch)
+        xb = torch.tensor([x + [0] * (w - len(x)) for x, _, _ in batch], dtype=torch.long, device=device)
+        yb = torch.tensor([y + [0] * (w - len(y)) for _, y, _ in batch], dtype=torch.long, device=device)
+        wb = torch.tensor([[rw if yi != 0 else 0.0 for yi in y] + [0.0] * (w - len(y)) for _, y, rw in batch], dtype=torch.float32, device=device)
+        opt.zero_grad(set_to_none=True)
+        loss = model(xb, labels=yb, token_weights=wb)["loss"]
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(trainable, 1.0)
+        opt.step()
+        last_loss = round(float(loss.detach().item()), 6)
+    return {
+        "total_rollouts": total_rollouts,
+        "format_valid": format_valid_n,
+        "correct": correct_n,
+        "verified_traces": len(verified_pairs),
+        "distill_steps": int(steps),
+        "final_loss": last_loss,
+    }
+
+
+def refresh_scienceqa_corpus(
+    base_corpus_jsonl: Path,
+    out_corpus_jsonl: Path,
+    eval_json: Path,
+    *,
+    per_dataset: int = 1200,
+) -> Dict[str, Any]:
+    """Refresh derek-thomas/ScienceQA into a separate deduplicated & decontaminated corpus."""
+    from datasets import load_dataset
+
+    eval_bench = json.loads(eval_json.read_text(encoding="utf-8"))
+    all_eval_rows = [item for lst in eval_bench.values() for item in lst]
+    base_rows: List[Dict[str, Any]] = []
+    with base_corpus_jsonl.open("r", encoding="utf-8") as fh:
+        for ln in fh:
+            r = json.loads(ln)
+            if r.get("source") != "derek-thomas/ScienceQA":
+                base_rows.append(r)
+
+    sci_rows: List[Dict[str, Any]] = []
+    ds = load_dataset("derek-thomas/ScienceQA", "default", split="train", streaming=True).select_columns(
+        ["question", "choices", "answer", "lecture", "solution"]
+    )
+    attempts = 0
+    for row in ds:
+        if len(sci_rows) >= int(per_dataset) or attempts >= int(per_dataset) * 4:
+            break
+        attempts += 1
+        ch = row.get("choices") or []
+        ans_i = int(row.get("answer", 0)) if row.get("answer") is not None else 0
+        ans_txt = ch[ans_i] if 0 <= ans_i < len(ch) else str(ans_i)
+        lec = f"{row.get('lecture', '')} {row.get('solution', '')}".strip()
+        norm = _normalize_to_aix_row(
+            f"{row.get('question', '')} Choices: {ch}", lec or ans_txt, ans_txt, "derek-thomas/ScienceQA", "real_science_qa"
+        )
+        if norm is not None:
+            sci_rows.append(norm)
+
+    combined = base_rows + sci_rows
+    clean_rows, removed = decontaminate_rows(combined, all_eval_rows)
+    eval_fps = {_norm_fp(it.get("prompt", "")) for it in all_eval_rows if it.get("prompt")}
+    overlap_after = sum(1 for r in clean_rows if _norm_fp(r.get("prompt", "")) in eval_fps)
+    sci_retained = sum(1 for r in clean_rows if r.get("source") == "derek-thomas/ScienceQA")
+    out_corpus_jsonl.parent.mkdir(parents=True, exist_ok=True)
+    with out_corpus_jsonl.open("w", encoding="utf-8") as fh:
+        for r in clean_rows:
+            fh.write(json.dumps(r, ensure_ascii=False) + "\n")
+    return {
+        "scienceqa_raw": len(sci_rows),
+        "scienceqa_retained": sci_retained,
+        "dedup_or_decontaminated_removed": removed,
+        "eval_overlap_after": overlap_after,
+        "total_rows": len(clean_rows),
+        "out_corpus_jsonl": str(out_corpus_jsonl),
+    }
+
+
+def run_short_format_phase(
+    corpus_jsonl: Path,
+    eval_json: Path,
+    tokenizer_path: Path,
+    sme_db_path: Path,
+    output_dir: Path,
+    *,
+    tier: str = "8m",
+    steps: int = 40,
+    eval_per_bench: int = 8,
+    resume_checkpoint: Optional[Path] = None,
+    output_ckpt: Optional[Path] = None,
+    seed: int = 42,
+) -> Dict[str, Any]:
+    """Train on complete <=128-token examples (tagged answers + valid tool-call JSON) and measure before/after format_rate."""
+    from safetensors.torch import load_file, save_file
+    from aix_zero.expertise_atlas import build_expertise_atlas_rows
+
+    tok = AIXSubwordTokenizer.load(tokenizer_path)
+    cfg = build_scaled_8m_cpu_config(tok.vocab_size, max_seq_len=1024) if tier == "8m" else build_scaled_30m_config(tok.vocab_size, max_seq_len=1024)
+    cfg.use_vocab_copy_head = True
+    eval_bench = json.loads(eval_json.read_text(encoding="utf-8"))
+
+    model_before = AIXZeroModel(cfg)
+    if resume_checkpoint is not None and Path(resume_checkpoint).is_file():
+        model_before.load_state_dict(load_file(str(resume_checkpoint)), strict=False)
+    model_before.set_expert_dispatch("sparse")
+    before_eval = evaluate_public_benchmarks(model_before, tok, eval_bench, sme_db_path, max_per_bench=eval_per_bench, max_new_tokens=128)
+
+    # Build <=128-token complete dataset: short tagged corpus rows + valid JSON tool calls + compact Atlas traces
+    short_rows: List[Dict[str, str]] = []
+    with corpus_jsonl.open("r", encoding="utf-8") as fh:
+        for ln in fh:
+            r = json.loads(ln)
+            if len(tok.encode(r["prompt"], add_bos=True, add_eos=False)) + len(tok.encode(r["completion"], add_bos=False, add_eos=True)) <= 128:
+                short_rows.append(r)
+            if len(short_rows) >= 600:
+                break
+    tool_examples = [
+        {"prompt": "Call calculator tool for 18 * 7.", "completion": '<think>Multiply 18 by 7.</think><ans>{"tool": "calculator", "args": {"expr": "18*7"}}</ans>', "domain": "real_tool_calling"},
+        {"prompt": "Call weather tool for Boston.", "completion": '<think>Query Boston weather.</think><ans>{"tool": "get_weather", "args": {"city": "Boston"}}</ans>', "domain": "real_tool_calling"},
+        {"prompt": "Call search tool for AIX BPE.", "completion": '<think>Search AIX BPE docs.</think><ans>{"tool": "search", "args": {"q": "AIX BPE"}}</ans>', "domain": "real_tool_calling"},
+    ]
+    atlas_rows = build_expertise_atlas_rows("train", count=200, seed=seed)
+    all_fmt = short_rows + tool_examples * 20 + atlas_rows
+    fmt_jsonl = output_dir / "short_format_128_corpus.jsonl"
+    fmt_jsonl.parent.mkdir(parents=True, exist_ok=True)
+    with fmt_jsonl.open("w", encoding="utf-8") as fh:
+        for r in all_fmt:
+            fh.write(json.dumps(r, ensure_ascii=False) + "\n")
+
+    train_rep = train_and_eval_real_corpus(
+        fmt_jsonl, eval_json, tokenizer_path, sme_db_path, output_dir,
+        tier=tier, steps=int(steps), grad_accum_steps=2, concise_max_tokens=128,
+        pack_sequences=False, curriculum_ramp=False, atlas_mix_ratio=0.0,
+        eval_per_bench=eval_per_bench, eval_max_new_tokens=128,
+        resume_checkpoint=resume_checkpoint, output_ckpt=output_ckpt,
+    )
+    return {
+        "short_rows_128": len(short_rows),
+        "tool_json_rows": len(tool_examples) * 20,
+        "atlas_rows": len(atlas_rows),
+        "before_eval": before_eval,
+        "after_train": train_rep,
     }
