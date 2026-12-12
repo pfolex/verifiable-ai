@@ -525,6 +525,48 @@ def populate_real_sme_shards(
     return {"inserted": inserted, "shard_counts": store.list_shard_counts(), "db_path": str(db_path)}
 
 
+def _select_math_arc_best_of_n(candidates: Sequence[str], *, is_arc: bool = False) -> Tuple[str, str]:
+    """Majority-vote over normalized extracted answers with deterministic format/index tiebreaker."""
+    counts: Dict[str, int] = defaultdict(int)
+    parsed: List[Tuple[str, str, str, bool, int]] = []
+    for idx, comp in enumerate(candidates):
+        has_fmt = "<think>" in comp and "</think>" in comp and "<ans>" in comp and "</ans>" in comp
+        pred = _extract_ans(comp) if "<ans>" in comp else comp.strip()
+        norm = pred.strip().upper() if is_arc else _normalize_math_gold(pred)
+        if norm:
+            counts[norm] += 1
+        parsed.append((comp, pred, norm, has_fmt, idx))
+    best = max(
+        parsed,
+        key=lambda t: (counts.get(t[2], 0) if t[2] else 0, 1 if t[3] else 0, -t[4]),
+    )
+    return best[0], best[1]
+
+
+def _select_code_best_of_n(prompt: str, candidates: Sequence[str]) -> Tuple[str, str]:
+    """Select code candidate using only prompt-visible asserts and inference-time AST/format signals."""
+    import ast as _ast
+
+    prompt_asserts = [ln.strip() for ln in str(prompt).splitlines() if ln.strip().startswith("assert ")][:2]
+    scored: List[Tuple[float, int, str, str]] = []
+    for idx, comp in enumerate(candidates):
+        has_fmt = "<think>" in comp and "</think>" in comp and "<ans>" in comp and "</ans>" in comp
+        pred = _extract_ans(comp) if "<ans>" in comp else comp.strip()
+        sc = 0.5 if has_fmt else 0.0
+        if "def " in pred:
+            sc += 0.5
+        try:
+            _ast.parse(pred, mode="exec")
+            sc += 2.0
+            if prompt_asserts and verify_python_code_execution(pred, prompt_asserts):
+                sc += 3.0
+        except Exception:
+            pass
+        scored.append((sc, -idx, comp, pred))
+    _, _, best_comp, best_pred = max(scored, key=lambda t: (t[0], t[1]))
+    return best_comp, best_pred
+
+
 @torch.inference_mode()
 def evaluate_public_benchmarks(
     model: AIXZeroModel,
@@ -534,14 +576,27 @@ def evaluate_public_benchmarks(
     *,
     max_per_bench: int = 20,
     max_new_tokens: int = 128,
+    best_of_n: int = 1,
+    seed: int = 42,
+    use_sme: bool = True,
 ) -> Dict[str, Any]:
-    """Evaluate trained AIX model on held-out GSM8K, MATH-500, HumanEval, and MBPP."""
+    """Evaluate trained AIX model on held-out GSM8K, MATH-500, HumanEval, MBPP, and ARC-Challenge."""
     model.eval()
-    store = SMEShardRetriever(Path(sme_db_path)) if sme_db_path and Path(sme_db_path).exists() else None
+    device = next(model.parameters()).device
+    store = SMEShardRetriever(Path(sme_db_path)) if (bool(use_sme) and sme_db_path and Path(sme_db_path).exists()) else None
+    n_cand = max(1, int(best_of_n))
     summary: Dict[str, Any] = {}
     tot_ok = 0
+    tot_oracle_ok = 0
     tot_n = 0
     fmt_ok = 0
+
+    def _is_correct(bench_name: str, item_obj: Dict[str, Any], pred_str: str) -> bool:
+        if bench_name in ("gsm8k", "math500"):
+            return bool(pred_str) and _normalize_math_gold(pred_str) == _normalize_math_gold(str(item_obj["gold"]))
+        if bench_name == "arc_challenge":
+            return bool(pred_str) and pred_str.strip().upper() == str(item_obj["gold"]).strip().upper()
+        return bool(pred_str) and verify_python_code_execution(pred_str, item_obj.get("test_list", ())[:1])
 
     for name, items in eval_bench.items():
         sub = items[: int(max_per_bench)]
@@ -557,33 +612,86 @@ def evaluate_public_benchmarks(
                     p = f"[SME_SHARD_CONTEXT]\n- {hits[0]['body'][:200]}\n[/SME_SHARD_CONTEXT]\n{p}"
             prompts.append(p)
         p_ids = [tokenizer.encode(p, add_bos=True, add_eos=False)[-384:] for p in prompts]
-        outs = model.generate_batch_greedy(p_ids, eos_id=tokenizer.eos_id, max_new_tokens=int(max_new_tokens))
-        ok_n = 0
-        for item, g_ids in zip(sub, outs):
-            comp = tokenizer.decode(g_ids, skip_special=False)
-            if "<think>" in comp and "<ans>" in comp:
-                fmt_ok += 1
-            pred = _extract_ans(comp) if "<ans>" in comp else comp.strip()
-            if name in ("gsm8k", "math500"):
-                if _normalize_math_gold(pred) == _normalize_math_gold(str(item["gold"])):
-                    ok_n += 1
-            elif name == "arc_challenge":
-                if pred.strip().upper() == str(item["gold"]).strip().upper():
-                    ok_n += 1
-            else:
-                if verify_python_code_execution(pred, item.get("test_list", ())[:1]):
-                    ok_n += 1
-        tot_ok += ok_n
-        tot_n += len(sub)
-        summary[name] = {"correct": ok_n, "total": len(sub), "accuracy": round(ok_n / len(sub), 4)}
 
-    return {
-        "overall_correct": ok_n if False else tot_ok,
+        # Candidate 0: greedy
+        cand_lists: List[List[str]] = [[] for _ in sub]
+        greedy_outs = model.generate_batch_greedy(p_ids, eos_id=tokenizer.eos_id, max_new_tokens=int(max_new_tokens))
+        for i, g_ids in enumerate(greedy_outs):
+            cand_lists[i].append(tokenizer.decode(g_ids, skip_special=False))
+
+        # Candidates 1..n_cand-1: fixed-seed batched sampling with KV cache
+        for c_idx in range(1, n_cand):
+            torch.manual_seed(int(seed) + c_idx)
+            max_len = max(len(p) for p in p_ids)
+            padded = [[0] * (max_len - len(p)) + list(p) for p in p_ids]
+            prompt_t = torch.tensor(padded, dtype=torch.long, device=device)
+            res, past_kv = model.forward_step_cached(prompt_t)
+            step_logits = res["logits"][:, -1, :] / 0.7
+            gen_seqs: List[List[int]] = [[] for _ in p_ids]
+            finished = [False] * len(p_ids)
+            next_ids = torch.multinomial(torch.softmax(step_logits, dim=-1), 1).squeeze(-1).tolist()
+            for i, tid in enumerate(next_ids):
+                gen_seqs[i].append(tid)
+                if tid == tokenizer.eos_id:
+                    finished[i] = True
+            for _ in range(1, int(max_new_tokens)):
+                if all(finished):
+                    break
+                step_t = torch.tensor(next_ids, dtype=torch.long, device=device).unsqueeze(1)
+                res, past_kv = model.forward_step_cached(step_t, past_key_values=past_kv)
+                step_logits = res["logits"][:, -1, :] / 0.7
+                cands = torch.multinomial(torch.softmax(step_logits, dim=-1), 1).squeeze(-1).tolist()
+                new_next: List[int] = []
+                for i, tid in enumerate(cands):
+                    if finished[i]:
+                        new_next.append(tokenizer.eos_id)
+                        continue
+                    gen_seqs[i].append(tid)
+                    if tid == tokenizer.eos_id:
+                        finished[i] = True
+                    new_next.append(tid)
+                next_ids = new_next
+            for i, g_ids in enumerate(gen_seqs):
+                cand_lists[i].append(tokenizer.decode(g_ids, skip_special=False))
+
+        ok_n = 0
+        oracle_ok_n = 0
+        for item, cands in zip(sub, cand_lists):
+            if n_cand == 1:
+                sel_comp = cands[0]
+                sel_pred = _extract_ans(sel_comp) if "<ans>" in sel_comp else sel_comp.strip()
+            elif name in ("gsm8k", "math500", "arc_challenge"):
+                sel_comp, sel_pred = _select_math_arc_best_of_n(cands, is_arc=(name == "arc_challenge"))
+            else:
+                sel_comp, sel_pred = _select_code_best_of_n(str(item["prompt"]), cands)
+
+            if "<think>" in sel_comp and "<ans>" in sel_comp:
+                fmt_ok += 1
+            if _is_correct(name, item, sel_pred):
+                ok_n += 1
+            if any(_is_correct(name, item, _extract_ans(c) if "<ans>" in c else c.strip()) for c in cands):
+                oracle_ok_n += 1
+
+        tot_ok += ok_n
+        tot_oracle_ok += oracle_ok_n
+        tot_n += len(sub)
+        b_rep: Dict[str, Any] = {"correct": ok_n, "total": len(sub), "accuracy": round(ok_n / len(sub), 4)}
+        if n_cand > 1:
+            b_rep[f"oracle_pass_at_{n_cand}"] = round(oracle_ok_n / len(sub), 4)
+        summary[name] = b_rep
+
+    rep: Dict[str, Any] = {
+        "overall_correct": tot_ok,
         "overall_total": tot_n,
         "overall_accuracy": round(tot_ok / max(1, tot_n), 4),
         "format_rate": round(fmt_ok / max(1, tot_n), 4),
+        "best_of_n": n_cand,
+        "use_sme": bool(use_sme),
         "by_benchmark": summary,
     }
+    if n_cand > 1:
+        rep[f"oracle_pass_at_{n_cand}"] = round(tot_oracle_ok / max(1, tot_n), 4)
+    return rep
 
 
 class _InMemorySMEIndex:

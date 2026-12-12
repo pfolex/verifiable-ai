@@ -93,6 +93,19 @@ class RealCorpusPipelineTests(unittest.TestCase):
             self.assertTrue(v_code_ok["format_valid"] and v_code_ok["correct"])
             v_tool_ok = verify_training_outcome("calc", '<think>call</think><ans>{"tool": "calc", "args": {"x": 1}}</ans>', discipline="tool")
             self.assertTrue(v_tool_ok["format_valid"] and v_tool_ok["correct"])
+            from aix_zero.real_corpus_pipeline import _select_math_arc_best_of_n, _select_code_best_of_n
+            _, sel_m = _select_math_arc_best_of_n([
+                "<think>a</think><ans>5</ans>",
+                "<think>b</think><ans>\\frac{40}{3}</ans>",
+                "<think>c</think><ans>40/3</ans>",
+                "noise",
+            ])
+            self.assertEqual(sel_m, "\\frac{40}{3}")
+            _, sel_c = _select_code_best_of_n(
+                "def add(a, b):\nassert add(1, 2) == 3",
+                ["def broken(:", "<think>ok</think><ans>def add(a, b):\n    return a + b</ans>"],
+            )
+            self.assertIn("return a + b", sel_c)
 
 
 if __name__ == "__main__":
