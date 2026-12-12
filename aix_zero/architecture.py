@@ -1483,13 +1483,11 @@ class AIXZeroModel(nn.Module):
             past_kv = quantize_past_kv_int8(past_kv)
         step_logits = res["logits"][:, -1, :]
         finished = [False] * len(seqs)
-        next_ids: List[int] = []
-        for i in range(len(seqs)):
-            tid = int(torch.argmax(step_logits[i]).item())
+        next_ids = torch.argmax(step_logits, dim=-1).tolist()
+        for i, tid in enumerate(next_ids):
             seqs[i].append(tid)
             if tid == int(eos_id):
                 finished[i] = True
-            next_ids.append(tid)
 
         for _ in range(1, max(1, int(max_new_tokens))):
             if all(finished):
@@ -1500,12 +1498,12 @@ class AIXZeroModel(nn.Module):
             if use_int8_kv:
                 past_kv = quantize_past_kv_int8(past_kv)
             step_logits = res["logits"][:, -1, :]
+            cand_ids = torch.argmax(step_logits, dim=-1).tolist()
             new_next: List[int] = []
-            for i in range(len(seqs)):
+            for i, tid in enumerate(cand_ids):
                 if finished[i]:
                     new_next.append(int(eos_id))
                     continue
-                tid = int(torch.argmax(step_logits[i]).item())
                 seqs[i].append(tid)
                 if tid == int(eos_id):
                     finished[i] = True

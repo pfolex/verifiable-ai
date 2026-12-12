@@ -421,6 +421,66 @@ def apply_int4_lora(
     }
 
 
+class FP32LoRALinear(nn.Module):
+    """FP32 frozen linear base with trainable low-rank LoRA adapters for fast CPU Stage 2."""
+
+    def __init__(self, base: nn.Linear, *, rank: int = 8, alpha: float = 16.0) -> None:
+        super().__init__()
+        self.base = base
+        self.base.weight.requires_grad_(False)
+        if self.base.bias is not None:
+            self.base.bias.requires_grad_(False)
+        self.rank = int(rank)
+        self.scale = float(alpha) / float(max(1, int(rank)))
+        self.lora_a = nn.Parameter(
+            torch.randn(base.in_features, self.rank, device=base.weight.device, dtype=base.weight.dtype) * 0.01
+        )
+        self.lora_b = nn.Parameter(
+            torch.zeros(self.rank, base.out_features, device=base.weight.device, dtype=base.weight.dtype)
+        )
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.base(x) + (x @ self.lora_a @ self.lora_b) * self.scale
+
+
+def apply_fp32_lora(
+    model: nn.Module,
+    *,
+    rank: int = 8,
+    alpha: float = 16.0,
+    skip_names: Sequence[str] = ("lm_head",),
+) -> Dict[str, Any]:
+    """Freeze base parameters and attach FP32 LoRA adapters without INT4 dequantization overhead."""
+    for p in model.parameters():
+        p.requires_grad_(False)
+
+    layers_adapted = 0
+
+    def _recurse(parent: nn.Module, prefix: str = "") -> None:
+        nonlocal layers_adapted
+        for name, child in list(parent.named_children()):
+            full_name = f"{prefix}.{name}" if prefix else name
+            if isinstance(child, nn.Linear):
+                if any(s in full_name for s in skip_names):
+                    continue
+                setattr(parent, name, FP32LoRALinear(child, rank=rank, alpha=alpha))
+                layers_adapted += 1
+            else:
+                _recurse(child, full_name)
+
+    _recurse(model)
+    trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
+    total_params = sum(p.numel() for p in model.parameters())
+    return {
+        "qlora_backend": "fp32_lora",
+        "rank": int(rank),
+        "alpha": float(alpha),
+        "layers_adapted": layers_adapted,
+        "trainable_parameters": trainable,
+        "frozen_parameters": total_params - trainable,
+    }
+
+
 @torch.inference_mode()
 def benchmark_int4_vs_fp32(
     model: nn.Module,

@@ -679,20 +679,24 @@ def train_and_eval_real_corpus(
     pack_sequences: bool = True,
     curriculum_ramp: bool = True,
     use_int4_lora: bool = False,
+    lora_mode: str = "none",
     rlvr_steps: int = 0,
     val_split: float = 0.05,
     z_loss_weight: float = 1e-4,
     domain_weights: Optional[Dict[str, float]] = None,
     resume_checkpoint: Optional[Path] = None,
+    output_ckpt: Optional[Path] = None,
     device: str = "auto",
 ) -> Dict[str, Any]:
-    """Train 8m/37m/100m_moe with domain-weighted sampling, val-loss best checkpointing, packing, and INT4-LoRA/RLVR."""
+    """Train 8m/37m/100m_moe with domain-weighted sampling, val-loss best checkpointing, packing, and FP32/INT4-LoRA/RLVR."""
     import math
     import os
+    import tracemalloc
     from safetensors.torch import load_file, save_file
     from aix_zero.expertise_atlas import build_expertise_atlas_rows
 
     t0 = time.perf_counter()
+    tracemalloc.start()
     if os.cpu_count():
         torch.set_num_threads(max(1, int(os.cpu_count() or 1)))
     if hasattr(torch, "set_float32_matmul_precision"):
@@ -714,12 +718,19 @@ def train_and_eval_real_corpus(
         model.load_state_dict(load_file(str(resume_checkpoint)), strict=False)
         resumed_from = str(resume_checkpoint)
 
-    if bool(use_int4_lora):
+    eff_lora = str(lora_mode or "none").lower()
+    if eff_lora == "none" and bool(use_int4_lora):
+        eff_lora = "int4"
+    if eff_lora == "int4":
         from aix_zero.int4_quantization import apply_int4_lora, freeze_base_for_lora, quantize_aix_model_int4
 
         quantize_aix_model_int4(model, group_size=32)
         apply_int4_lora(model, group_size=32, rank=4, alpha=8.0)
         freeze_base_for_lora(model)
+    elif eff_lora == "fp32":
+        from aix_zero.int4_quantization import apply_fp32_lora
+
+        apply_fp32_lora(model, rank=4, alpha=8.0)
 
     output_dir.mkdir(parents=True, exist_ok=True)
     c_stat = corpus_jsonl.stat()
@@ -882,6 +893,11 @@ def train_and_eval_real_corpus(
 
     if best_state is not None:
         model.load_state_dict({k: v.to(dev) for k, v in best_state.items()}, strict=False)
+    train_elapsed = max(1e-6, time.perf_counter() - t_train_start)
+
+    if eff_lora == "int4":
+        from aix_zero.int4_quantization import set_int4_weight_cache
+        set_int4_weight_cache(model, True)
 
     rlvr_rep: Optional[Dict[str, Any]] = None
     if int(rlvr_steps) > 0:
@@ -912,14 +928,20 @@ def train_and_eval_real_corpus(
         )
 
     model_cpu = model.to("cpu") if dev != "cpu" else model
+    t_eval_start = time.perf_counter()
     eval_rep: Dict[str, Any] = {"skipped": True}
     if not bool(skip_eval):
         eval_bench = json.loads(eval_json.read_text(encoding="utf-8"))
         eval_rep = evaluate_public_benchmarks(
             model_cpu, tok, eval_bench, sme_db_path, max_per_bench=eval_per_bench, max_new_tokens=int(eval_max_new_tokens)
         )
-    train_elapsed = max(1e-6, time.perf_counter() - t_train_start)
-    ckpt_path = output_dir / f"aix_zero_{tier_l}_real_corpus.safetensors"
+    eval_elapsed = round(time.perf_counter() - t_eval_start, 2)
+    if eff_lora == "int4":
+        from aix_zero.int4_quantization import set_int4_weight_cache
+        set_int4_weight_cache(model_cpu, False)
+    _, peak_traced_bytes = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+    ckpt_path = Path(output_ckpt) if output_ckpt is not None else (output_dir / f"aix_zero_{tier_l}_real_corpus.safetensors")
     save_file({k: v.detach().cpu().contiguous() for k, v in model_cpu.state_dict().items()}, str(ckpt_path))
     return {
         "tier": tier_l,
@@ -928,7 +950,8 @@ def train_and_eval_real_corpus(
         "max_seq_len": int(cfg.max_seq_len),
         "concise_max_tokens": int(concise_max_tokens),
         "pack_sequences": bool(pack_sequences),
-        "use_int4_lora": bool(use_int4_lora),
+        "lora_mode": eff_lora,
+        "use_int4_lora": eff_lora == "int4",
         "z_loss_weight": float(z_loss_weight),
         "cache_hit": cache_hit,
         "resumed_from": resumed_from,
@@ -940,6 +963,8 @@ def train_and_eval_real_corpus(
         "steps": n_steps,
         "tokens_processed": tokens_processed,
         "tokens_per_second": round(tokens_processed / train_elapsed, 2),
+        "eval_seconds": eval_elapsed,
+        "peak_traced_mb": round(peak_traced_bytes / (1024.0 * 1024.0), 2),
         "initial_loss": losses[0] if losses else None,
         "final_loss": losses[-1] if losses else None,
         "rlvr": rlvr_rep,
@@ -961,23 +986,25 @@ def train_best_aix_program(
     lora_steps: int = 12,
     rlvr_steps: int = 2,
     eval_per_bench: int = 8,
+    lora_mode: str = "fp32",
     resume_checkpoint: Optional[Path] = None,
+    output_ckpt: Optional[Path] = None,
     device: str = "auto",
 ) -> Dict[str, Any]:
-    """Best-practice 3-stage AIX training program: Packed SFT -> INT4-LoRA Specialist -> RLVR -> Public Eval."""
+    """Best-practice 3-stage AIX training program: Packed SFT -> LoRA Specialist -> RLVR -> Public Eval."""
     stage1 = train_and_eval_real_corpus(
         corpus_jsonl, eval_json, tokenizer_path, sme_db_path, output_dir,
         tier=tier, steps=int(sft_steps), grad_accum_steps=2, skip_eval=True,
-        resume_checkpoint=resume_checkpoint, device=device,
+        resume_checkpoint=resume_checkpoint, output_ckpt=output_ckpt, device=device,
     )
     stage2 = train_and_eval_real_corpus(
         corpus_jsonl, eval_json, tokenizer_path, sme_db_path, output_dir,
-        tier=tier, steps=int(lora_steps), grad_accum_steps=2, use_int4_lora=True,
+        tier=tier, steps=int(lora_steps), grad_accum_steps=2, lora_mode=lora_mode,
         rlvr_steps=int(rlvr_steps), eval_per_bench=int(eval_per_bench),
-        resume_checkpoint=Path(stage1["checkpoint_path"]), device=device,
+        resume_checkpoint=Path(stage1["checkpoint_path"]), output_ckpt=output_ckpt, device=device,
     )
     return {
-        "program": "3-stage (Packed SFT -> INT4-LoRA -> RLVR -> Public Eval)",
+        "program": f"3-stage (Packed SFT -> {lora_mode.upper()}-LoRA -> RLVR -> Public Eval)",
         "tier": tier,
         "stage1_sft": stage1,
         "stage2_lora_rlvr_eval": stage2,

@@ -414,15 +414,18 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_rcp.add_argument("--grad-accum", type=int, default=4)
     p_rcp.add_argument("--concise-max-tokens", type=int, default=256)
     p_rcp.add_argument("--resume-checkpoint", type=Path, default=None)
+    p_rcp.add_argument("--output-ckpt", type=Path, default=None)
+    p_rcp.add_argument("--corpus-jsonl", type=Path, default=None)
     p_rcp.add_argument("--device", default="auto")
     p_rcp.add_argument("--skip-ingest", action="store_true")
     p_rcp.add_argument("--rebuild-tokenizer", action="store_true")
     p_rcp.add_argument("--rebuild-sme", action="store_true")
     p_rcp.add_argument("--int4-lora", action="store_true")
+    p_rcp.add_argument("--lora-mode", choices=["none", "int4", "fp32"], default="none")
     p_rcp.add_argument("--rlvr-steps", type=int, default=0)
     p_rcp.add_argument("--skip-eval", action="store_true")
     p_rcp.add_argument("--eval-per-bench", type=int, default=16)
-    p_rcp.add_argument("--eval-max-tokens", type=int, default=48)
+    p_rcp.add_argument("--eval-max-tokens", type=int, default=128)
     p_rcp.add_argument("--no-pack", action="store_true")
     p_rcp.add_argument("--atlas-mix", type=float, default=0.25)
     p_rcp.add_argument("--best-program", action="store_true", help="Run 3-stage Packed SFT -> INT4-LoRA -> RLVR -> Public Eval")
@@ -1967,7 +1970,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             upgrade_bpe_tokenizer_8k,
         )
 
-        corpus_jsonl = ctrl.state_dir / "real_corpus_10k.jsonl"
+        corpus_jsonl = Path(args.corpus_jsonl) if getattr(args, "corpus_jsonl", None) else (ctrl.state_dir / "real_corpus_10k.jsonl")
         eval_json = ctrl.state_dir / "public_eval_benchmarks.json"
         tok_path = ctrl.state_dir / "bpe_tokenizer_8k.json"
         sme_db = ctrl.state_dir / "real_sme_shards.sqlite3"
@@ -1982,6 +1985,9 @@ def main(argv: Optional[List[str]] = None) -> int:
             out["sme_shards"] = populate_real_sme_shards(corpus_jsonl, sme_db)
         else:
             out["sme_shards"] = {"reused": str(sme_db)}
+        eff_lora_mode = str(getattr(args, "lora_mode", "none"))
+        if eff_lora_mode == "none" and bool(args.int4_lora):
+            eff_lora_mode = "int4"
         if bool(getattr(args, "best_program", False)):
             from aix_zero.real_corpus_pipeline import train_best_aix_program
 
@@ -1995,7 +2001,9 @@ def main(argv: Optional[List[str]] = None) -> int:
                 sft_steps=int(args.steps),
                 rlvr_steps=max(2, int(args.rlvr_steps)),
                 eval_per_bench=int(args.eval_per_bench),
+                lora_mode="fp32" if eff_lora_mode == "none" else eff_lora_mode,
                 resume_checkpoint=Path(args.resume_checkpoint) if args.resume_checkpoint else None,
+                output_ckpt=Path(args.output_ckpt) if getattr(args, "output_ckpt", None) else None,
                 device=str(args.device),
             )
         else:
@@ -2015,8 +2023,10 @@ def main(argv: Optional[List[str]] = None) -> int:
                 atlas_mix_ratio=float(args.atlas_mix),
                 pack_sequences=(not bool(args.no_pack)),
                 use_int4_lora=bool(args.int4_lora),
+                lora_mode=eff_lora_mode,
                 rlvr_steps=int(args.rlvr_steps),
                 resume_checkpoint=args.resume_checkpoint,
+                output_ckpt=Path(args.output_ckpt) if getattr(args, "output_ckpt", None) else None,
                 device=str(args.device),
             )
         print(json.dumps(out, indent=2))
