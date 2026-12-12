@@ -74,9 +74,14 @@ class RealCorpusPipelineTests(unittest.TestCase):
             packed = _pack_encoded_sequences([([1, 2], [0, 2], [0.0, 1.0]), ([3, 4], [0, 4], [0.0, 1.0])], max_len=6)
             self.assertEqual(len(packed), 1)
             self.assertIn("x = 4", _compress_cot_lines("Hmm let me think.\n" * 40 + "\nx = 4\nTherefore 4.", max_chars=80))
-            from aix_zero.real_corpus_pipeline import DEFAULT_DOMAIN_WEIGHTS, TOP_PUBLIC_DATASETS
+            from aix_zero.real_corpus_pipeline import DEFAULT_DOMAIN_WEIGHTS, TOP_PUBLIC_DATASETS, ingest_real_hf_corpus, train_and_eval_real_corpus
+            import inspect
             self.assertGreaterEqual(len(TOP_PUBLIC_DATASETS), 10)
             self.assertGreater(DEFAULT_DOMAIN_WEIGHTS["real_kodcode_verified"], 1.0)
+            ingest_src = inspect.getsource(ingest_real_hf_corpus)
+            for ds in TOP_PUBLIC_DATASETS:
+                self.assertIn(ds["slug"], ingest_src)
+            self.assertIn("z_loss_weight", inspect.signature(train_and_eval_real_corpus).parameters)
 
 
 if __name__ == "__main__":

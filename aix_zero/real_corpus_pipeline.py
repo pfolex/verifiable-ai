@@ -347,7 +347,12 @@ def ingest_real_hf_corpus(
         ("KodCode/KodCode-V1", "default", "train", "real_kodcode_verified"),
         ("smolagents/glaive-function-calling-with-reasoning", "default", "train", "real_tool_calling"),
         ("project-numina/NuminaMath-1.5", "default", "train", "real_numina_math15"),
+        ("open-r1/Mixture-of-Thoughts", "all", "train", "real_openthoughts3"),
         ("open-thoughts/OpenThoughts3-1.2M", "default", "train", "real_openthoughts3"),
+        ("nvidia/AceReason-1.1-SFT", "default", "train", "real_opencode_python"),
+        ("PrimeIntellect/SYNTHETIC-1", "default", "train", "real_math_r1"),
+        ("allenai/tulu-3-sft-mixture", "default", "train", "real_smoltalk_sft"),
+        ("HuggingFaceTB/smoltalk2", "SFT", "train", "real_smoltalk_sft"),
         ("allenai/ai2_arc", "ARC-Challenge", "train", "real_science_arc"),
         ("derek-thomas/ScienceQA", "default", "train", "real_science_qa"),
         ("open-r1/OpenR1-Math-220k", "default", "train", "real_math_r1"),
@@ -405,11 +410,17 @@ def ingest_real_hf_corpus(
                         norm = _normalize_to_aix_row(convs[0].get("value", ""), convs[1].get("value", ""), "", slug, domain)
                 elif slug == "openai/gsm8k":
                     norm = _normalize_to_aix_row(row.get("question", ""), row.get("answer", ""), "", slug, domain)
-                elif slug == "HuggingFaceTB/smoltalk":
+                elif slug in ("HuggingFaceTB/smoltalk", "HuggingFaceTB/smoltalk2", "allenai/tulu-3-sft-mixture", "open-r1/Mixture-of-Thoughts"):
                     msgs = row.get("messages") or []
-                    if len(msgs) >= 2:
-                        norm = _normalize_to_aix_row(msgs[0].get("content", ""), msgs[1].get("content", ""), "", slug, domain)
-                elif slug == "nvidia/OpenCodeReasoning":
+                    u_msg = next((m.get("content", "") for m in msgs if m.get("role") == "user"), "")
+                    a_msg = next((m.get("content", "") for m in reversed(msgs) if m.get("role") == "assistant"), "")
+                    if u_msg and a_msg:
+                        norm = _normalize_to_aix_row(u_msg, a_msg, "", slug, domain)
+                elif slug == "PrimeIntellect/SYNTHETIC-1":
+                    inp = row.get("prompt") or row.get("question") or ""
+                    out = row.get("response") or row.get("solution") or ""
+                    norm = _normalize_to_aix_row(inp, out, row.get("answer", ""), slug, domain)
+                elif slug in ("nvidia/OpenCodeReasoning", "nvidia/AceReason-1.1-SFT"):
                     inp = row.get("input") or row.get("question") or row.get("problem") or ""
                     out = row.get("output") or row.get("solution") or row.get("answer") or ""
                     norm = _normalize_to_aix_row(inp, out, "", slug, domain)
@@ -659,6 +670,7 @@ def train_and_eval_real_corpus(
     use_int4_lora: bool = False,
     rlvr_steps: int = 0,
     val_split: float = 0.05,
+    z_loss_weight: float = 1e-4,
     domain_weights: Optional[Dict[str, float]] = None,
     resume_checkpoint: Optional[Path] = None,
     device: str = "auto",
@@ -802,6 +814,8 @@ def train_and_eval_real_corpus(
 
     model.train()
     losses: List[float] = []
+    tokens_processed = 0
+    t_train_start = time.perf_counter()
     for s_i in range(n_steps):
         if s_i < warmup:
             cur_lr = float(lr) * float(s_i + 1) / float(warmup)
@@ -823,11 +837,24 @@ def train_and_eval_real_corpus(
             wb = torch.tensor([tw + [0.0] * (w - len(tw)) for _, _, tw in batch], dtype=torch.float32, device=dev)
             if use_amp:
                 with torch.amp.autocast(dev, dtype=torch.bfloat16):
-                    loss = model(xb, labels=yb, token_weights=wb)["loss"] / float(accum)
+                    out = model(xb, labels=yb, token_weights=wb)
+                    loss = out["loss"]
+                    if float(z_loss_weight) > 0.0 and "logits" in out:
+                        mask = (yb != 0).float()
+                        z = torch.logsumexp(out["logits"].float(), dim=-1)
+                        loss = loss + float(z_loss_weight) * ((z * z * mask).sum() / mask.sum().clamp_min(1.0))
+                    loss = loss / float(accum)
             else:
-                loss = model(xb, labels=yb, token_weights=wb)["loss"] / float(accum)
+                out = model(xb, labels=yb, token_weights=wb)
+                loss = out["loss"]
+                if float(z_loss_weight) > 0.0 and "logits" in out:
+                    mask = (yb != 0).float()
+                    z = torch.logsumexp(out["logits"].float(), dim=-1)
+                    loss = loss + float(z_loss_weight) * ((z * z * mask).sum() / mask.sum().clamp_min(1.0))
+                loss = loss / float(accum)
             loss.backward()
             step_loss += float(loss.detach().item())
+            tokens_processed += int((xb != 0).sum().item())
         torch.nn.utils.clip_grad_norm_(trainable, 1.0)
         opt.step()
         losses.append(round(step_loss, 6))
@@ -856,6 +883,7 @@ def train_and_eval_real_corpus(
         eval_rep = evaluate_public_benchmarks(
             model_cpu, tok, eval_bench, sme_db_path, max_per_bench=eval_per_bench, max_new_tokens=int(eval_max_new_tokens)
         )
+    train_elapsed = max(1e-6, time.perf_counter() - t_train_start)
     ckpt_path = output_dir / f"aix_zero_{tier_l}_real_corpus.safetensors"
     save_file({k: v.detach().cpu().contiguous() for k, v in model_cpu.state_dict().items()}, str(ckpt_path))
     return {
@@ -866,6 +894,7 @@ def train_and_eval_real_corpus(
         "concise_max_tokens": int(concise_max_tokens),
         "pack_sequences": bool(pack_sequences),
         "use_int4_lora": bool(use_int4_lora),
+        "z_loss_weight": float(z_loss_weight),
         "cache_hit": cache_hit,
         "resumed_from": resumed_from,
         "train_rows_used": len(train_encoded),
@@ -874,6 +903,8 @@ def train_and_eval_real_corpus(
         "grad_accum_steps": accum,
         "effective_batch_size": mb * accum,
         "steps": n_steps,
+        "tokens_processed": tokens_processed,
+        "tokens_per_second": round(tokens_processed / train_elapsed, 2),
         "initial_loss": losses[0] if losses else None,
         "final_loss": losses[-1] if losses else None,
         "rlvr": rlvr_rep,
