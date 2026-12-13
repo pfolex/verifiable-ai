@@ -115,6 +115,9 @@ class RealCorpusPipelineTests(unittest.TestCase):
             self.assertIn("mtp_weight", inspect.signature(train_and_eval_real_corpus).parameters)
             self.assertIn("budget_force", inspect.signature(evaluate_public_benchmarks).parameters)
             self.assertTrue(callable(run_annealing_swa_phase))
+            from aix_zero.real_corpus_pipeline import run_simpo_preference_stage, run_gkd_on_policy_stage
+            self.assertIn("gamma", inspect.signature(run_simpo_preference_stage).parameters)
+            self.assertIn("reverse_kl_weight", inspect.signature(run_gkd_on_policy_stage).parameters)
 
 
 if __name__ == "__main__":

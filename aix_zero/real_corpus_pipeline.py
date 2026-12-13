@@ -1513,3 +1513,133 @@ def run_annealing_swa_phase(
         "swa_checkpoints_averaged": len(seg_states),
         "checkpoint_path": str(final_ckpt),
     }
+
+
+def run_simpo_preference_stage(
+    model: AIXZeroModel,
+    tokenizer: AIXSubwordTokenizer,
+    pairs: Sequence[Dict[str, str]],
+    *,
+    beta: float = 2.0,
+    gamma: float = 0.5,
+    lr: float = 2e-4,
+    steps: int = 20,
+    seed: int = 42,
+) -> Dict[str, Any]:
+    """Reference-free SimPO preference optimization over (prompt, chosen, rejected) triplets."""
+    import torch.nn.functional as F
+
+    if not pairs:
+        return {"steps": 0, "initial_loss": None, "final_loss": None, "margin_acc": 0.0}
+    rng = random.Random(seed)
+    device = next(model.parameters()).device
+    trainable = [p for p in model.parameters() if p.requires_grad]
+    if not trainable:
+        return {"steps": 0, "initial_loss": None, "final_loss": None, "margin_acc": 0.0}
+
+    encoded_pairs: List[Tuple[List[int], List[int], List[int]]] = []
+    for item in pairs:
+        p_ids = tokenizer.encode(str(item["prompt"]), add_bos=True, add_eos=False)[-256:]
+        w_ids = tokenizer.encode(str(item["chosen"]), add_bos=False, add_eos=True)[:128]
+        l_ids = tokenizer.encode(str(item["rejected"]), add_bos=False, add_eos=True)[:128]
+        if w_ids and l_ids:
+            encoded_pairs.append((p_ids, w_ids, l_ids))
+    if not encoded_pairs:
+        return {"steps": 0, "initial_loss": None, "final_loss": None, "margin_acc": 0.0}
+
+    def _avg_logp(p_ids: List[int], c_ids: List[int]) -> torch.Tensor:
+        full = p_ids + c_ids
+        xb = torch.tensor([full], dtype=torch.long, device=device)
+        logits = model(xb)["logits"][:, len(p_ids) - 1 : len(full) - 1, :]
+        tgt = torch.tensor([c_ids], dtype=torch.long, device=device)
+        lp = torch.log_softmax(logits, dim=-1).gather(-1, tgt.unsqueeze(-1)).squeeze(-1)
+        return lp.mean()
+
+    opt = torch.optim.AdamW(trainable, lr=float(lr), weight_decay=0.01, foreach=True)
+    model.train()
+    losses: List[float] = []
+    margins_ok = 0
+    for _ in range(max(1, int(steps))):
+        batch = rng.sample(encoded_pairs, min(4, len(encoded_pairs)))
+        opt.zero_grad(set_to_none=True)
+        step_loss = torch.tensor(0.0, device=device)
+        for p_ids, w_ids, l_ids in batch:
+            lw = _avg_logp(p_ids, w_ids)
+            ll = _avg_logp(p_ids, l_ids)
+            scaled_margin = float(beta) * (lw - ll) - float(gamma)
+            if float(lw.detach().item()) > float(ll.detach().item()):
+                margins_ok += 1
+            step_loss = step_loss + (-F.logsigmoid(scaled_margin)) / float(len(batch))
+        step_loss.backward()
+        torch.nn.utils.clip_grad_norm_(trainable, 1.0)
+        opt.step()
+        losses.append(round(float(step_loss.detach().item()), 6))
+    return {
+        "algorithm": "simpo",
+        "steps": len(losses),
+        "initial_loss": losses[0] if losses else None,
+        "final_loss": losses[-1] if losses else None,
+        "margin_acc": round(margins_ok / max(1, len(losses) * min(4, len(encoded_pairs))), 4),
+    }
+
+
+def run_gkd_on_policy_stage(
+    student: AIXZeroModel,
+    teacher: AIXZeroModel,
+    tokenizer: AIXSubwordTokenizer,
+    prompts: Sequence[str],
+    *,
+    max_new_tokens: int = 48,
+    lr: float = 2e-4,
+    steps: int = 10,
+    reverse_kl_weight: float = 0.5,
+    seed: int = 42,
+) -> Dict[str, Any]:
+    """On-policy Generalized Knowledge Distillation (GKD): student rollouts scored by teacher logits."""
+    import torch.nn.functional as F
+
+    if not prompts:
+        return {"steps": 0, "initial_loss": None, "final_loss": None}
+    rng = random.Random(seed)
+    torch.manual_seed(seed)
+    device = next(student.parameters()).device
+    teacher.eval()
+    for p in teacher.parameters():
+        p.requires_grad_(False)
+    trainable = [p for p in student.parameters() if p.requires_grad]
+    if not trainable:
+        return {"steps": 0, "initial_loss": None, "final_loss": None}
+
+    opt = torch.optim.AdamW(trainable, lr=float(lr), weight_decay=0.01, foreach=True)
+    losses: List[float] = []
+    for _ in range(max(1, int(steps))):
+        p_txt = rng.choice(list(prompts))
+        p_ids = tokenizer.encode(str(p_txt), add_bos=True, add_eos=False)[-256:]
+        student.eval()
+        with torch.inference_mode():
+            g_ids = student.generate_batch_greedy([p_ids], eos_id=tokenizer.eos_id, max_new_tokens=int(max_new_tokens))[0]
+        if not g_ids:
+            continue
+        full = torch.tensor([p_ids + g_ids], dtype=torch.long, device=device)
+        with torch.inference_mode():
+            t_logits = teacher(full)["logits"][:, len(p_ids) - 1 : -1, :]
+        student.train()
+        opt.zero_grad(set_to_none=True)
+        s_logits = student(full)["logits"][:, len(p_ids) - 1 : -1, :]
+        s_logp = F.log_softmax(s_logits, dim=-1)
+        t_logp = F.log_softmax(t_logits, dim=-1)
+        s_p = s_logp.exp()
+        t_p = t_logp.exp()
+        fwd_kl = (t_p * (t_logp - s_logp)).sum(dim=-1).mean()
+        rev_kl = (s_p * (s_logp - t_logp)).sum(dim=-1).mean()
+        loss = (1.0 - float(reverse_kl_weight)) * fwd_kl + float(reverse_kl_weight) * rev_kl
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(trainable, 1.0)
+        opt.step()
+        losses.append(round(float(loss.detach().item()), 6))
+    return {
+        "algorithm": "gkd_on_policy",
+        "steps": len(losses),
+        "initial_loss": losses[0] if losses else None,
+        "final_loss": losses[-1] if losses else None,
+    }
