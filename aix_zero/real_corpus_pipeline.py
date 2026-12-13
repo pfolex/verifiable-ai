@@ -746,6 +746,41 @@ class _InMemorySMEIndex:
         return self.docs[best_id]
 
 
+def encode_multiturn_assistant_only(
+    messages: Sequence[Dict[str, str]],
+    tokenizer: AIXSubwordTokenizer,
+    *,
+    enable_thinking: bool = False,
+    payload_weight: float = 1.5,
+    ans_weight: float = 2.5,
+    max_tokens: int = 512,
+) -> Tuple[List[int], List[int], List[float]]:
+    """Encode multi-turn dialogue with loss masked (0 / 0.0) on all User turns and active only on Assistant turns."""
+    x_ids: List[int] = [int(tokenizer.bos_id)]
+    y_ids: List[int] = [0]
+    w_vals: List[float] = [0.0]
+    for msg in messages:
+        role = str(msg.get("role", "user")).lower()
+        content = str(msg.get("content", "")).strip()
+        if not content:
+            continue
+        if role == "user":
+            seg = tokenizer.encode(f"User: {content}\nAssistant:", add_bos=False, add_eos=False)
+            x_ids.extend(seg)
+            y_ids.extend([0] * len(seg))
+            w_vals.extend([0.0] * len(seg))
+        else:
+            if bool(enable_thinking) or ("<think>" in content and "<ans>" in content):
+                target_txt = content
+            else:
+                target_txt = f"<think></think><ans>{content}</ans>"
+            seg = tokenizer.encode(target_txt + "\n", add_bos=False, add_eos=True)
+            x_ids.extend(seg)
+            y_ids.extend(seg)
+            w_vals.extend([float(ans_weight) if "<ans>" in target_txt else float(payload_weight)] * len(seg))
+    return x_ids[: int(max_tokens)], y_ids[: int(max_tokens)], w_vals[: int(max_tokens)]
+
+
 def _pack_encoded_sequences(
     encoded: Sequence[Tuple[List[int], List[int], List[float]]],
     max_len: int,
@@ -899,29 +934,39 @@ def train_and_eval_real_corpus(
         concise_encoded: List[Tuple[List[int], List[int], List[float]]] = []
         cap_toks = max(64, int(concise_max_tokens)) if int(concise_max_tokens) > 0 else 768
         for r in rows:
-            p_txt = str(r["prompt"])
-            if sme_idx is not None and rng.random() < float(sme_inject_prob):
-                hit_body = sme_idx.query_top1(p_txt)
-                if hit_body:
-                    p_txt = f"[SME_SHARD_CONTEXT]\n- {hit_body[:180]}\n[/SME_SHARD_CONTEXT]\n{p_txt}"
-            p_ids = tok.encode(p_txt, add_bos=True, add_eos=False)[:384]
-            c_ids = tok.encode(r["completion"], add_bos=False, add_eos=True)[:384]
-            c_w: List[float] = []
-            in_ans = False
-            for tid in c_ids:
-                if tid == ans_open_id:
-                    in_ans = True
-                    c_w.append(1.0)
-                elif tid == ans_close_id:
-                    in_ans = False
-                    c_w.append(1.0)
-                elif tid in tag_ids:
-                    c_w.append(1.0)
-                elif in_ans:
-                    c_w.append(float(ans_weight))
-                else:
-                    c_w.append(float(payload_weight))
-            item = (p_ids + c_ids, [0] * len(p_ids) + c_ids, [0.0] * len(p_ids) + c_w)
+            if isinstance(r.get("messages"), list) and len(r["messages"]) >= 2:
+                item = encode_multiturn_assistant_only(
+                    r["messages"],
+                    tok,
+                    enable_thinking=bool(r.get("enable_thinking", False)),
+                    payload_weight=float(payload_weight),
+                    ans_weight=float(ans_weight),
+                    max_tokens=cap_toks,
+                )
+            else:
+                p_txt = str(r["prompt"])
+                if sme_idx is not None and rng.random() < float(sme_inject_prob):
+                    hit_body = sme_idx.query_top1(p_txt)
+                    if hit_body:
+                        p_txt = f"[SME_SHARD_CONTEXT]\n- {hit_body[:180]}\n[/SME_SHARD_CONTEXT]\n{p_txt}"
+                p_ids = tok.encode(p_txt, add_bos=True, add_eos=False)[:384]
+                c_ids = tok.encode(r["completion"], add_bos=False, add_eos=True)[:384]
+                c_w: List[float] = []
+                in_ans = False
+                for tid in c_ids:
+                    if tid == ans_open_id:
+                        in_ans = True
+                        c_w.append(1.0)
+                    elif tid == ans_close_id:
+                        in_ans = False
+                        c_w.append(1.0)
+                    elif tid in tag_ids:
+                        c_w.append(1.0)
+                    elif in_ans:
+                        c_w.append(float(ans_weight))
+                    else:
+                        c_w.append(float(payload_weight))
+                item = (p_ids + c_ids, [0] * len(p_ids) + c_ids, [0.0] * len(p_ids) + c_w)
             all_encoded.append(item)
             if len(item[0]) <= cap_toks:
                 concise_encoded.append(item)
@@ -1048,7 +1093,7 @@ def train_and_eval_real_corpus(
 
     rlvr_rep: Optional[Dict[str, Any]] = None
     if int(rlvr_steps) > 0:
-        from aix_zero.expertise_atlas import run_self_distillation_step, build_expertise_atlas_rows
+        from aix_zero.expertise_atlas import build_expertise_atlas_rows
 
         rl_rows = build_expertise_atlas_rows("train", count=8, seed=909)
         real_rl: List[Dict[str, Any]] = []
@@ -1064,14 +1109,14 @@ def train_and_eval_real_corpus(
                         "gold": str(r["gold"]),
                         "discipline": "python" if dom == "real_kodcode_verified" else "math",
                         "kind": "python" if dom == "real_kodcode_verified" else "math",
-                        "test_list": [],
+                        "test_list": r.get("test_list", ()),
                     })
                 if len(real_rl) >= 24:
                     break
         rng.shuffle(real_rl)
         rl_rows = rl_rows + real_rl[:8]
-        rlvr_rep = run_self_distillation_step(
-            model, tok, rl_rows, max_new_tokens=32, n_samples=2, steps=int(rlvr_steps)
+        rlvr_rep = run_real_corpus_rlvr(
+            model, tok, rl_rows, max_new_tokens=48, n_samples=2, steps=int(rlvr_steps)
         )
 
     model_cpu = model.to("cpu") if dev != "cpu" else model
@@ -1522,11 +1567,12 @@ def run_simpo_preference_stage(
     *,
     beta: float = 2.0,
     gamma: float = 0.5,
+    nll_weight: float = 0.1,
     lr: float = 2e-4,
     steps: int = 20,
     seed: int = 42,
 ) -> Dict[str, Any]:
-    """Reference-free SimPO preference optimization over (prompt, chosen, rejected) triplets."""
+    """Reference-free SimPO preference optimization with SFT NLL anchor over (prompt, chosen, rejected) triplets."""
     import torch.nn.functional as F
 
     if not pairs:
@@ -1569,7 +1615,8 @@ def run_simpo_preference_stage(
             scaled_margin = float(beta) * (lw - ll) - float(gamma)
             if float(lw.detach().item()) > float(ll.detach().item()):
                 margins_ok += 1
-            step_loss = step_loss + (-F.logsigmoid(scaled_margin)) / float(len(batch))
+            nll_anchor = -float(nll_weight) * lw if float(nll_weight) > 0.0 else 0.0
+            step_loss = step_loss + (-F.logsigmoid(scaled_margin) + nll_anchor) / float(len(batch))
         step_loss.backward()
         torch.nn.utils.clip_grad_norm_(trainable, 1.0)
         opt.step()

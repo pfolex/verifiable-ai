@@ -115,9 +115,19 @@ class RealCorpusPipelineTests(unittest.TestCase):
             self.assertIn("mtp_weight", inspect.signature(train_and_eval_real_corpus).parameters)
             self.assertIn("budget_force", inspect.signature(evaluate_public_benchmarks).parameters)
             self.assertTrue(callable(run_annealing_swa_phase))
-            from aix_zero.real_corpus_pipeline import run_simpo_preference_stage, run_gkd_on_policy_stage
+            from aix_zero.real_corpus_pipeline import run_simpo_preference_stage, run_gkd_on_policy_stage, encode_multiturn_assistant_only
             self.assertIn("gamma", inspect.signature(run_simpo_preference_stage).parameters)
+            self.assertIn("nll_weight", inspect.signature(run_simpo_preference_stage).parameters)
             self.assertIn("reverse_kl_weight", inspect.signature(run_gkd_on_policy_stage).parameters)
+            x_mt, y_mt, w_mt = encode_multiturn_assistant_only(
+                [{"role": "user", "content": "Hello"}, {"role": "assistant", "content": "Hi there!"}],
+                tok,
+                enable_thinking=False,
+            )
+            self.assertEqual(len(x_mt), len(y_mt))
+            self.assertEqual(y_mt[0], 0)
+            self.assertEqual(w_mt[0], 0.0)
+            self.assertTrue(any(yi != 0 and wi > 0.0 for yi, wi in zip(y_mt, w_mt)))
 
 
 if __name__ == "__main__":
