@@ -193,7 +193,7 @@ def _normalize_to_aix_row(
 
     comp = f"<think>{think_body}</think><ans>{g_clean}</ans>"
     p_trim = _trim_complete_sentences(p, max_chars=900)
-    return {
+    row_out: Dict[str, Any] = {
         "prompt": p_trim,
         "completion": comp,
         "gold": g_clean,
@@ -201,6 +201,9 @@ def _normalize_to_aix_row(
         "domain": domain,
         "difficulty_bucket": _difficulty_bucket(p_trim, comp),
     }
+    if unit_tests:
+        row_out["test_list"] = [str(t) for t in unit_tests if str(t).strip()]
+    return row_out
 
 
 def _shingles_5(text: str) -> Set[str]:
@@ -522,6 +525,48 @@ def populate_real_sme_shards(
     return {"inserted": inserted, "shard_counts": store.list_shard_counts(), "db_path": str(db_path)}
 
 
+def _select_math_arc_best_of_n(candidates: Sequence[str], *, is_arc: bool = False) -> Tuple[str, str]:
+    """Majority-vote over normalized extracted answers with deterministic format/index tiebreaker."""
+    counts: Dict[str, int] = defaultdict(int)
+    parsed: List[Tuple[str, str, str, bool, int]] = []
+    for idx, comp in enumerate(candidates):
+        has_fmt = "<think>" in comp and "</think>" in comp and "<ans>" in comp and "</ans>" in comp
+        pred = _extract_ans(comp) if "<ans>" in comp else comp.strip()
+        norm = pred.strip().upper() if is_arc else _normalize_math_gold(pred)
+        if norm:
+            counts[norm] += 1
+        parsed.append((comp, pred, norm, has_fmt, idx))
+    best = max(
+        parsed,
+        key=lambda t: (counts.get(t[2], 0) if t[2] else 0, 1 if t[3] else 0, -t[4]),
+    )
+    return best[0], best[1]
+
+
+def _select_code_best_of_n(prompt: str, candidates: Sequence[str]) -> Tuple[str, str]:
+    """Select code candidate using only prompt-visible asserts and inference-time AST/format signals."""
+    import ast as _ast
+
+    prompt_asserts = [ln.strip() for ln in str(prompt).splitlines() if ln.strip().startswith("assert ")][:2]
+    scored: List[Tuple[float, int, str, str]] = []
+    for idx, comp in enumerate(candidates):
+        has_fmt = "<think>" in comp and "</think>" in comp and "<ans>" in comp and "</ans>" in comp
+        pred = _extract_ans(comp) if "<ans>" in comp else comp.strip()
+        sc = 0.5 if has_fmt else 0.0
+        if "def " in pred:
+            sc += 0.5
+        try:
+            _ast.parse(pred, mode="exec")
+            sc += 2.0
+            if prompt_asserts and verify_python_code_execution(pred, prompt_asserts):
+                sc += 3.0
+        except Exception:
+            pass
+        scored.append((sc, -idx, comp, pred))
+    _, _, best_comp, best_pred = max(scored, key=lambda t: (t[0], t[1]))
+    return best_comp, best_pred
+
+
 @torch.inference_mode()
 def evaluate_public_benchmarks(
     model: AIXZeroModel,
@@ -531,14 +576,28 @@ def evaluate_public_benchmarks(
     *,
     max_per_bench: int = 20,
     max_new_tokens: int = 128,
+    best_of_n: int = 1,
+    seed: int = 42,
+    use_sme: bool = True,
+    budget_force: bool = True,
 ) -> Dict[str, Any]:
-    """Evaluate trained AIX model on held-out GSM8K, MATH-500, HumanEval, and MBPP."""
+    """Evaluate trained AIX model on held-out GSM8K, MATH-500, HumanEval, MBPP, and ARC-Challenge."""
     model.eval()
-    store = SMEShardRetriever(Path(sme_db_path)) if sme_db_path and Path(sme_db_path).exists() else None
+    device = next(model.parameters()).device
+    store = SMEShardRetriever(Path(sme_db_path)) if (bool(use_sme) and sme_db_path and Path(sme_db_path).exists()) else None
+    n_cand = max(1, int(best_of_n))
     summary: Dict[str, Any] = {}
     tot_ok = 0
+    tot_oracle_ok = 0
     tot_n = 0
     fmt_ok = 0
+
+    def _is_correct(bench_name: str, item_obj: Dict[str, Any], pred_str: str) -> bool:
+        if bench_name in ("gsm8k", "math500"):
+            return bool(pred_str) and _normalize_math_gold(pred_str) == _normalize_math_gold(str(item_obj["gold"]))
+        if bench_name == "arc_challenge":
+            return bool(pred_str) and pred_str.strip().upper() == str(item_obj["gold"]).strip().upper()
+        return bool(pred_str) and verify_python_code_execution(pred_str, item_obj.get("test_list", ())[:1])
 
     for name, items in eval_bench.items():
         sub = items[: int(max_per_bench)]
@@ -554,33 +613,99 @@ def evaluate_public_benchmarks(
                     p = f"[SME_SHARD_CONTEXT]\n- {hits[0]['body'][:200]}\n[/SME_SHARD_CONTEXT]\n{p}"
             prompts.append(p)
         p_ids = [tokenizer.encode(p, add_bos=True, add_eos=False)[-384:] for p in prompts]
-        outs = model.generate_batch_greedy(p_ids, eos_id=tokenizer.eos_id, max_new_tokens=int(max_new_tokens))
-        ok_n = 0
-        for item, g_ids in zip(sub, outs):
-            comp = tokenizer.decode(g_ids, skip_special=False)
-            if "<think>" in comp and "<ans>" in comp:
-                fmt_ok += 1
-            pred = _extract_ans(comp) if "<ans>" in comp else comp.strip()
-            if name in ("gsm8k", "math500"):
-                if _normalize_math_gold(pred) == _normalize_math_gold(str(item["gold"])):
-                    ok_n += 1
-            elif name == "arc_challenge":
-                if pred.strip().upper() == str(item["gold"]).strip().upper():
-                    ok_n += 1
-            else:
-                if verify_python_code_execution(pred, item.get("test_list", ())[:1]):
-                    ok_n += 1
-        tot_ok += ok_n
-        tot_n += len(sub)
-        summary[name] = {"correct": ok_n, "total": len(sub), "accuracy": round(ok_n / len(sub), 4)}
 
-    return {
-        "overall_correct": ok_n if False else tot_ok,
+        # Candidate 0: greedy (with optional s1-style </think><ans> budget forcing #904)
+        cand_lists: List[List[str]] = [[] for _ in sub]
+        greedy_outs = model.generate_batch_greedy(p_ids, eos_id=tokenizer.eos_id, max_new_tokens=int(max_new_tokens))
+        ans_tag_ids = tokenizer.encode("</think><ans>", add_bos=False, add_eos=False)
+        need_force_idx: List[int] = []
+        force_prompts: List[List[int]] = []
+        for i, g_ids in enumerate(greedy_outs):
+            comp = tokenizer.decode(g_ids, skip_special=False)
+            if bool(budget_force) and int(max_new_tokens) >= 32 and "<ans>" not in comp:
+                prefix = g_ids[: max(0, len(g_ids) - 16)]
+                need_force_idx.append(i)
+                force_prompts.append((p_ids[i] + prefix + ans_tag_ids)[-400:])
+            cand_lists[i].append(comp)
+        if need_force_idx:
+            forced_outs = model.generate_batch_greedy(force_prompts, eos_id=tokenizer.eos_id, max_new_tokens=16)
+            for idx_i, f_ids in zip(need_force_idx, forced_outs):
+                prefix = greedy_outs[idx_i][: max(0, len(greedy_outs[idx_i]) - 16)]
+                cand_lists[idx_i][0] = tokenizer.decode(prefix + ans_tag_ids + f_ids, skip_special=False)
+
+        # Candidates 1..n_cand-1: fixed-seed batched sampling with KV cache
+        for c_idx in range(1, n_cand):
+            torch.manual_seed(int(seed) + c_idx)
+            max_len = max(len(p) for p in p_ids)
+            padded = [[0] * (max_len - len(p)) + list(p) for p in p_ids]
+            prompt_t = torch.tensor(padded, dtype=torch.long, device=device)
+            res, past_kv = model.forward_step_cached(prompt_t)
+            step_logits = res["logits"][:, -1, :] / 0.7
+            gen_seqs: List[List[int]] = [[] for _ in p_ids]
+            finished = [False] * len(p_ids)
+            next_ids = torch.multinomial(torch.softmax(step_logits, dim=-1), 1).squeeze(-1).tolist()
+            for i, tid in enumerate(next_ids):
+                gen_seqs[i].append(tid)
+                if tid == tokenizer.eos_id:
+                    finished[i] = True
+            for _ in range(1, int(max_new_tokens)):
+                if all(finished):
+                    break
+                step_t = torch.tensor(next_ids, dtype=torch.long, device=device).unsqueeze(1)
+                res, past_kv = model.forward_step_cached(step_t, past_key_values=past_kv)
+                step_logits = res["logits"][:, -1, :] / 0.7
+                cands = torch.multinomial(torch.softmax(step_logits, dim=-1), 1).squeeze(-1).tolist()
+                new_next: List[int] = []
+                for i, tid in enumerate(cands):
+                    if finished[i]:
+                        new_next.append(tokenizer.eos_id)
+                        continue
+                    gen_seqs[i].append(tid)
+                    if tid == tokenizer.eos_id:
+                        finished[i] = True
+                    new_next.append(tid)
+                next_ids = new_next
+            for i, g_ids in enumerate(gen_seqs):
+                cand_lists[i].append(tokenizer.decode(g_ids, skip_special=False))
+
+        ok_n = 0
+        oracle_ok_n = 0
+        for item, cands in zip(sub, cand_lists):
+            if n_cand == 1:
+                sel_comp = cands[0]
+                sel_pred = _extract_ans(sel_comp) if "<ans>" in sel_comp else sel_comp.strip()
+            elif name in ("gsm8k", "math500", "arc_challenge"):
+                sel_comp, sel_pred = _select_math_arc_best_of_n(cands, is_arc=(name == "arc_challenge"))
+            else:
+                sel_comp, sel_pred = _select_code_best_of_n(str(item["prompt"]), cands)
+
+            if "<think>" in sel_comp and "<ans>" in sel_comp:
+                fmt_ok += 1
+            if _is_correct(name, item, sel_pred):
+                ok_n += 1
+            if any(_is_correct(name, item, _extract_ans(c) if "<ans>" in c else c.strip()) for c in cands):
+                oracle_ok_n += 1
+
+        tot_ok += ok_n
+        tot_oracle_ok += oracle_ok_n
+        tot_n += len(sub)
+        b_rep: Dict[str, Any] = {"correct": ok_n, "total": len(sub), "accuracy": round(ok_n / len(sub), 4)}
+        if n_cand > 1:
+            b_rep[f"oracle_pass_at_{n_cand}"] = round(oracle_ok_n / len(sub), 4)
+        summary[name] = b_rep
+
+    rep: Dict[str, Any] = {
+        "overall_correct": tot_ok,
         "overall_total": tot_n,
         "overall_accuracy": round(tot_ok / max(1, tot_n), 4),
         "format_rate": round(fmt_ok / max(1, tot_n), 4),
+        "best_of_n": n_cand,
+        "use_sme": bool(use_sme),
         "by_benchmark": summary,
     }
+    if n_cand > 1:
+        rep[f"oracle_pass_at_{n_cand}"] = round(tot_oracle_ok / max(1, tot_n), 4)
+    return rep
 
 
 class _InMemorySMEIndex:
@@ -619,6 +744,41 @@ class _InMemorySMEIndex:
             return None
         best_id = max(scores, key=lambda k: scores[k])
         return self.docs[best_id]
+
+
+def encode_multiturn_assistant_only(
+    messages: Sequence[Dict[str, str]],
+    tokenizer: AIXSubwordTokenizer,
+    *,
+    enable_thinking: bool = False,
+    payload_weight: float = 1.5,
+    ans_weight: float = 2.5,
+    max_tokens: int = 512,
+) -> Tuple[List[int], List[int], List[float]]:
+    """Encode multi-turn dialogue with loss masked (0 / 0.0) on all User turns and active only on Assistant turns."""
+    x_ids: List[int] = [int(tokenizer.bos_id)]
+    y_ids: List[int] = [0]
+    w_vals: List[float] = [0.0]
+    for msg in messages:
+        role = str(msg.get("role", "user")).lower()
+        content = str(msg.get("content", "")).strip()
+        if not content:
+            continue
+        if role == "user":
+            seg = tokenizer.encode(f"User: {content}\nAssistant:", add_bos=False, add_eos=False)
+            x_ids.extend(seg)
+            y_ids.extend([0] * len(seg))
+            w_vals.extend([0.0] * len(seg))
+        else:
+            if bool(enable_thinking) or ("<think>" in content and "<ans>" in content):
+                target_txt = content
+            else:
+                target_txt = f"<think></think><ans>{content}</ans>"
+            seg = tokenizer.encode(target_txt + "\n", add_bos=False, add_eos=True)
+            x_ids.extend(seg)
+            y_ids.extend(seg)
+            w_vals.extend([float(ans_weight) if "<ans>" in target_txt else float(payload_weight)] * len(seg))
+    return x_ids[: int(max_tokens)], y_ids[: int(max_tokens)], w_vals[: int(max_tokens)]
 
 
 def _pack_encoded_sequences(
@@ -679,20 +839,26 @@ def train_and_eval_real_corpus(
     pack_sequences: bool = True,
     curriculum_ramp: bool = True,
     use_int4_lora: bool = False,
+    lora_mode: str = "none",
     rlvr_steps: int = 0,
     val_split: float = 0.05,
     z_loss_weight: float = 1e-4,
+    mtp_weight: float = 0.05,
+    optimizer_name: str = "adamw",
     domain_weights: Optional[Dict[str, float]] = None,
     resume_checkpoint: Optional[Path] = None,
+    output_ckpt: Optional[Path] = None,
     device: str = "auto",
 ) -> Dict[str, Any]:
-    """Train 8m/37m/100m_moe with domain-weighted sampling, val-loss best checkpointing, packing, and INT4-LoRA/RLVR."""
+    """Train 8m/37m/100m_moe with domain-weighted sampling, val-loss best checkpointing, packing, and FP32/INT4-LoRA/RLVR."""
     import math
     import os
+    import tracemalloc
     from safetensors.torch import load_file, save_file
     from aix_zero.expertise_atlas import build_expertise_atlas_rows
 
     t0 = time.perf_counter()
+    tracemalloc.start()
     if os.cpu_count():
         torch.set_num_threads(max(1, int(os.cpu_count() or 1)))
     if hasattr(torch, "set_float32_matmul_precision"):
@@ -714,12 +880,19 @@ def train_and_eval_real_corpus(
         model.load_state_dict(load_file(str(resume_checkpoint)), strict=False)
         resumed_from = str(resume_checkpoint)
 
-    if bool(use_int4_lora):
+    eff_lora = str(lora_mode or "none").lower()
+    if eff_lora == "none" and bool(use_int4_lora):
+        eff_lora = "int4"
+    if eff_lora == "int4":
         from aix_zero.int4_quantization import apply_int4_lora, freeze_base_for_lora, quantize_aix_model_int4
 
         quantize_aix_model_int4(model, group_size=32)
         apply_int4_lora(model, group_size=32, rank=4, alpha=8.0)
         freeze_base_for_lora(model)
+    elif eff_lora == "fp32":
+        from aix_zero.int4_quantization import apply_fp32_lora
+
+        apply_fp32_lora(model, rank=4, alpha=8.0)
 
     output_dir.mkdir(parents=True, exist_ok=True)
     c_stat = corpus_jsonl.stat()
@@ -761,29 +934,39 @@ def train_and_eval_real_corpus(
         concise_encoded: List[Tuple[List[int], List[int], List[float]]] = []
         cap_toks = max(64, int(concise_max_tokens)) if int(concise_max_tokens) > 0 else 768
         for r in rows:
-            p_txt = str(r["prompt"])
-            if sme_idx is not None and rng.random() < float(sme_inject_prob):
-                hit_body = sme_idx.query_top1(p_txt)
-                if hit_body:
-                    p_txt = f"[SME_SHARD_CONTEXT]\n- {hit_body[:180]}\n[/SME_SHARD_CONTEXT]\n{p_txt}"
-            p_ids = tok.encode(p_txt, add_bos=True, add_eos=False)[:384]
-            c_ids = tok.encode(r["completion"], add_bos=False, add_eos=True)[:384]
-            c_w: List[float] = []
-            in_ans = False
-            for tid in c_ids:
-                if tid == ans_open_id:
-                    in_ans = True
-                    c_w.append(1.0)
-                elif tid == ans_close_id:
-                    in_ans = False
-                    c_w.append(1.0)
-                elif tid in tag_ids:
-                    c_w.append(1.0)
-                elif in_ans:
-                    c_w.append(float(ans_weight))
-                else:
-                    c_w.append(float(payload_weight))
-            item = (p_ids + c_ids, [0] * len(p_ids) + c_ids, [0.0] * len(p_ids) + c_w)
+            if isinstance(r.get("messages"), list) and len(r["messages"]) >= 2:
+                item = encode_multiturn_assistant_only(
+                    r["messages"],
+                    tok,
+                    enable_thinking=bool(r.get("enable_thinking", False)),
+                    payload_weight=float(payload_weight),
+                    ans_weight=float(ans_weight),
+                    max_tokens=cap_toks,
+                )
+            else:
+                p_txt = str(r["prompt"])
+                if sme_idx is not None and rng.random() < float(sme_inject_prob):
+                    hit_body = sme_idx.query_top1(p_txt)
+                    if hit_body:
+                        p_txt = f"[SME_SHARD_CONTEXT]\n- {hit_body[:180]}\n[/SME_SHARD_CONTEXT]\n{p_txt}"
+                p_ids = tok.encode(p_txt, add_bos=True, add_eos=False)[:384]
+                c_ids = tok.encode(r["completion"], add_bos=False, add_eos=True)[:384]
+                c_w: List[float] = []
+                in_ans = False
+                for tid in c_ids:
+                    if tid == ans_open_id:
+                        in_ans = True
+                        c_w.append(1.0)
+                    elif tid == ans_close_id:
+                        in_ans = False
+                        c_w.append(1.0)
+                    elif tid in tag_ids:
+                        c_w.append(1.0)
+                    elif in_ans:
+                        c_w.append(float(ans_weight))
+                    else:
+                        c_w.append(float(payload_weight))
+                item = (p_ids + c_ids, [0] * len(p_ids) + c_ids, [0.0] * len(p_ids) + c_w)
             all_encoded.append(item)
             if len(item[0]) <= cap_toks:
                 concise_encoded.append(item)
@@ -801,7 +984,13 @@ def train_and_eval_real_corpus(
     train_encoded = encoded[:-val_n] if val_n > 0 else encoded
 
     trainable = [p for p in model.parameters() if p.requires_grad]
-    opt = torch.optim.AdamW(trainable, lr=float(lr), weight_decay=0.01, foreach=True)
+    eff_opt = str(optimizer_name or "adamw").lower()
+    if eff_opt == "muon":
+        from aix_zero.muon_optimizer import MuonHybridOptimizer
+
+        opt = MuonHybridOptimizer(model, lr_adam=float(lr), lr_muon=float(lr) * 10.0, weight_decay=0.01)
+    else:
+        opt = torch.optim.AdamW(trainable, lr=float(lr), weight_decay=0.01, foreach=True)
     n_steps = max(1, int(steps))
     accum = max(1, int(grad_accum_steps))
     warmup = max(1, int(0.10 * n_steps))
@@ -859,6 +1048,13 @@ def train_and_eval_real_corpus(
                         mask = (yb != 0).float()
                         z = torch.logsumexp(out["logits"].float(), dim=-1)
                         loss = loss + float(z_loss_weight) * ((z * z * mask).sum() / mask.sum().clamp_min(1.0))
+                    if float(mtp_weight) > 0.0 and "logits" in out and out["logits"].size(1) > 2:
+                        mtp_l = torch.nn.functional.cross_entropy(
+                            out["logits"][:, :-2, :].reshape(-1, out["logits"].size(-1)),
+                            yb[:, 2:].reshape(-1),
+                            ignore_index=0,
+                        )
+                        loss = loss + float(mtp_weight) * mtp_l
                     loss = loss / float(accum)
             else:
                 out = model(xb, labels=yb, token_weights=wb)
@@ -867,6 +1063,13 @@ def train_and_eval_real_corpus(
                     mask = (yb != 0).float()
                     z = torch.logsumexp(out["logits"].float(), dim=-1)
                     loss = loss + float(z_loss_weight) * ((z * z * mask).sum() / mask.sum().clamp_min(1.0))
+                if float(mtp_weight) > 0.0 and "logits" in out and out["logits"].size(1) > 2:
+                    mtp_l = torch.nn.functional.cross_entropy(
+                        out["logits"][:, :-2, :].reshape(-1, out["logits"].size(-1)),
+                        yb[:, 2:].reshape(-1),
+                        ignore_index=0,
+                    )
+                    loss = loss + float(mtp_weight) * mtp_l
                 loss = loss / float(accum)
             loss.backward()
             step_loss += float(loss.detach().item())
@@ -882,10 +1085,15 @@ def train_and_eval_real_corpus(
 
     if best_state is not None:
         model.load_state_dict({k: v.to(dev) for k, v in best_state.items()}, strict=False)
+    train_elapsed = max(1e-6, time.perf_counter() - t_train_start)
+
+    if eff_lora == "int4":
+        from aix_zero.int4_quantization import set_int4_weight_cache
+        set_int4_weight_cache(model, True)
 
     rlvr_rep: Optional[Dict[str, Any]] = None
     if int(rlvr_steps) > 0:
-        from aix_zero.expertise_atlas import run_self_distillation_step, build_expertise_atlas_rows
+        from aix_zero.expertise_atlas import build_expertise_atlas_rows
 
         rl_rows = build_expertise_atlas_rows("train", count=8, seed=909)
         real_rl: List[Dict[str, Any]] = []
@@ -901,25 +1109,31 @@ def train_and_eval_real_corpus(
                         "gold": str(r["gold"]),
                         "discipline": "python" if dom == "real_kodcode_verified" else "math",
                         "kind": "python" if dom == "real_kodcode_verified" else "math",
-                        "test_list": [],
+                        "test_list": r.get("test_list", ()),
                     })
                 if len(real_rl) >= 24:
                     break
         rng.shuffle(real_rl)
         rl_rows = rl_rows + real_rl[:8]
-        rlvr_rep = run_self_distillation_step(
-            model, tok, rl_rows, max_new_tokens=32, n_samples=2, steps=int(rlvr_steps)
+        rlvr_rep = run_real_corpus_rlvr(
+            model, tok, rl_rows, max_new_tokens=48, n_samples=2, steps=int(rlvr_steps)
         )
 
     model_cpu = model.to("cpu") if dev != "cpu" else model
+    t_eval_start = time.perf_counter()
     eval_rep: Dict[str, Any] = {"skipped": True}
     if not bool(skip_eval):
         eval_bench = json.loads(eval_json.read_text(encoding="utf-8"))
         eval_rep = evaluate_public_benchmarks(
             model_cpu, tok, eval_bench, sme_db_path, max_per_bench=eval_per_bench, max_new_tokens=int(eval_max_new_tokens)
         )
-    train_elapsed = max(1e-6, time.perf_counter() - t_train_start)
-    ckpt_path = output_dir / f"aix_zero_{tier_l}_real_corpus.safetensors"
+    eval_elapsed = round(time.perf_counter() - t_eval_start, 2)
+    if eff_lora == "int4":
+        from aix_zero.int4_quantization import set_int4_weight_cache
+        set_int4_weight_cache(model_cpu, False)
+    _, peak_traced_bytes = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+    ckpt_path = Path(output_ckpt) if output_ckpt is not None else (output_dir / f"aix_zero_{tier_l}_real_corpus.safetensors")
     save_file({k: v.detach().cpu().contiguous() for k, v in model_cpu.state_dict().items()}, str(ckpt_path))
     return {
         "tier": tier_l,
@@ -928,8 +1142,11 @@ def train_and_eval_real_corpus(
         "max_seq_len": int(cfg.max_seq_len),
         "concise_max_tokens": int(concise_max_tokens),
         "pack_sequences": bool(pack_sequences),
-        "use_int4_lora": bool(use_int4_lora),
+        "lora_mode": eff_lora,
+        "use_int4_lora": eff_lora == "int4",
+        "optimizer": eff_opt,
         "z_loss_weight": float(z_loss_weight),
+        "mtp_weight": float(mtp_weight),
         "cache_hit": cache_hit,
         "resumed_from": resumed_from,
         "train_rows_used": len(train_encoded),
@@ -940,6 +1157,8 @@ def train_and_eval_real_corpus(
         "steps": n_steps,
         "tokens_processed": tokens_processed,
         "tokens_per_second": round(tokens_processed / train_elapsed, 2),
+        "eval_seconds": eval_elapsed,
+        "peak_traced_mb": round(peak_traced_bytes / (1024.0 * 1024.0), 2),
         "initial_loss": losses[0] if losses else None,
         "final_loss": losses[-1] if losses else None,
         "rlvr": rlvr_rep,
@@ -961,24 +1180,513 @@ def train_best_aix_program(
     lora_steps: int = 12,
     rlvr_steps: int = 2,
     eval_per_bench: int = 8,
+    lora_mode: str = "fp32",
     resume_checkpoint: Optional[Path] = None,
+    output_ckpt: Optional[Path] = None,
     device: str = "auto",
 ) -> Dict[str, Any]:
-    """Best-practice 3-stage AIX training program: Packed SFT -> INT4-LoRA Specialist -> RLVR -> Public Eval."""
+    """Best-practice 3-stage AIX training program: Packed SFT -> LoRA Specialist -> RLVR -> Public Eval."""
     stage1 = train_and_eval_real_corpus(
         corpus_jsonl, eval_json, tokenizer_path, sme_db_path, output_dir,
         tier=tier, steps=int(sft_steps), grad_accum_steps=2, skip_eval=True,
-        resume_checkpoint=resume_checkpoint, device=device,
+        resume_checkpoint=resume_checkpoint, output_ckpt=output_ckpt, device=device,
     )
     stage2 = train_and_eval_real_corpus(
         corpus_jsonl, eval_json, tokenizer_path, sme_db_path, output_dir,
-        tier=tier, steps=int(lora_steps), grad_accum_steps=2, use_int4_lora=True,
+        tier=tier, steps=int(lora_steps), grad_accum_steps=2, lora_mode=lora_mode,
         rlvr_steps=int(rlvr_steps), eval_per_bench=int(eval_per_bench),
-        resume_checkpoint=Path(stage1["checkpoint_path"]), device=device,
+        resume_checkpoint=Path(stage1["checkpoint_path"]), output_ckpt=output_ckpt, device=device,
     )
     return {
-        "program": "3-stage (Packed SFT -> INT4-LoRA -> RLVR -> Public Eval)",
+        "program": f"3-stage (Packed SFT -> {lora_mode.upper()}-LoRA -> RLVR -> Public Eval)",
         "tier": tier,
         "stage1_sft": stage1,
         "stage2_lora_rlvr_eval": stage2,
+    }
+
+
+def verify_training_outcome(
+    prompt: str,
+    completion: str,
+    *,
+    discipline: str = "math",
+    gold: str = "",
+    test_list: Sequence[str] = (),
+) -> Dict[str, Any]:
+    """Track format validity separately from normalized math/ARC or isolated code execution correctness."""
+    fmt_ok = "<think>" in completion and "</think>" in completion and "<ans>" in completion and "</ans>" in completion
+    pred = _extract_ans(completion) if "<ans>" in completion else ""
+    correct = False
+    if discipline in ("python", "code"):
+        if pred and test_list:
+            correct = bool(verify_python_code_execution(pred, test_list))
+    elif discipline == "tool":
+        if pred:
+            try:
+                obj = json.loads(pred)
+                correct = isinstance(obj, dict) and bool(obj)
+            except Exception:
+                correct = False
+    else:
+        if pred and str(gold).strip():
+            correct = _normalize_math_gold(pred) == _normalize_math_gold(str(gold))
+    reward = (0.5 if fmt_ok else 0.0) + (1.5 if correct else 0.0)
+    return {"format_valid": fmt_ok, "correct": correct, "reward": reward, "pred": pred}
+
+
+def run_real_corpus_rlvr(
+    model: AIXZeroModel,
+    tokenizer: AIXSubwordTokenizer,
+    rows: Sequence[Dict[str, Any]],
+    *,
+    max_new_tokens: int = 64,
+    n_samples: int = 2,
+    lr: float = 2e-4,
+    steps: int = 16,
+    kl_beta: float = 0.05,
+    seed: int = 42,
+) -> Dict[str, Any]:
+    """Dr.GRPO group-advantage RLVR with KL anchor tracking format validity separately from correctness (#901)."""
+    rng = random.Random(seed)
+    torch.manual_seed(seed)
+    device = next(model.parameters()).device
+    model.eval()
+    format_valid_n = 0
+    correct_n = 0
+    total_rollouts = 0
+    grpo_pairs: List[Tuple[List[int], List[int], float]] = []
+
+    for r in rows:
+        p_txt = str(r["prompt"])
+        p_ids = tokenizer.encode(p_txt, add_bos=True, add_eos=False)[-320:]
+        group_cands: List[Tuple[List[int], List[int], float]] = []
+        for s_idx in range(max(1, int(n_samples))):
+            if s_idx == 0:
+                g_ids = model.generate_batch_greedy([p_ids], eos_id=tokenizer.eos_id, max_new_tokens=int(max_new_tokens))[0]
+            else:
+                ids = list(p_ids)
+                for _t in range(int(max_new_tokens)):
+                    inp = torch.tensor([ids[-384:]], dtype=torch.long, device=device)
+                    logits = model(inp)["logits"][:, -1, :] / 0.7
+                    probs = torch.softmax(logits, dim=-1)
+                    nxt = int(torch.multinomial(probs, 1).item())
+                    ids.append(nxt)
+                    if nxt == tokenizer.eos_id:
+                        break
+                g_ids = ids[len(p_ids):]
+            comp = tokenizer.decode(g_ids, skip_special=False)
+            out = verify_training_outcome(
+                p_txt,
+                comp,
+                discipline=str(r.get("discipline", "math")),
+                gold=str(r.get("gold", "")),
+                test_list=r.get("test_list", ()),
+            )
+            total_rollouts += 1
+            if out["format_valid"]:
+                format_valid_n += 1
+            if out["correct"]:
+                correct_n += 1
+            c_ids = tokenizer.encode(comp, add_bos=False, add_eos=True)[:256]
+            if c_ids:
+                group_cands.append((p_ids + c_ids, [0] * len(p_ids) + c_ids, float(out["reward"])))
+        if group_cands:
+            mean_r = sum(c[2] for c in group_cands) / float(len(group_cands))
+            for x_ids, y_ids, rw in group_cands:
+                adv = rw - mean_r
+                if abs(adv) > 1e-6 or rw > 0.0:
+                    grpo_pairs.append((x_ids, y_ids, adv if abs(adv) > 1e-6 else 0.25 * rw))
+
+    if not grpo_pairs:
+        return {
+            "algorithm": "dr_grpo_kl",
+            "total_rollouts": total_rollouts,
+            "format_valid": format_valid_n,
+            "correct": correct_n,
+            "verified_traces": 0,
+            "distill_steps": 0,
+            "final_loss": None,
+        }
+
+    trainable = [p for p in model.parameters() if p.requires_grad]
+    if not trainable:
+        return {
+            "algorithm": "dr_grpo_kl",
+            "total_rollouts": total_rollouts,
+            "format_valid": format_valid_n,
+            "correct": correct_n,
+            "verified_traces": len(grpo_pairs),
+            "distill_steps": 0,
+            "final_loss": None,
+        }
+
+    # Precompute reference completion log-probs for KL anchor
+    ref_lps: List[torch.Tensor] = []
+    with torch.inference_mode():
+        for x_ids, y_ids, _ in grpo_pairs:
+            xb = torch.tensor([x_ids], dtype=torch.long, device=device)
+            yb = torch.tensor([y_ids], dtype=torch.long, device=device)
+            logits = model(xb)["logits"][:, :-1, :]
+            tgt = yb[:, 1:]
+            lp = torch.log_softmax(logits, dim=-1).gather(-1, tgt.unsqueeze(-1)).squeeze(-1)
+            mask = (tgt != 0).float()
+            ref_lps.append(((lp * mask).sum() / mask.sum().clamp_min(1.0)).detach())
+
+    indexed_pairs = list(zip(grpo_pairs, ref_lps))
+    opt = torch.optim.AdamW(trainable, lr=float(lr), weight_decay=0.01, foreach=True)
+    model.train()
+    last_loss: Optional[float] = None
+    for _s in range(max(1, int(steps))):
+        batch = rng.sample(indexed_pairs, min(4, len(indexed_pairs)))
+        opt.zero_grad(set_to_none=True)
+        total_loss = torch.tensor(0.0, device=device)
+        for (x_ids, y_ids, adv), ref_lp in batch:
+            xb = torch.tensor([x_ids], dtype=torch.long, device=device)
+            yb = torch.tensor([y_ids], dtype=torch.long, device=device)
+            logits = model(xb)["logits"][:, :-1, :]
+            tgt = yb[:, 1:]
+            lp = torch.log_softmax(logits, dim=-1).gather(-1, tgt.unsqueeze(-1)).squeeze(-1)
+            mask = (tgt != 0).float()
+            cur_lp = (lp * mask).sum() / mask.sum().clamp_min(1.0)
+            kl_pen = float(kl_beta) * (cur_lp - ref_lp) ** 2
+            pg_loss = (-float(adv) * cur_lp + kl_pen) / float(len(batch))
+            total_loss = total_loss + pg_loss
+        total_loss.backward()
+        torch.nn.utils.clip_grad_norm_(trainable, 1.0)
+        opt.step()
+        last_loss = round(float(total_loss.detach().item()), 6)
+    return {
+        "algorithm": "dr_grpo_kl",
+        "total_rollouts": total_rollouts,
+        "format_valid": format_valid_n,
+        "correct": correct_n,
+        "verified_traces": len(grpo_pairs),
+        "distill_steps": int(steps),
+        "final_loss": last_loss,
+    }
+
+
+def refresh_scienceqa_corpus(
+    base_corpus_jsonl: Path,
+    out_corpus_jsonl: Path,
+    eval_json: Path,
+    *,
+    per_dataset: int = 1200,
+) -> Dict[str, Any]:
+    """Refresh derek-thomas/ScienceQA into a separate deduplicated & decontaminated corpus."""
+    from datasets import load_dataset
+
+    eval_bench = json.loads(eval_json.read_text(encoding="utf-8"))
+    all_eval_rows = [item for lst in eval_bench.values() for item in lst]
+    base_rows: List[Dict[str, Any]] = []
+    with base_corpus_jsonl.open("r", encoding="utf-8") as fh:
+        for ln in fh:
+            r = json.loads(ln)
+            if r.get("source") != "derek-thomas/ScienceQA":
+                base_rows.append(r)
+
+    sci_rows: List[Dict[str, Any]] = []
+    ds = load_dataset("derek-thomas/ScienceQA", "default", split="train", streaming=True).select_columns(
+        ["question", "choices", "answer", "lecture", "solution"]
+    )
+    attempts = 0
+    for row in ds:
+        if len(sci_rows) >= int(per_dataset) or attempts >= int(per_dataset) * 4:
+            break
+        attempts += 1
+        ch = row.get("choices") or []
+        ans_i = int(row.get("answer", 0)) if row.get("answer") is not None else 0
+        ans_txt = ch[ans_i] if 0 <= ans_i < len(ch) else str(ans_i)
+        lec = f"{row.get('lecture', '')} {row.get('solution', '')}".strip()
+        norm = _normalize_to_aix_row(
+            f"{row.get('question', '')} Choices: {ch}", lec or ans_txt, ans_txt, "derek-thomas/ScienceQA", "real_science_qa"
+        )
+        if norm is not None:
+            sci_rows.append(norm)
+
+    combined = base_rows + sci_rows
+    clean_rows, removed = decontaminate_rows(combined, all_eval_rows)
+    eval_fps = {_norm_fp(it.get("prompt", "")) for it in all_eval_rows if it.get("prompt")}
+    overlap_after = sum(1 for r in clean_rows if _norm_fp(r.get("prompt", "")) in eval_fps)
+    sci_retained = sum(1 for r in clean_rows if r.get("source") == "derek-thomas/ScienceQA")
+    out_corpus_jsonl.parent.mkdir(parents=True, exist_ok=True)
+    with out_corpus_jsonl.open("w", encoding="utf-8") as fh:
+        for r in clean_rows:
+            fh.write(json.dumps(r, ensure_ascii=False) + "\n")
+    return {
+        "scienceqa_raw": len(sci_rows),
+        "scienceqa_retained": sci_retained,
+        "dedup_or_decontaminated_removed": removed,
+        "eval_overlap_after": overlap_after,
+        "total_rows": len(clean_rows),
+        "out_corpus_jsonl": str(out_corpus_jsonl),
+    }
+
+
+def run_short_format_phase(
+    corpus_jsonl: Path,
+    eval_json: Path,
+    tokenizer_path: Path,
+    sme_db_path: Path,
+    output_dir: Path,
+    *,
+    tier: str = "8m",
+    steps: int = 40,
+    eval_per_bench: int = 8,
+    resume_checkpoint: Optional[Path] = None,
+    output_ckpt: Optional[Path] = None,
+    seed: int = 42,
+) -> Dict[str, Any]:
+    """Train on complete <=128-token examples (tagged answers + valid tool-call JSON) and measure before/after format_rate."""
+    from safetensors.torch import load_file, save_file
+    from aix_zero.expertise_atlas import build_expertise_atlas_rows
+
+    tok = AIXSubwordTokenizer.load(tokenizer_path)
+    cfg = build_scaled_8m_cpu_config(tok.vocab_size, max_seq_len=1024) if tier == "8m" else build_scaled_30m_config(tok.vocab_size, max_seq_len=1024)
+    cfg.use_vocab_copy_head = True
+    eval_bench = json.loads(eval_json.read_text(encoding="utf-8"))
+
+    model_before = AIXZeroModel(cfg)
+    if resume_checkpoint is not None and Path(resume_checkpoint).is_file():
+        model_before.load_state_dict(load_file(str(resume_checkpoint)), strict=False)
+    model_before.set_expert_dispatch("sparse")
+    before_eval = evaluate_public_benchmarks(model_before, tok, eval_bench, sme_db_path, max_per_bench=eval_per_bench, max_new_tokens=128)
+
+    # Build <=128-token complete dataset: short tagged corpus rows + valid JSON tool calls + compact Atlas traces
+    short_rows: List[Dict[str, str]] = []
+    with corpus_jsonl.open("r", encoding="utf-8") as fh:
+        for ln in fh:
+            r = json.loads(ln)
+            if len(tok.encode(r["prompt"], add_bos=True, add_eos=False)) + len(tok.encode(r["completion"], add_bos=False, add_eos=True)) <= 128:
+                short_rows.append(r)
+            if len(short_rows) >= 600:
+                break
+    tool_examples = [
+        {"prompt": "Call calculator tool for 18 * 7.", "completion": '<think>Multiply 18 by 7.</think><ans>{"tool": "calculator", "args": {"expr": "18*7"}}</ans>', "domain": "real_tool_calling"},
+        {"prompt": "Call weather tool for Boston.", "completion": '<think>Query Boston weather.</think><ans>{"tool": "get_weather", "args": {"city": "Boston"}}</ans>', "domain": "real_tool_calling"},
+        {"prompt": "Call search tool for AIX BPE.", "completion": '<think>Search AIX BPE docs.</think><ans>{"tool": "search", "args": {"q": "AIX BPE"}}</ans>', "domain": "real_tool_calling"},
+    ]
+    atlas_rows = build_expertise_atlas_rows("train", count=200, seed=seed)
+    all_fmt = short_rows + tool_examples * 20 + atlas_rows
+    fmt_jsonl = output_dir / "short_format_128_corpus.jsonl"
+    fmt_jsonl.parent.mkdir(parents=True, exist_ok=True)
+    with fmt_jsonl.open("w", encoding="utf-8") as fh:
+        for r in all_fmt:
+            fh.write(json.dumps(r, ensure_ascii=False) + "\n")
+
+    train_rep = train_and_eval_real_corpus(
+        fmt_jsonl, eval_json, tokenizer_path, sme_db_path, output_dir,
+        tier=tier, steps=int(steps), grad_accum_steps=2, concise_max_tokens=128,
+        pack_sequences=False, curriculum_ramp=False, atlas_mix_ratio=0.0,
+        eval_per_bench=eval_per_bench, eval_max_new_tokens=128,
+        resume_checkpoint=resume_checkpoint, output_ckpt=output_ckpt,
+    )
+    return {
+        "short_rows_128": len(short_rows),
+        "tool_json_rows": len(tool_examples) * 20,
+        "atlas_rows": len(atlas_rows),
+        "before_eval": before_eval,
+        "after_train": train_rep,
+    }
+
+
+def run_annealing_swa_phase(
+    corpus_jsonl: Path,
+    eval_json: Path,
+    tokenizer_path: Path,
+    sme_db_path: Path,
+    output_dir: Path,
+    *,
+    tier: str = "8m",
+    steps_per_segment: int = 20,
+    n_segments: int = 3,
+    lr: float = 2e-4,
+    resume_checkpoint: Optional[Path] = None,
+    output_ckpt: Optional[Path] = None,
+) -> Dict[str, Any]:
+    """OLMo-2/SmolLM3-style high-purity math/code/science annealing with SWA checkpoint averaging (#903)."""
+    from safetensors.torch import load_file, save_file
+
+    pure_domains = {
+        "real_kodcode_verified",
+        "real_numina_math15",
+        "real_math_r1",
+        "real_gsm8k_worked",
+        "real_science_arc",
+        "real_science_qa",
+    }
+    pure_rows: List[Dict[str, Any]] = []
+    with corpus_jsonl.open("r", encoding="utf-8") as fh:
+        for ln in fh:
+            r = json.loads(ln)
+            if str(r.get("domain", "")) in pure_domains:
+                pure_rows.append(r)
+    anneal_jsonl = output_dir / "annealing_pure_corpus.jsonl"
+    anneal_jsonl.parent.mkdir(parents=True, exist_ok=True)
+    with anneal_jsonl.open("w", encoding="utf-8") as fh:
+        for r in pure_rows:
+            fh.write(json.dumps(r, ensure_ascii=False) + "\n")
+
+    seg_states: List[Dict[str, torch.Tensor]] = []
+    cur_ckpt = resume_checkpoint
+    seg_reports: List[Dict[str, Any]] = []
+    for seg_i in range(max(1, int(n_segments))):
+        seg_lr = float(lr) * (0.5 ** seg_i)
+        seg_ckpt = output_dir / f"_anneal_seg_{seg_i}.safetensors"
+        rep = train_and_eval_real_corpus(
+            anneal_jsonl, eval_json, tokenizer_path, sme_db_path, output_dir,
+            tier=tier, steps=int(steps_per_segment), grad_accum_steps=2, lr=seg_lr,
+            skip_eval=True, curriculum_ramp=False, atlas_mix_ratio=0.1,
+            resume_checkpoint=cur_ckpt, output_ckpt=seg_ckpt,
+        )
+        seg_reports.append({"segment": seg_i, "lr": seg_lr, "best_val_loss": rep["best_val_loss"], "final_loss": rep["final_loss"]})
+        seg_states.append(load_file(str(seg_ckpt)))
+        cur_ckpt = seg_ckpt
+
+    swa_state: Dict[str, torch.Tensor] = {}
+    for k in seg_states[0]:
+        if seg_states[0][k].is_floating_point():
+            swa_state[k] = sum(st[k].float() for st in seg_states) / float(len(seg_states))
+            swa_state[k] = swa_state[k].to(seg_states[0][k].dtype).contiguous()
+        else:
+            swa_state[k] = seg_states[-1][k].contiguous()
+    final_ckpt = Path(output_ckpt) if output_ckpt is not None else (output_dir / f"aix_zero_{tier}_swa.safetensors")
+    save_file(swa_state, str(final_ckpt))
+    return {
+        "pure_rows": len(pure_rows),
+        "segments": seg_reports,
+        "swa_checkpoints_averaged": len(seg_states),
+        "checkpoint_path": str(final_ckpt),
+    }
+
+
+def run_simpo_preference_stage(
+    model: AIXZeroModel,
+    tokenizer: AIXSubwordTokenizer,
+    pairs: Sequence[Dict[str, str]],
+    *,
+    beta: float = 2.0,
+    gamma: float = 0.5,
+    nll_weight: float = 0.1,
+    lr: float = 2e-4,
+    steps: int = 20,
+    seed: int = 42,
+) -> Dict[str, Any]:
+    """Reference-free SimPO preference optimization with SFT NLL anchor over (prompt, chosen, rejected) triplets."""
+    import torch.nn.functional as F
+
+    if not pairs:
+        return {"steps": 0, "initial_loss": None, "final_loss": None, "margin_acc": 0.0}
+    rng = random.Random(seed)
+    device = next(model.parameters()).device
+    trainable = [p for p in model.parameters() if p.requires_grad]
+    if not trainable:
+        return {"steps": 0, "initial_loss": None, "final_loss": None, "margin_acc": 0.0}
+
+    encoded_pairs: List[Tuple[List[int], List[int], List[int]]] = []
+    for item in pairs:
+        p_ids = tokenizer.encode(str(item["prompt"]), add_bos=True, add_eos=False)[-256:]
+        w_ids = tokenizer.encode(str(item["chosen"]), add_bos=False, add_eos=True)[:128]
+        l_ids = tokenizer.encode(str(item["rejected"]), add_bos=False, add_eos=True)[:128]
+        if w_ids and l_ids:
+            encoded_pairs.append((p_ids, w_ids, l_ids))
+    if not encoded_pairs:
+        return {"steps": 0, "initial_loss": None, "final_loss": None, "margin_acc": 0.0}
+
+    def _avg_logp(p_ids: List[int], c_ids: List[int]) -> torch.Tensor:
+        full = p_ids + c_ids
+        xb = torch.tensor([full], dtype=torch.long, device=device)
+        logits = model(xb)["logits"][:, len(p_ids) - 1 : len(full) - 1, :]
+        tgt = torch.tensor([c_ids], dtype=torch.long, device=device)
+        lp = torch.log_softmax(logits, dim=-1).gather(-1, tgt.unsqueeze(-1)).squeeze(-1)
+        return lp.mean()
+
+    opt = torch.optim.AdamW(trainable, lr=float(lr), weight_decay=0.01, foreach=True)
+    model.train()
+    losses: List[float] = []
+    margins_ok = 0
+    for _ in range(max(1, int(steps))):
+        batch = rng.sample(encoded_pairs, min(4, len(encoded_pairs)))
+        opt.zero_grad(set_to_none=True)
+        step_loss = torch.tensor(0.0, device=device)
+        for p_ids, w_ids, l_ids in batch:
+            lw = _avg_logp(p_ids, w_ids)
+            ll = _avg_logp(p_ids, l_ids)
+            scaled_margin = float(beta) * (lw - ll) - float(gamma)
+            if float(lw.detach().item()) > float(ll.detach().item()):
+                margins_ok += 1
+            nll_anchor = -float(nll_weight) * lw if float(nll_weight) > 0.0 else 0.0
+            step_loss = step_loss + (-F.logsigmoid(scaled_margin) + nll_anchor) / float(len(batch))
+        step_loss.backward()
+        torch.nn.utils.clip_grad_norm_(trainable, 1.0)
+        opt.step()
+        losses.append(round(float(step_loss.detach().item()), 6))
+    return {
+        "algorithm": "simpo",
+        "steps": len(losses),
+        "initial_loss": losses[0] if losses else None,
+        "final_loss": losses[-1] if losses else None,
+        "margin_acc": round(margins_ok / max(1, len(losses) * min(4, len(encoded_pairs))), 4),
+    }
+
+
+def run_gkd_on_policy_stage(
+    student: AIXZeroModel,
+    teacher: AIXZeroModel,
+    tokenizer: AIXSubwordTokenizer,
+    prompts: Sequence[str],
+    *,
+    max_new_tokens: int = 48,
+    lr: float = 2e-4,
+    steps: int = 10,
+    reverse_kl_weight: float = 0.5,
+    seed: int = 42,
+) -> Dict[str, Any]:
+    """On-policy Generalized Knowledge Distillation (GKD): student rollouts scored by teacher logits."""
+    import torch.nn.functional as F
+
+    if not prompts:
+        return {"steps": 0, "initial_loss": None, "final_loss": None}
+    rng = random.Random(seed)
+    torch.manual_seed(seed)
+    device = next(student.parameters()).device
+    teacher.eval()
+    for p in teacher.parameters():
+        p.requires_grad_(False)
+    trainable = [p for p in student.parameters() if p.requires_grad]
+    if not trainable:
+        return {"steps": 0, "initial_loss": None, "final_loss": None}
+
+    opt = torch.optim.AdamW(trainable, lr=float(lr), weight_decay=0.01, foreach=True)
+    losses: List[float] = []
+    for _ in range(max(1, int(steps))):
+        p_txt = rng.choice(list(prompts))
+        p_ids = tokenizer.encode(str(p_txt), add_bos=True, add_eos=False)[-256:]
+        student.eval()
+        with torch.inference_mode():
+            g_ids = student.generate_batch_greedy([p_ids], eos_id=tokenizer.eos_id, max_new_tokens=int(max_new_tokens))[0]
+        if not g_ids:
+            continue
+        full = torch.tensor([p_ids + g_ids], dtype=torch.long, device=device)
+        with torch.inference_mode():
+            t_logits = teacher(full)["logits"][:, len(p_ids) - 1 : -1, :]
+        student.train()
+        opt.zero_grad(set_to_none=True)
+        s_logits = student(full)["logits"][:, len(p_ids) - 1 : -1, :]
+        s_logp = F.log_softmax(s_logits, dim=-1)
+        t_logp = F.log_softmax(t_logits, dim=-1)
+        s_p = s_logp.exp()
+        t_p = t_logp.exp()
+        fwd_kl = (t_p * (t_logp - s_logp)).sum(dim=-1).mean()
+        rev_kl = (s_p * (s_logp - t_logp)).sum(dim=-1).mean()
+        loss = (1.0 - float(reverse_kl_weight)) * fwd_kl + float(reverse_kl_weight) * rev_kl
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(trainable, 1.0)
+        opt.step()
+        losses.append(round(float(loss.detach().item()), 6))
+    return {
+        "algorithm": "gkd_on_policy",
+        "steps": len(losses),
+        "initial_loss": losses[0] if losses else None,
+        "final_loss": losses[-1] if losses else None,
     }

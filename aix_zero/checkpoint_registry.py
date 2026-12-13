@@ -117,6 +117,7 @@ def infer_config_from_state_dict(state: Dict[str, torch.Tensor]) -> AIXZeroConfi
         use_prompt_pointer=use_prompt_pointer,
         pointer_temperature=0.35,
         use_key_ngram_conv=use_key_ngram_conv,
+        use_vocab_copy_head=any(k.startswith("vocab_copy_head.") for k in state),
     )
 
 

@@ -83,6 +83,51 @@ class RealCorpusPipelineTests(unittest.TestCase):
                 self.assertIn(ds["slug"], ingest_src)
             self.assertIn("z_loss_weight", inspect.signature(train_and_eval_real_corpus).parameters)
             self.assertEqual(inspect.signature(train_and_eval_real_corpus).parameters["eval_max_new_tokens"].default, 128)
+            from aix_zero.real_corpus_pipeline import verify_training_outcome
+            v_fmt_only = verify_training_outcome("1+1?", "<think>1+1=3</think><ans>3</ans>", discipline="math", gold="2")
+            self.assertTrue(v_fmt_only["format_valid"])
+            self.assertFalse(v_fmt_only["correct"])
+            v_math_ok = verify_training_outcome("40/3?", "<think>done</think><ans>\\frac{40}{3}</ans>", discipline="math", gold="40/3")
+            self.assertTrue(v_math_ok["format_valid"] and v_math_ok["correct"])
+            v_code_ok = verify_training_outcome("add", "<think>code</think><ans>def add(a, b):\n    return a + b</ans>", discipline="python", test_list=["assert add(2, 3) == 5"])
+            self.assertTrue(v_code_ok["format_valid"] and v_code_ok["correct"])
+            v_tool_ok = verify_training_outcome("calc", '<think>call</think><ans>{"tool": "calc", "args": {"x": 1}}</ans>', discipline="tool")
+            self.assertTrue(v_tool_ok["format_valid"] and v_tool_ok["correct"])
+            from aix_zero.real_corpus_pipeline import _select_math_arc_best_of_n, _select_code_best_of_n
+            _, sel_m = _select_math_arc_best_of_n([
+                "<think>a</think><ans>5</ans>",
+                "<think>b</think><ans>\\frac{40}{3}</ans>",
+                "<think>c</think><ans>40/3</ans>",
+                "noise",
+            ])
+            self.assertEqual(sel_m, "\\frac{40}{3}")
+            _, sel_c = _select_code_best_of_n(
+                "def add(a, b):\nassert add(1, 2) == 3",
+                ["def broken(:", "<think>ok</think><ans>def add(a, b):\n    return a + b</ans>"],
+            )
+            self.assertIn("return a + b", sel_c)
+            import torch
+            from aix_zero.muon_optimizer import MuonHybridOptimizer, zeropower_via_newtonschulz5
+            g_orth = zeropower_via_newtonschulz5(torch.randn(8, 8))
+            self.assertEqual(tuple(g_orth.shape), (8, 8))
+            from aix_zero.real_corpus_pipeline import run_real_corpus_rlvr, run_annealing_swa_phase, evaluate_public_benchmarks
+            self.assertIn("kl_beta", inspect.signature(run_real_corpus_rlvr).parameters)
+            self.assertIn("mtp_weight", inspect.signature(train_and_eval_real_corpus).parameters)
+            self.assertIn("budget_force", inspect.signature(evaluate_public_benchmarks).parameters)
+            self.assertTrue(callable(run_annealing_swa_phase))
+            from aix_zero.real_corpus_pipeline import run_simpo_preference_stage, run_gkd_on_policy_stage, encode_multiturn_assistant_only
+            self.assertIn("gamma", inspect.signature(run_simpo_preference_stage).parameters)
+            self.assertIn("nll_weight", inspect.signature(run_simpo_preference_stage).parameters)
+            self.assertIn("reverse_kl_weight", inspect.signature(run_gkd_on_policy_stage).parameters)
+            x_mt, y_mt, w_mt = encode_multiturn_assistant_only(
+                [{"role": "user", "content": "Hello"}, {"role": "assistant", "content": "Hi there!"}],
+                tok,
+                enable_thinking=False,
+            )
+            self.assertEqual(len(x_mt), len(y_mt))
+            self.assertEqual(y_mt[0], 0)
+            self.assertEqual(w_mt[0], 0.0)
+            self.assertTrue(any(yi != 0 and wi > 0.0 for yi, wi in zip(y_mt, w_mt)))
 
 
 if __name__ == "__main__":

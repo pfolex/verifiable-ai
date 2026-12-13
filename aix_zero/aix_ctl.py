@@ -343,11 +343,13 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     p_chat = sub.add_parser("chat", help="End-to-end RAG + int4 + ALU + verified memory loop (#539)")
     p_chat.add_argument("--prompt", default=None, help="Single-turn prompt (omit for interactive REPL)")
-    p_chat.add_argument("--checkpoint", type=Path, default=Path("aix_zero/checkpoints/aix_zero_v11_kip.safetensors"))
-    p_chat.add_argument("--rag-db", type=Path, default=Path("aix_zero/autopilot_state/sme_shards.sqlite3"))
+    p_chat.add_argument("--checkpoint", type=Path, default=None)
+    p_chat.add_argument("--tokenizer", type=Path, default=None)
+    p_chat.add_argument("--rag-db", type=Path, default=None)
     p_chat.add_argument("--top-k", type=int, default=3)
     p_chat.add_argument("--max-new-tokens", type=int, default=192)
     p_chat.add_argument("--no-rag", action="store_true")
+    p_chat.add_argument("--rag", action="store_true", help="Enable SME shard context retrieval during chat")
     p_chat.add_argument("--int4", action="store_true")
     p_chat.add_argument("--no-alu", action="store_true")
     p_chat.add_argument("--save-memory", action="store_true")
@@ -358,6 +360,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_chat.add_argument("--routed-bins", action="store_true", help="Route RAG queries to matching domain bins (#607)")
     p_chat.add_argument("--int8-kv", action="store_true", help="Use 3.76x compressed int8 KV-cache during decoding (#608)")
     p_chat.add_argument("--lora-bin-dir", type=Path, default=None, help="Directory of per-bin int4-LoRA .safetensors cartridges (#614)")
+    p_chat.add_argument("--json", action="store_true", help="Print full JSON in interactive REPL")
+    p_chat.add_argument("--show-thinking", action="store_true", help="Display <think> reasoning in interactive REPL")
 
     p_rc = sub.add_parser("rag-compact", help="Deduplicate, cap, and VACUUM SME shard SQLite DB (#544)")
     p_rc.add_argument("--db", type=Path, default=Path("aix_zero/autopilot_state/sme_shards.sqlite3"))
@@ -414,15 +418,18 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_rcp.add_argument("--grad-accum", type=int, default=4)
     p_rcp.add_argument("--concise-max-tokens", type=int, default=256)
     p_rcp.add_argument("--resume-checkpoint", type=Path, default=None)
+    p_rcp.add_argument("--output-ckpt", type=Path, default=None)
+    p_rcp.add_argument("--corpus-jsonl", type=Path, default=None)
     p_rcp.add_argument("--device", default="auto")
     p_rcp.add_argument("--skip-ingest", action="store_true")
     p_rcp.add_argument("--rebuild-tokenizer", action="store_true")
     p_rcp.add_argument("--rebuild-sme", action="store_true")
     p_rcp.add_argument("--int4-lora", action="store_true")
+    p_rcp.add_argument("--lora-mode", choices=["none", "int4", "fp32"], default="none")
     p_rcp.add_argument("--rlvr-steps", type=int, default=0)
     p_rcp.add_argument("--skip-eval", action="store_true")
     p_rcp.add_argument("--eval-per-bench", type=int, default=16)
-    p_rcp.add_argument("--eval-max-tokens", type=int, default=48)
+    p_rcp.add_argument("--eval-max-tokens", type=int, default=128)
     p_rcp.add_argument("--no-pack", action="store_true")
     p_rcp.add_argument("--atlas-mix", type=float, default=0.25)
     p_rcp.add_argument("--best-program", action="store_true", help="Run 3-stage Packed SFT -> INT4-LoRA -> RLVR -> Public Eval")
@@ -1504,9 +1511,38 @@ def main(argv: Optional[List[str]] = None) -> int:
         from aix_zero.backend_interface import AIXZeroBackendAdapter
         from aix_zero.sme_shard_retriever import SMEShardRetriever
 
-        retriever = None if args.no_rag else SMEShardRetriever(Path(args.rag_db))
+        ckpt_path = args.checkpoint
+        if ckpt_path is None:
+            ckpt_path = next(
+                (
+                    p
+                    for p in (
+                        Path("aix_zero/autopilot_state/real_corpus_ckpt/aix_zero_8m_chat.safetensors"),
+                        Path("aix_zero/autopilot_state/real_corpus_ckpt/aix_zero_8m_5hr_sft_v2_fmt.safetensors"),
+                        Path("aix_zero/autopilot_state/real_corpus_ckpt/aix_zero_8m_real_corpus.safetensors"),
+                        Path("aix_zero/checkpoints/aix_zero_v11_kip.safetensors"),
+                    )
+                    if p.is_file()
+                ),
+                Path("aix_zero/checkpoints/aix_zero_v11_kip.safetensors"),
+            )
+        rag_path = args.rag_db
+        if rag_path is None:
+            rag_path = next(
+                (
+                    p
+                    for p in (
+                        Path("aix_zero/autopilot_state/real_sme_shards.sqlite3"),
+                        Path("aix_zero/autopilot_state/sme_shards.sqlite3"),
+                    )
+                    if p.is_file()
+                ),
+                Path("aix_zero/autopilot_state/sme_shards.sqlite3"),
+            )
+        retriever = SMEShardRetriever(Path(rag_path)) if (bool(getattr(args, "rag", False)) and not bool(args.no_rag)) else None
         adapter = AIXZeroBackendAdapter(
-            Path(args.checkpoint),
+            Path(ckpt_path),
+            tokenizer_path=Path(args.tokenizer) if args.tokenizer is not None else None,
             int4=bool(args.int4),
             auto_cache_mb=float(args.auto_cache_mb),
             max_seq_len=int(args.max_seq_len) if args.max_seq_len is not None else None,
@@ -1519,10 +1555,15 @@ def main(argv: Optional[List[str]] = None) -> int:
             for p_bin in sorted(Path(args.lora_bin_dir).glob("*.safetensors")):
                 lora_bank.load_bin(p_bin.stem, p_bin)
 
-        def _answer_one(user_q: str) -> Dict[str, Any]:
+        history: List[Dict[str, str]] = []
+
+        def _answer_one(user_q: str, *, conversational: bool = False) -> Dict[str, Any]:
             routed_bins: List[str] = []
             active_lora_bin: Optional[str] = None
-            if retriever is not None:
+            is_greeting = len(user_q.split()) <= 5 and not any(ch.isdigit() for ch in user_q) and not any(
+                kw in user_q.lower() for kw in ("def ", "python", "code", "calculate", "solve", "what is", "explain")
+            )
+            if retriever is not None and not is_greeting:
                 if bool(args.routed_bins):
                     r_res = retriever.query_routed(user_q, top_k=int(args.top_k))
                     hits = r_res["hits"]
@@ -1554,7 +1595,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                     n_samples=int(args.self_consistency),
                     inflight_alu=not bool(args.no_alu),
                 )
-                out = {"completion": sc["completion"], "votes": sc["votes"]}
+                out = {"completion": sc["completion"], "reply": sc["completion"], "thinking": "", "votes": sc["votes"]}
             elif bool(args.int8_kv):
                 p_ids = adapter.tokenizer.encode(full_prompt, add_bos=True, add_eos=False)
                 g_ids, _, _ = adapter.model.generate_verified(
@@ -1567,13 +1608,15 @@ def main(argv: Optional[List[str]] = None) -> int:
                     use_cache=True,
                     use_int8_kv=True,
                 )
-                out = {"completion": adapter.tokenizer.decode(g_ids[len(p_ids) :], skip_special=False)}
+                comp = adapter.tokenizer.decode(g_ids[len(p_ids) :], skip_special=False)
+                out = {"completion": comp, "reply": comp, "thinking": ""}
             else:
-                out = adapter.generate(
-                    full_prompt,
-                    max_new_tokens=int(args.max_new_tokens),
-                    inflight_alu=not bool(args.no_alu),
-                )
+                msgs = list(history[-4:]) if conversational else []
+                msgs.append({"role": "user", "content": full_prompt})
+                out = adapter.chat_reply(msgs, max_new_tokens=int(args.max_new_tokens))
+            if conversational and out.get("reply"):
+                history.append({"role": "user", "content": user_q})
+                history.append({"role": "assistant", "content": str(out["reply"])})
             if routed_bins:
                 out["routed_bins"] = routed_bins
             if active_lora_bin is not None:
@@ -1594,6 +1637,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                 "retrieved_hits": len(hits),
                 "int4": bool(args.int4),
                 "inflight_alu": not bool(args.no_alu),
+                "reply": out.get("reply", ""),
+                "thinking": out.get("thinking", ""),
                 "completion": out.get("completion", ""),
                 "verified_memory_id": mem_id,
             }
@@ -1604,18 +1649,33 @@ def main(argv: Optional[List[str]] = None) -> int:
             return res
 
         if args.prompt is not None:
-            print(json.dumps(_answer_one(str(args.prompt)), indent=2))
+            print(json.dumps(_answer_one(str(args.prompt), conversational=False), indent=2))
             return 0
 
-        print("AIX interactive chat (type 'exit' or Ctrl-D to quit)")
+        show_think = bool(args.show_thinking)
+        print(f"AIX interactive chat [{ckpt_path.name}, vocab={adapter.tokenizer.vocab_size}] (commands: /clear, /think, exit)")
         while True:
             try:
-                line = input("aix> ").strip()
+                line = input("You> ").strip()
             except EOFError:
                 break
             if not line or line.lower() in ("exit", "quit"):
                 break
-            print(json.dumps(_answer_one(line), indent=2))
+            if line == "/clear":
+                history.clear()
+                print("AIX> [conversation history cleared]")
+                continue
+            if line == "/think":
+                show_think = not show_think
+                print(f"AIX> [show_thinking={'on' if show_think else 'off'}]")
+                continue
+            ans = _answer_one(line, conversational=True)
+            if bool(args.json):
+                print(json.dumps(ans, indent=2))
+            else:
+                if show_think and ans.get("thinking"):
+                    print(f"[think] {ans['thinking']}")
+                print(f"AIX> {ans.get('reply') or ans.get('completion', '')}")
         return 0
 
     if args.command == "rag-compact":
@@ -1967,7 +2027,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             upgrade_bpe_tokenizer_8k,
         )
 
-        corpus_jsonl = ctrl.state_dir / "real_corpus_10k.jsonl"
+        corpus_jsonl = Path(args.corpus_jsonl) if getattr(args, "corpus_jsonl", None) else (ctrl.state_dir / "real_corpus_10k.jsonl")
         eval_json = ctrl.state_dir / "public_eval_benchmarks.json"
         tok_path = ctrl.state_dir / "bpe_tokenizer_8k.json"
         sme_db = ctrl.state_dir / "real_sme_shards.sqlite3"
@@ -1982,6 +2042,9 @@ def main(argv: Optional[List[str]] = None) -> int:
             out["sme_shards"] = populate_real_sme_shards(corpus_jsonl, sme_db)
         else:
             out["sme_shards"] = {"reused": str(sme_db)}
+        eff_lora_mode = str(getattr(args, "lora_mode", "none"))
+        if eff_lora_mode == "none" and bool(args.int4_lora):
+            eff_lora_mode = "int4"
         if bool(getattr(args, "best_program", False)):
             from aix_zero.real_corpus_pipeline import train_best_aix_program
 
@@ -1995,7 +2058,9 @@ def main(argv: Optional[List[str]] = None) -> int:
                 sft_steps=int(args.steps),
                 rlvr_steps=max(2, int(args.rlvr_steps)),
                 eval_per_bench=int(args.eval_per_bench),
+                lora_mode="fp32" if eff_lora_mode == "none" else eff_lora_mode,
                 resume_checkpoint=Path(args.resume_checkpoint) if args.resume_checkpoint else None,
+                output_ckpt=Path(args.output_ckpt) if getattr(args, "output_ckpt", None) else None,
                 device=str(args.device),
             )
         else:
@@ -2015,8 +2080,10 @@ def main(argv: Optional[List[str]] = None) -> int:
                 atlas_mix_ratio=float(args.atlas_mix),
                 pack_sequences=(not bool(args.no_pack)),
                 use_int4_lora=bool(args.int4_lora),
+                lora_mode=eff_lora_mode,
                 rlvr_steps=int(args.rlvr_steps),
                 resume_checkpoint=args.resume_checkpoint,
+                output_ckpt=Path(args.output_ckpt) if getattr(args, "output_ckpt", None) else None,
                 device=str(args.device),
             )
         print(json.dumps(out, indent=2))
