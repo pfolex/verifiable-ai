@@ -580,6 +580,7 @@ def evaluate_public_benchmarks(
     seed: int = 42,
     use_sme: bool = True,
     budget_force: bool = True,
+    use_int8_kv: bool = False,
 ) -> Dict[str, Any]:
     """Evaluate trained AIX model on held-out GSM8K, MATH-500, HumanEval, MBPP, and ARC-Challenge."""
     model.eval()
@@ -616,7 +617,7 @@ def evaluate_public_benchmarks(
 
         # Candidate 0: greedy (with optional s1-style </think><ans> budget forcing #904)
         cand_lists: List[List[str]] = [[] for _ in sub]
-        greedy_outs = model.generate_batch_greedy(p_ids, eos_id=tokenizer.eos_id, max_new_tokens=int(max_new_tokens))
+        greedy_outs = model.generate_batch_greedy(p_ids, eos_id=tokenizer.eos_id, max_new_tokens=int(max_new_tokens), use_int8_kv=bool(use_int8_kv))
         ans_tag_ids = tokenizer.encode("</think><ans>", add_bos=False, add_eos=False)
         need_force_idx: List[int] = []
         force_prompts: List[List[int]] = []
@@ -628,7 +629,7 @@ def evaluate_public_benchmarks(
                 force_prompts.append((p_ids[i] + prefix + ans_tag_ids)[-400:])
             cand_lists[i].append(comp)
         if need_force_idx:
-            forced_outs = model.generate_batch_greedy(force_prompts, eos_id=tokenizer.eos_id, max_new_tokens=16)
+            forced_outs = model.generate_batch_greedy(force_prompts, eos_id=tokenizer.eos_id, max_new_tokens=16, use_int8_kv=bool(use_int8_kv))
             for idx_i, f_ids in zip(need_force_idx, forced_outs):
                 prefix = greedy_outs[idx_i][: max(0, len(greedy_outs[idx_i]) - 16)]
                 cand_lists[idx_i][0] = tokenizer.decode(prefix + ans_tag_ids + f_ids, skip_special=False)
@@ -828,9 +829,12 @@ def train_and_eval_real_corpus(
     grad_accum_steps: int = 4,
     lr: float = 1e-3,
     train_limit: int = 20000,
+    max_seq_len: int = 1024,
     concise_max_tokens: int = 256,
     eval_per_bench: int = 16,
     eval_max_new_tokens: int = 128,
+    eval_best_of_n: int = 1,
+    eval_use_int8_kv: bool = False,
     skip_eval: bool = False,
     payload_weight: float = 2.5,
     ans_weight: float = 3.5,
@@ -865,12 +869,13 @@ def train_and_eval_real_corpus(
         torch.set_float32_matmul_precision("high")
     tok = AIXSubwordTokenizer.load(tokenizer_path)
     tier_l = str(tier).lower()
+    m_seq = max(256, int(max_seq_len))
     if tier_l == "8m":
-        cfg = build_scaled_8m_cpu_config(tok.vocab_size, max_seq_len=1024)
+        cfg = build_scaled_8m_cpu_config(tok.vocab_size, max_seq_len=m_seq)
     elif tier_l == "100m_moe":
-        cfg = build_scaled_100m_moe_config(tok.vocab_size, max_seq_len=1024)
+        cfg = build_scaled_100m_moe_config(tok.vocab_size, max_seq_len=m_seq)
     else:
-        cfg = build_scaled_30m_config(tok.vocab_size, max_seq_len=1024)
+        cfg = build_scaled_30m_config(tok.vocab_size, max_seq_len=m_seq)
     cfg.use_vocab_copy_head = True
     dev = _resolve_train_device(device)
     model = AIXZeroModel(cfg).to(dev)
@@ -1125,7 +1130,9 @@ def train_and_eval_real_corpus(
     if not bool(skip_eval):
         eval_bench = json.loads(eval_json.read_text(encoding="utf-8"))
         eval_rep = evaluate_public_benchmarks(
-            model_cpu, tok, eval_bench, sme_db_path, max_per_bench=eval_per_bench, max_new_tokens=int(eval_max_new_tokens)
+            model_cpu, tok, eval_bench, sme_db_path, max_per_bench=eval_per_bench,
+            max_new_tokens=int(eval_max_new_tokens), best_of_n=int(eval_best_of_n),
+            use_int8_kv=bool(eval_use_int8_kv),
         )
     eval_elapsed = round(time.perf_counter() - t_eval_start, 2)
     if eff_lora == "int4":
@@ -1689,4 +1696,49 @@ def run_gkd_on_policy_stage(
         "steps": len(losses),
         "initial_loss": losses[0] if losses else None,
         "final_loss": losses[-1] if losses else None,
+    }
+
+
+def run_curriculum_length_ramp(
+    corpus_jsonl: Path,
+    eval_json: Path,
+    tokenizer_path: Path,
+    sme_db_path: Path,
+    output_dir: Path,
+    *,
+    tier: str = "37m",
+    length_stages: Sequence[int] = (256, 512, 1024),
+    steps_per_stage: int = 20,
+    max_seq_len: int = 2048,
+    optimizer_name: str = "muon",
+    mtp_weight: float = 0.05,
+    resume_checkpoint: Optional[Path] = None,
+    output_ckpt: Optional[Path] = None,
+    device: str = "auto",
+) -> Dict[str, Any]:
+    """Progressive context-window curriculum (256 -> 512 -> 1024 -> 2048) over long math/code traces."""
+    cur_ckpt = resume_checkpoint
+    stages_rep: List[Dict[str, Any]] = []
+    for idx, cap in enumerate(length_stages):
+        st_ckpt = output_ckpt if (output_ckpt is not None and idx == len(length_stages) - 1) else (output_dir / f"_ramp_{tier}_{cap}.safetensors")
+        rep = train_and_eval_real_corpus(
+            corpus_jsonl, eval_json, tokenizer_path, sme_db_path, output_dir,
+            tier=tier, steps=int(steps_per_stage), grad_accum_steps=2,
+            max_seq_len=max(int(max_seq_len), int(cap)), concise_max_tokens=int(cap),
+            optimizer_name=optimizer_name, mtp_weight=float(mtp_weight),
+            skip_eval=True, resume_checkpoint=cur_ckpt, output_ckpt=st_ckpt, device=device,
+        )
+        stages_rep.append({
+            "concise_max_tokens": int(cap),
+            "train_rows_used": rep["train_rows_used"],
+            "best_val_loss": rep["best_val_loss"],
+            "tokens_processed": rep["tokens_processed"],
+            "tokens_per_second": rep["tokens_per_second"],
+        })
+        cur_ckpt = st_ckpt
+    return {
+        "tier": tier,
+        "max_seq_len": int(max_seq_len),
+        "stages": stages_rep,
+        "checkpoint_path": str(cur_ckpt),
     }

@@ -115,10 +115,13 @@ class RealCorpusPipelineTests(unittest.TestCase):
             self.assertIn("mtp_weight", inspect.signature(train_and_eval_real_corpus).parameters)
             self.assertIn("budget_force", inspect.signature(evaluate_public_benchmarks).parameters)
             self.assertTrue(callable(run_annealing_swa_phase))
-            from aix_zero.real_corpus_pipeline import run_simpo_preference_stage, run_gkd_on_policy_stage, encode_multiturn_assistant_only
+            from aix_zero.real_corpus_pipeline import run_simpo_preference_stage, run_gkd_on_policy_stage, encode_multiturn_assistant_only, run_curriculum_length_ramp
             self.assertIn("gamma", inspect.signature(run_simpo_preference_stage).parameters)
             self.assertIn("nll_weight", inspect.signature(run_simpo_preference_stage).parameters)
             self.assertIn("reverse_kl_weight", inspect.signature(run_gkd_on_policy_stage).parameters)
+            self.assertIn("use_int8_kv", inspect.signature(evaluate_public_benchmarks).parameters)
+            self.assertIn("max_seq_len", inspect.signature(train_and_eval_real_corpus).parameters)
+            self.assertTrue(callable(run_curriculum_length_ramp))
             x_mt, y_mt, w_mt = encode_multiturn_assistant_only(
                 [{"role": "user", "content": "Hello"}, {"role": "assistant", "content": "Hi there!"}],
                 tok,

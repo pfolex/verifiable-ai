@@ -252,6 +252,7 @@ class AIXZeroBackendAdapter(ModelBackendAdapter):
         repetition_penalty: float = 1.0,
         no_repeat_ngram_size: int = 3,
         budget_force: bool = True,
+        use_int8_kv: bool = False,
     ) -> Dict[str, Any]:
         """Generate a conversational reply over multi-turn messages with anti-repetition and </think><ans> forcing."""
         import re as _re
@@ -280,9 +281,13 @@ class AIXZeroBackendAdapter(ModelBackendAdapter):
 
         device = next(self.model.parameters()).device
         self.model.eval()
+        if bool(use_int8_kv):
+            from aix_zero.decoding_stages import dequantize_past_kv_int8, quantize_past_kv_int8
         with torch.no_grad():
             prompt_t = torch.tensor([p_ids], dtype=torch.long, device=device)
             res, past_kv = self.model.forward_step_cached(prompt_t)
+            if bool(use_int8_kv):
+                past_kv = quantize_past_kv_int8(past_kv)
             gen_ids: List[int] = []
             eos_id = int(self.tokenizer.eos_id)
             logits = res["logits"][0, -1, :].clone()
@@ -308,7 +313,10 @@ class AIXZeroBackendAdapter(ModelBackendAdapter):
                 if step_i + 1 >= int(max_new_tokens):
                     break
                 step_t = torch.tensor([[nxt]], dtype=torch.long, device=device)
-                res, past_kv = self.model.forward_step_cached(step_t, past_key_values=past_kv)
+                kv_in = dequantize_past_kv_int8(past_kv) if bool(use_int8_kv) else past_kv
+                res, past_kv = self.model.forward_step_cached(step_t, past_key_values=kv_in)
+                if bool(use_int8_kv):
+                    past_kv = quantize_past_kv_int8(past_kv)
                 logits = res["logits"][0, -1, :].clone()
 
             comp = self.tokenizer.decode(gen_ids, skip_special=False)

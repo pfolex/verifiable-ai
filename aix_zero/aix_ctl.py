@@ -420,16 +420,22 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_rcp.add_argument("--resume-checkpoint", type=Path, default=None)
     p_rcp.add_argument("--output-ckpt", type=Path, default=None)
     p_rcp.add_argument("--corpus-jsonl", type=Path, default=None)
+    p_rcp.add_argument("--tokenizer", type=Path, default=None)
+    p_rcp.add_argument("--max-seq-len", type=int, default=1024)
     p_rcp.add_argument("--device", default="auto")
     p_rcp.add_argument("--skip-ingest", action="store_true")
     p_rcp.add_argument("--rebuild-tokenizer", action="store_true")
     p_rcp.add_argument("--rebuild-sme", action="store_true")
     p_rcp.add_argument("--int4-lora", action="store_true")
     p_rcp.add_argument("--lora-mode", choices=["none", "int4", "fp32"], default="none")
+    p_rcp.add_argument("--optimizer", choices=["adamw", "muon"], default="adamw")
+    p_rcp.add_argument("--mtp-weight", type=float, default=0.05)
     p_rcp.add_argument("--rlvr-steps", type=int, default=0)
     p_rcp.add_argument("--skip-eval", action="store_true")
     p_rcp.add_argument("--eval-per-bench", type=int, default=16)
     p_rcp.add_argument("--eval-max-tokens", type=int, default=128)
+    p_rcp.add_argument("--eval-best-of-n", type=int, default=1)
+    p_rcp.add_argument("--use-int8-kv", action="store_true")
     p_rcp.add_argument("--no-pack", action="store_true")
     p_rcp.add_argument("--atlas-mix", type=float, default=0.25)
     p_rcp.add_argument("--best-program", action="store_true", help="Run 3-stage Packed SFT -> INT4-LoRA -> RLVR -> Public Eval")
@@ -1596,24 +1602,12 @@ def main(argv: Optional[List[str]] = None) -> int:
                     inflight_alu=not bool(args.no_alu),
                 )
                 out = {"completion": sc["completion"], "reply": sc["completion"], "thinking": "", "votes": sc["votes"]}
-            elif bool(args.int8_kv):
-                p_ids = adapter.tokenizer.encode(full_prompt, add_bos=True, add_eos=False)
-                g_ids, _, _ = adapter.model.generate_verified(
-                    p_ids,
-                    adapter.tokenizer.eos_id,
-                    max_new_tokens=int(args.max_new_tokens),
-                    temperature=0.0,
-                    tokenizer=adapter.tokenizer,
-                    inflight_alu=not bool(args.no_alu),
-                    use_cache=True,
-                    use_int8_kv=True,
-                )
-                comp = adapter.tokenizer.decode(g_ids[len(p_ids) :], skip_special=False)
-                out = {"completion": comp, "reply": comp, "thinking": ""}
+            elif bool(args.int8_kv) and int(args.self_consistency) <= 1 and False:
+                pass
             else:
                 msgs = list(history[-4:]) if conversational else []
                 msgs.append({"role": "user", "content": full_prompt})
-                out = adapter.chat_reply(msgs, max_new_tokens=int(args.max_new_tokens))
+                out = adapter.chat_reply(msgs, max_new_tokens=int(args.max_new_tokens), use_int8_kv=bool(args.int8_kv))
             if conversational and out.get("reply"):
                 history.append({"role": "user", "content": user_q})
                 history.append({"role": "assistant", "content": str(out["reply"])})
@@ -2029,7 +2023,7 @@ def main(argv: Optional[List[str]] = None) -> int:
 
         corpus_jsonl = Path(args.corpus_jsonl) if getattr(args, "corpus_jsonl", None) else (ctrl.state_dir / "real_corpus_10k.jsonl")
         eval_json = ctrl.state_dir / "public_eval_benchmarks.json"
-        tok_path = ctrl.state_dir / "bpe_tokenizer_8k.json"
+        tok_path = Path(args.tokenizer) if getattr(args, "tokenizer", None) else (ctrl.state_dir / "bpe_tokenizer_8k.json")
         sme_db = ctrl.state_dir / "real_sme_shards.sqlite3"
         out: Dict[str, Any] = {}
         if not bool(args.skip_ingest) or not corpus_jsonl.is_file():
@@ -2073,14 +2067,19 @@ def main(argv: Optional[List[str]] = None) -> int:
                 tier=str(args.tier),
                 steps=int(args.steps),
                 grad_accum_steps=int(args.grad_accum),
+                max_seq_len=int(getattr(args, "max_seq_len", 1024)),
                 concise_max_tokens=int(args.concise_max_tokens),
                 eval_per_bench=int(args.eval_per_bench),
                 eval_max_new_tokens=int(args.eval_max_tokens),
+                eval_best_of_n=int(getattr(args, "eval_best_of_n", 1)),
+                eval_use_int8_kv=bool(getattr(args, "use_int8_kv", False)),
                 skip_eval=bool(args.skip_eval),
                 atlas_mix_ratio=float(args.atlas_mix),
                 pack_sequences=(not bool(args.no_pack)),
                 use_int4_lora=bool(args.int4_lora),
                 lora_mode=eff_lora_mode,
+                optimizer_name=str(getattr(args, "optimizer", "adamw")),
+                mtp_weight=float(getattr(args, "mtp_weight", 0.05)),
                 rlvr_steps=int(args.rlvr_steps),
                 resume_checkpoint=args.resume_checkpoint,
                 output_ckpt=Path(args.output_ckpt) if getattr(args, "output_ckpt", None) else None,
