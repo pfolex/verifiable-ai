@@ -1611,7 +1611,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 comp = adapter.tokenizer.decode(g_ids[len(p_ids) :], skip_special=False)
                 out = {"completion": comp, "reply": comp, "thinking": ""}
             else:
-                msgs = list(history[-6:]) if conversational else []
+                msgs = list(history[-4:]) if conversational else []
                 msgs.append({"role": "user", "content": full_prompt})
                 out = adapter.chat_reply(msgs, max_new_tokens=int(args.max_new_tokens))
             if conversational and out.get("reply"):

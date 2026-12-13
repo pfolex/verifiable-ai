@@ -303,6 +303,8 @@ class AIXZeroBackendAdapter(ModelBackendAdapter):
                 gen_ids.append(nxt)
                 if nxt == eos_id:
                     break
+                if len(gen_ids) >= 6 and self.tokenizer.decode(gen_ids[-4:], skip_special=False).endswith("\nUser:"):
+                    break
                 if step_i + 1 >= int(max_new_tokens):
                     break
                 step_t = torch.tensor([[nxt]], dtype=torch.long, device=device)
