@@ -1198,9 +1198,10 @@ def run_real_corpus_rlvr(
     n_samples: int = 2,
     lr: float = 2e-4,
     steps: int = 16,
+    kl_beta: float = 0.05,
     seed: int = 42,
 ) -> Dict[str, Any]:
-    """Outcome-verified RLVR over math/ARC/code rows tracking format validity separately from correctness."""
+    """Dr.GRPO group-advantage RLVR with KL anchor tracking format validity separately from correctness (#901)."""
     rng = random.Random(seed)
     torch.manual_seed(seed)
     device = next(model.parameters()).device
@@ -1208,15 +1209,14 @@ def run_real_corpus_rlvr(
     format_valid_n = 0
     correct_n = 0
     total_rollouts = 0
-    verified_pairs: List[Tuple[List[int], List[int], float]] = []
+    grpo_pairs: List[Tuple[List[int], List[int], float]] = []
 
     for r in rows:
         p_txt = str(r["prompt"])
         p_ids = tokenizer.encode(p_txt, add_bos=True, add_eos=False)[-320:]
-        best_pair: Optional[Tuple[List[int], List[int], float]] = None
-        for _ in range(max(1, int(n_samples))):
-            # Greedy on sample 0, stochastic temperature=0.7 on subsequent samples
-            if _ == 0:
+        group_cands: List[Tuple[List[int], List[int], float]] = []
+        for s_idx in range(max(1, int(n_samples))):
+            if s_idx == 0:
                 g_ids = model.generate_batch_greedy([p_ids], eos_id=tokenizer.eos_id, max_new_tokens=int(max_new_tokens))[0]
             else:
                 ids = list(p_ids)
@@ -1242,16 +1242,19 @@ def run_real_corpus_rlvr(
                 format_valid_n += 1
             if out["correct"]:
                 correct_n += 1
-            if out["reward"] > 0.0:
-                c_ids = tokenizer.encode(comp, add_bos=False, add_eos=True)[:256]
-                cand = (p_ids + c_ids, [0] * len(p_ids) + c_ids, float(out["reward"]))
-                if best_pair is None or cand[2] > best_pair[2]:
-                    best_pair = cand
-        if best_pair is not None:
-            verified_pairs.append(best_pair)
+            c_ids = tokenizer.encode(comp, add_bos=False, add_eos=True)[:256]
+            if c_ids:
+                group_cands.append((p_ids + c_ids, [0] * len(p_ids) + c_ids, float(out["reward"])))
+        if group_cands:
+            mean_r = sum(c[2] for c in group_cands) / float(len(group_cands))
+            for x_ids, y_ids, rw in group_cands:
+                adv = rw - mean_r
+                if abs(adv) > 1e-6 or rw > 0.0:
+                    grpo_pairs.append((x_ids, y_ids, adv if abs(adv) > 1e-6 else 0.25 * rw))
 
-    if not verified_pairs:
+    if not grpo_pairs:
         return {
+            "algorithm": "dr_grpo_kl",
             "total_rollouts": total_rollouts,
             "format_valid": format_valid_n,
             "correct": correct_n,
@@ -1263,33 +1266,56 @@ def run_real_corpus_rlvr(
     trainable = [p for p in model.parameters() if p.requires_grad]
     if not trainable:
         return {
+            "algorithm": "dr_grpo_kl",
             "total_rollouts": total_rollouts,
             "format_valid": format_valid_n,
             "correct": correct_n,
-            "verified_traces": len(verified_pairs),
+            "verified_traces": len(grpo_pairs),
             "distill_steps": 0,
             "final_loss": None,
         }
+
+    # Precompute reference completion log-probs for KL anchor
+    ref_lps: List[torch.Tensor] = []
+    with torch.inference_mode():
+        for x_ids, y_ids, _ in grpo_pairs:
+            xb = torch.tensor([x_ids], dtype=torch.long, device=device)
+            yb = torch.tensor([y_ids], dtype=torch.long, device=device)
+            logits = model(xb)["logits"][:, :-1, :]
+            tgt = yb[:, 1:]
+            lp = torch.log_softmax(logits, dim=-1).gather(-1, tgt.unsqueeze(-1)).squeeze(-1)
+            mask = (tgt != 0).float()
+            ref_lps.append(((lp * mask).sum() / mask.sum().clamp_min(1.0)).detach())
+
+    indexed_pairs = list(zip(grpo_pairs, ref_lps))
     opt = torch.optim.AdamW(trainable, lr=float(lr), weight_decay=0.01, foreach=True)
     model.train()
     last_loss: Optional[float] = None
     for _s in range(max(1, int(steps))):
-        batch = rng.sample(verified_pairs, min(4, len(verified_pairs)))
-        w = max(len(x) for x, _, _ in batch)
-        xb = torch.tensor([x + [0] * (w - len(x)) for x, _, _ in batch], dtype=torch.long, device=device)
-        yb = torch.tensor([y + [0] * (w - len(y)) for _, y, _ in batch], dtype=torch.long, device=device)
-        wb = torch.tensor([[rw if yi != 0 else 0.0 for yi in y] + [0.0] * (w - len(y)) for _, y, rw in batch], dtype=torch.float32, device=device)
+        batch = rng.sample(indexed_pairs, min(4, len(indexed_pairs)))
         opt.zero_grad(set_to_none=True)
-        loss = model(xb, labels=yb, token_weights=wb)["loss"]
-        loss.backward()
+        total_loss = torch.tensor(0.0, device=device)
+        for (x_ids, y_ids, adv), ref_lp in batch:
+            xb = torch.tensor([x_ids], dtype=torch.long, device=device)
+            yb = torch.tensor([y_ids], dtype=torch.long, device=device)
+            logits = model(xb)["logits"][:, :-1, :]
+            tgt = yb[:, 1:]
+            lp = torch.log_softmax(logits, dim=-1).gather(-1, tgt.unsqueeze(-1)).squeeze(-1)
+            mask = (tgt != 0).float()
+            cur_lp = (lp * mask).sum() / mask.sum().clamp_min(1.0)
+            kl_pen = float(kl_beta) * (cur_lp - ref_lp) ** 2
+            pg_loss = (-float(adv) * cur_lp + kl_pen) / float(len(batch))
+            total_loss = total_loss + pg_loss
+        total_loss.backward()
         torch.nn.utils.clip_grad_norm_(trainable, 1.0)
         opt.step()
-        last_loss = round(float(loss.detach().item()), 6)
+        last_loss = round(float(total_loss.detach().item()), 6)
     return {
+        "algorithm": "dr_grpo_kl",
         "total_rollouts": total_rollouts,
         "format_valid": format_valid_n,
         "correct": correct_n,
-        "verified_traces": len(verified_pairs),
+        "verified_traces": len(grpo_pairs),
         "distill_steps": int(steps),
         "final_loss": last_loss,
     }
@@ -1416,4 +1442,74 @@ def run_short_format_phase(
         "atlas_rows": len(atlas_rows),
         "before_eval": before_eval,
         "after_train": train_rep,
+    }
+
+
+def run_annealing_swa_phase(
+    corpus_jsonl: Path,
+    eval_json: Path,
+    tokenizer_path: Path,
+    sme_db_path: Path,
+    output_dir: Path,
+    *,
+    tier: str = "8m",
+    steps_per_segment: int = 20,
+    n_segments: int = 3,
+    lr: float = 2e-4,
+    resume_checkpoint: Optional[Path] = None,
+    output_ckpt: Optional[Path] = None,
+) -> Dict[str, Any]:
+    """OLMo-2/SmolLM3-style high-purity math/code/science annealing with SWA checkpoint averaging (#903)."""
+    from safetensors.torch import load_file, save_file
+
+    pure_domains = {
+        "real_kodcode_verified",
+        "real_numina_math15",
+        "real_math_r1",
+        "real_gsm8k_worked",
+        "real_science_arc",
+        "real_science_qa",
+    }
+    pure_rows: List[Dict[str, Any]] = []
+    with corpus_jsonl.open("r", encoding="utf-8") as fh:
+        for ln in fh:
+            r = json.loads(ln)
+            if str(r.get("domain", "")) in pure_domains:
+                pure_rows.append(r)
+    anneal_jsonl = output_dir / "annealing_pure_corpus.jsonl"
+    anneal_jsonl.parent.mkdir(parents=True, exist_ok=True)
+    with anneal_jsonl.open("w", encoding="utf-8") as fh:
+        for r in pure_rows:
+            fh.write(json.dumps(r, ensure_ascii=False) + "\n")
+
+    seg_states: List[Dict[str, torch.Tensor]] = []
+    cur_ckpt = resume_checkpoint
+    seg_reports: List[Dict[str, Any]] = []
+    for seg_i in range(max(1, int(n_segments))):
+        seg_lr = float(lr) * (0.5 ** seg_i)
+        seg_ckpt = output_dir / f"_anneal_seg_{seg_i}.safetensors"
+        rep = train_and_eval_real_corpus(
+            anneal_jsonl, eval_json, tokenizer_path, sme_db_path, output_dir,
+            tier=tier, steps=int(steps_per_segment), grad_accum_steps=2, lr=seg_lr,
+            skip_eval=True, curriculum_ramp=False, atlas_mix_ratio=0.1,
+            resume_checkpoint=cur_ckpt, output_ckpt=seg_ckpt,
+        )
+        seg_reports.append({"segment": seg_i, "lr": seg_lr, "best_val_loss": rep["best_val_loss"], "final_loss": rep["final_loss"]})
+        seg_states.append(load_file(str(seg_ckpt)))
+        cur_ckpt = seg_ckpt
+
+    swa_state: Dict[str, torch.Tensor] = {}
+    for k in seg_states[0]:
+        if seg_states[0][k].is_floating_point():
+            swa_state[k] = sum(st[k].float() for st in seg_states) / float(len(seg_states))
+            swa_state[k] = swa_state[k].to(seg_states[0][k].dtype).contiguous()
+        else:
+            swa_state[k] = seg_states[-1][k].contiguous()
+    final_ckpt = Path(output_ckpt) if output_ckpt is not None else (output_dir / f"aix_zero_{tier}_swa.safetensors")
+    save_file(swa_state, str(final_ckpt))
+    return {
+        "pure_rows": len(pure_rows),
+        "segments": seg_reports,
+        "swa_checkpoints_averaged": len(seg_states),
+        "checkpoint_path": str(final_ckpt),
     }

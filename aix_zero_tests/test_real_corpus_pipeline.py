@@ -106,6 +106,15 @@ class RealCorpusPipelineTests(unittest.TestCase):
                 ["def broken(:", "<think>ok</think><ans>def add(a, b):\n    return a + b</ans>"],
             )
             self.assertIn("return a + b", sel_c)
+            import torch
+            from aix_zero.muon_optimizer import MuonHybridOptimizer, zeropower_via_newtonschulz5
+            g_orth = zeropower_via_newtonschulz5(torch.randn(8, 8))
+            self.assertEqual(tuple(g_orth.shape), (8, 8))
+            from aix_zero.real_corpus_pipeline import run_real_corpus_rlvr, run_annealing_swa_phase, evaluate_public_benchmarks
+            self.assertIn("kl_beta", inspect.signature(run_real_corpus_rlvr).parameters)
+            self.assertIn("mtp_weight", inspect.signature(train_and_eval_real_corpus).parameters)
+            self.assertIn("budget_force", inspect.signature(evaluate_public_benchmarks).parameters)
+            self.assertTrue(callable(run_annealing_swa_phase))
 
 
 if __name__ == "__main__":
