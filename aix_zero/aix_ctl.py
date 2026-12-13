@@ -349,6 +349,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_chat.add_argument("--top-k", type=int, default=3)
     p_chat.add_argument("--max-new-tokens", type=int, default=192)
     p_chat.add_argument("--no-rag", action="store_true")
+    p_chat.add_argument("--rag", action="store_true", help="Enable SME shard context retrieval during chat")
     p_chat.add_argument("--int4", action="store_true")
     p_chat.add_argument("--no-alu", action="store_true")
     p_chat.add_argument("--save-memory", action="store_true")
@@ -1538,7 +1539,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 ),
                 Path("aix_zero/autopilot_state/sme_shards.sqlite3"),
             )
-        retriever = None if args.no_rag else SMEShardRetriever(Path(rag_path))
+        retriever = SMEShardRetriever(Path(rag_path)) if (bool(getattr(args, "rag", False)) and not bool(args.no_rag)) else None
         adapter = AIXZeroBackendAdapter(
             Path(ckpt_path),
             tokenizer_path=Path(args.tokenizer) if args.tokenizer is not None else None,

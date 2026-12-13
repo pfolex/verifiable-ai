@@ -310,7 +310,7 @@ class AIXZeroBackendAdapter(ModelBackendAdapter):
                 logits = res["logits"][0, -1, :].clone()
 
             comp = self.tokenizer.decode(gen_ids, skip_special=False)
-            if bool(budget_force) and int(max_new_tokens) >= 40 and "<ans>" not in comp:
+            if bool(budget_force) and int(max_new_tokens) >= 40 and "<think>" in comp and "<ans>" not in comp:
                 ans_tag_ids = self.tokenizer.encode("</think><ans>", add_bos=False, add_eos=False)
                 prefix = gen_ids[: max(0, len(gen_ids) - 24)]
                 f_prompt = (p_ids + prefix + ans_tag_ids)[-max_ctx:]
@@ -325,6 +325,8 @@ class AIXZeroBackendAdapter(ModelBackendAdapter):
             reply = comp.split("<ans>", 1)[1].split("</ans>", 1)[0].strip()
         else:
             reply = _re.sub(r"<think>.*?</think>", "", comp, flags=_re.DOTALL).strip()
+        if "\nUser:" in reply:
+            reply = reply.split("\nUser:", 1)[0].strip()
         for sp in ("<eos>", "<bos>", "<pad>", "<think>", "</think>", "<ans>", "</ans>", "</tool_call>", "<tool_call>"):
             reply = reply.replace(sp, "")
         return {"reply": reply.strip(), "thinking": thinking, "completion": comp}
