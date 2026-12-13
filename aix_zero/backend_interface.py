@@ -250,7 +250,7 @@ class AIXZeroBackendAdapter(ModelBackendAdapter):
         *,
         max_new_tokens: int = 192,
         repetition_penalty: float = 1.0,
-        no_repeat_ngram_size: int = 4,
+        no_repeat_ngram_size: int = 3,
         budget_force: bool = True,
     ) -> Dict[str, Any]:
         """Generate a conversational reply over multi-turn messages with anti-repetition and </think><ans> forcing."""
