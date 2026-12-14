@@ -514,7 +514,7 @@ def populate_real_sme_shards(
                 "shard_id": dom,
                 "record_id": f"real_{idx}",
                 "title": str(r["prompt"])[:140],
-                "body": f"Q: {r['prompt'][:260]}\nWorked: {r['completion'][:480]}",
+                "body": f"Topic: {dom} | Q: {r['prompt'][:200]} | Ans: {r.get('gold', '')[:160]}",
                 "source": str(r.get("source", "huggingface")),
             })
     per_dom = max(1, int(max_records) // max(1, len(by_domain)))
@@ -610,7 +610,9 @@ def evaluate_public_benchmarks(
         for it in sub:
             p = str(it["prompt"])[:320]
             if store is not None:
-                hits = store.query(p[:120], top_k=1)
+                from aix_zero.sme_shard_retriever import hybrid_rerank_hits
+
+                hits = hybrid_rerank_hits(p[:160], store.query(p[:120], top_k=3), min_hybrid_score=float(min_sme_score))
                 if hits and _sme_relevance_score(p[:160], hits[0]["body"][:200]) >= float(min_sme_score):
                     p = f"[SME_SHARD_CONTEXT]\n- {hits[0]['body'][:200]}\n[/SME_SHARD_CONTEXT]\n{p}"
             prompts.append(p)
@@ -868,6 +870,7 @@ def train_and_eval_real_corpus(
     z_loss_weight: float = 1e-4,
     mtp_weight: float = 0.05,
     optimizer_name: str = "adamw",
+    use_dataloader: bool = False,
     domain_weights: Optional[Dict[str, float]] = None,
     resume_checkpoint: Optional[Path] = None,
     output_ckpt: Optional[Path] = None,
@@ -1022,6 +1025,15 @@ def train_and_eval_real_corpus(
     mb = max(1, min(int(batch_size), len(train_encoded)))
     bucket_starts = list(range(0, len(train_encoded), mb))
     short_buckets = bucket_starts[: max(1, len(bucket_starts) // 2)]
+    dl_iter = None
+    if bool(use_dataloader) and train_encoded:
+        dl = torch.utils.data.DataLoader(
+            PackedCorpusDataset(train_encoded),
+            batch_size=mb,
+            shuffle=True,
+            collate_fn=PackedCorpusDataset.collate_fn,
+        )
+        dl_iter = iter(dl)
     use_amp = dev in ("cuda", "mps")
 
     @torch.inference_mode()
@@ -1058,12 +1070,20 @@ def train_and_eval_real_corpus(
         opt.zero_grad(set_to_none=True)
         step_loss = 0.0
         for _a in range(accum):
-            b_start = rng.choice(active_buckets)
-            batch = train_encoded[b_start : b_start + mb]
-            w = max(len(x) for x, _, _ in batch)
-            xb = torch.tensor([x + [0] * (w - len(x)) for x, _, _ in batch], dtype=torch.long, device=dev)
-            yb = torch.tensor([y + [0] * (w - len(y)) for _, y, _ in batch], dtype=torch.long, device=dev)
-            wb = torch.tensor([tw + [0.0] * (w - len(tw)) for _, _, tw in batch], dtype=torch.float32, device=dev)
+            if dl_iter is not None:
+                try:
+                    xb, yb, wb = next(dl_iter)
+                except StopIteration:
+                    dl_iter = iter(dl)
+                    xb, yb, wb = next(dl_iter)
+                xb, yb, wb = xb.to(dev), yb.to(dev), wb.to(dev)
+            else:
+                b_start = rng.choice(active_buckets)
+                batch = train_encoded[b_start : b_start + mb]
+                w = max(len(x) for x, _, _ in batch)
+                xb = torch.tensor([x + [0] * (w - len(x)) for x, _, _ in batch], dtype=torch.long, device=dev)
+                yb = torch.tensor([y + [0] * (w - len(y)) for _, y, _ in batch], dtype=torch.long, device=dev)
+                wb = torch.tensor([tw + [0.0] * (w - len(tw)) for _, _, tw in batch], dtype=torch.float32, device=dev)
             if use_amp:
                 with torch.amp.autocast(dev, dtype=torch.bfloat16):
                     out = model(xb, labels=yb, token_weights=wb)
@@ -1288,7 +1308,7 @@ def run_real_corpus_rlvr(
     for r in rows:
         p_txt = str(r["prompt"])
         p_ids = tokenizer.encode(p_txt, add_bos=True, add_eos=False)[-320:]
-        group_cands: List[Tuple[List[int], List[int], float]] = []
+        raw_comps: List[str] = []
         for s_idx in range(max(1, int(n_samples))):
             if s_idx == 0:
                 g_ids = model.generate_batch_greedy([p_ids], eos_id=tokenizer.eos_id, max_new_tokens=int(max_new_tokens))[0]
@@ -1303,14 +1323,23 @@ def run_real_corpus_rlvr(
                     if nxt == tokenizer.eos_id:
                         break
                 g_ids = ids[len(p_ids):]
-            comp = tokenizer.decode(g_ids, skip_special=False)
-            out = verify_training_outcome(
+            raw_comps.append(tokenizer.decode(g_ids, skip_special=False))
+
+        from concurrent.futures import ThreadPoolExecutor
+
+        def _verify_one(comp_s: str) -> Dict[str, Any]:
+            return verify_training_outcome(
                 p_txt,
-                comp,
+                comp_s,
                 discipline=str(r.get("discipline", "math")),
                 gold=str(r.get("gold", "")),
                 test_list=r.get("test_list", ()),
             )
+
+        with ThreadPoolExecutor(max_workers=min(4, max(1, len(raw_comps)))) as pool:
+            outs = list(pool.map(_verify_one, raw_comps))
+        group_cands: List[Tuple[List[int], List[int], float]] = []
+        for comp, out in zip(raw_comps, outs):
             total_rollouts += 1
             if out["format_valid"]:
                 format_valid_n += 1
@@ -1830,3 +1859,82 @@ def run_ollama_gkd_stage(
         opt.step()
         last_loss = round(float(loss.detach().item()), 6)
     return {"status": "ok", "teacher_model": ollama_model, "distilled_pairs": len(teacher_pairs), "final_loss": last_loss}
+
+
+class PackedCorpusDataset(torch.utils.data.Dataset):
+    """Map-style Dataset over packed (x, y, w) sequences for PyTorch DataLoader prefetching."""
+
+    def __init__(self, encoded: Sequence[Tuple[List[int], List[int], List[float]]]) -> None:
+        self.encoded = list(encoded)
+
+    def __len__(self) -> int:
+        return len(self.encoded)
+
+    def __getitem__(self, idx: int) -> Tuple[List[int], List[int], List[float]]:
+        return self.encoded[idx]
+
+    @staticmethod
+    def collate_fn(batch: Sequence[Tuple[List[int], List[int], List[float]]]) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        w = max(len(x) for x, _, _ in batch)
+        xb = torch.tensor([x + [0] * (w - len(x)) for x, _, _ in batch], dtype=torch.long)
+        yb = torch.tensor([y + [0] * (w - len(y)) for _, y, _ in batch], dtype=torch.long)
+        wb = torch.tensor([tw + [0.0] * (w - len(tw)) for _, _, tw in batch], dtype=torch.float32)
+        return xb, yb, wb
+
+
+def wrap_ddp_if_distributed(model: torch.nn.Module) -> torch.nn.Module:
+    """Wrap model in DistributedDataParallel when launched under torchrun (RANK/WORLD_SIZE), else no-op."""
+    import os
+
+    if int(os.environ.get("WORLD_SIZE", "1")) > 1 and torch.distributed.is_available():
+        if not torch.distributed.is_initialized():
+            backend = "nccl" if torch.cuda.is_available() else "gloo"
+            torch.distributed.init_process_group(backend=backend)
+        return torch.nn.parallel.DistributedDataParallel(model)
+    return model
+
+
+def merge_checkpoints_ties_dare(
+    base_ckpt: Path,
+    specialist_ckpts: Sequence[Path],
+    output_ckpt: Path,
+    *,
+    density: float = 0.5,
+    weights: Optional[Sequence[float]] = None,
+    seed: int = 42,
+) -> Dict[str, Any]:
+    """TIES/DARE parameter-delta trimming and sign-consensus merging across specialist checkpoints."""
+    from safetensors.torch import load_file, save_file
+
+    base_st = load_file(str(base_ckpt))
+    spec_sts = [load_file(str(p)) for p in specialist_ckpts]
+    w_list = list(weights) if weights is not None else [1.0 / max(1, len(spec_sts))] * len(spec_sts)
+    gen = torch.Generator().manual_seed(int(seed))
+    keep_p = max(0.05, min(1.0, float(density)))
+    merged: Dict[str, torch.Tensor] = {}
+
+    for k, base_t in base_st.items():
+        if not base_t.is_floating_point() or any(k not in st or st[k].shape != base_t.shape for st in spec_sts):
+            merged[k] = base_t.contiguous()
+            continue
+        deltas = []
+        for st, w_i in zip(spec_sts, w_list):
+            d = (st[k].float() - base_t.float()) * float(w_i)
+            if keep_p < 1.0:
+                mask = torch.bernoulli(torch.full_like(d, keep_p), generator=gen)
+                d = (d * mask) / keep_p
+            deltas.append(d)
+        stacked = torch.stack(deltas, dim=0)
+        consensus_sign = torch.sign(stacked.sum(dim=0))
+        aligned = torch.where(torch.sign(stacked) == consensus_sign.unsqueeze(0), stacked, torch.zeros_like(stacked))
+        merged[k] = (base_t.float() + aligned.sum(dim=0)).to(base_t.dtype).contiguous()
+
+    Path(output_ckpt).parent.mkdir(parents=True, exist_ok=True)
+    save_file(merged, str(output_ckpt))
+    return {
+        "base_ckpt": str(base_ckpt),
+        "merged_specialists": [str(p) for p in specialist_ckpts],
+        "density": keep_p,
+        "output_ckpt": str(output_ckpt),
+        "tensors": len(merged),
+    }

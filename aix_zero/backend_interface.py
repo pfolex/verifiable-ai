@@ -244,6 +244,53 @@ class AIXZeroBackendAdapter(ModelBackendAdapter):
             "ponder_depth": round(float(ponder), 4),
         }
 
+    @staticmethod
+    def _execute_sandboxed_tool(payload: str) -> Optional[str]:
+        """Safely execute calculator (AST) or isolated Python tool calls emitted in chat."""
+        import ast
+        import operator
+        import subprocess
+        import sys
+
+        try:
+            obj = json.loads(payload)
+        except Exception:
+            return None
+        if not isinstance(obj, dict) or "tool" not in obj:
+            return None
+        tool_name = str(obj.get("tool", "")).lower()
+        args = obj.get("args") or {}
+        if tool_name in ("calculator", "calc"):
+            expr = str(args.get("expr", args.get("expression", ""))).strip()
+            if not expr or len(expr) > 120:
+                return None
+            ops = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv, ast.Pow: operator.pow, ast.Mod: operator.mod}
+            def _eval(node):
+                if isinstance(node, ast.Expression):
+                    return _eval(node.body)
+                if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+                    return node.value
+                if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
+                    v = _eval(node.operand)
+                    return v if isinstance(node.op, ast.UAdd) else -v
+                if isinstance(node, ast.BinOp) and type(node.op) in ops:
+                    return ops[type(node.op)](_eval(node.left), _eval(node.right))
+                raise ValueError("unsafe_expr")
+            try:
+                return str(_eval(ast.parse(expr, mode="eval")))
+            except Exception:
+                return None
+        if tool_name == "python":
+            code = str(args.get("code", "")).strip()
+            if not code or len(code) > 600:
+                return None
+            try:
+                proc = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, timeout=3)
+                return (proc.stdout or proc.stderr or "").strip()[:240]
+            except Exception:
+                return None
+        return None
+
     def chat_reply(
         self,
         messages: Sequence[Dict[str, str]],
@@ -253,6 +300,7 @@ class AIXZeroBackendAdapter(ModelBackendAdapter):
         no_repeat_ngram_size: int = 3,
         budget_force: bool = True,
         use_int8_kv: bool = False,
+        enable_tools: bool = True,
     ) -> Dict[str, Any]:
         """Generate a conversational reply over multi-turn messages with anti-repetition and </think><ans> forcing."""
         import re as _re
@@ -339,7 +387,13 @@ class AIXZeroBackendAdapter(ModelBackendAdapter):
             reply = reply.split("\nUser:", 1)[0].strip()
         for sp in ("<eos>", "<bos>", "<pad>", "<think>", "</think>", "<ans>", "</ans>", "</tool_call>", "<tool_call>"):
             reply = reply.replace(sp, "")
-        return {"reply": reply.strip(), "thinking": thinking, "completion": comp}
+        reply_s = reply.strip()
+        tool_res = self._execute_sandboxed_tool(reply_s) if (bool(enable_tools) and reply_s.startswith("{")) else None
+        out_d: Dict[str, Any] = {"reply": reply_s, "thinking": thinking, "completion": comp}
+        if tool_res is not None:
+            out_d["tool_result"] = tool_res
+            out_d["reply"] = f"{reply_s}\n[TOOL_RESULT]{tool_res}[/TOOL_RESULT]"
+        return out_d
 
     def generate_with_sme_shards(
         self,

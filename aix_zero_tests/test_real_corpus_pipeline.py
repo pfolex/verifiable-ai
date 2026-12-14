@@ -144,6 +144,32 @@ class RealCorpusPipelineTests(unittest.TestCase):
             g_spec, sp_stats = m_t.generate_speculative_greedy([1, 2, 3, 2, 3], eos_id=tok.eos_id, max_new_tokens=10, gamma=2)
             self.assertEqual(g_std, g_spec)
             self.assertGreaterEqual(sp_stats["forward_calls"], 1)
+            from aix_zero.architecture import AIXZeroConfig, compile_aix_model
+            cfg_mla = AIXZeroConfig(vocab_size=tok.vocab_size, d_model=64, n_heads=4, n_kv_heads=2, d_ff=128, max_seq_len=64, use_mla=True, mla_kv_lora_rank=16, use_mtp_head=True)
+            m_mla = AIXZeroModel(cfg_mla)
+            out_mla = m_mla(torch.randint(1, tok.vocab_size, (1, 10)), labels=torch.randint(1, tok.vocab_size, (1, 10)))
+            self.assertIn("mtp_logits", out_mla)
+            self.assertIn("mtp_loss", out_mla)
+            self.assertIsNotNone(compile_aix_model(m_mla))
+            from aix_zero.sme_shard_retriever import hybrid_rerank_hits
+            hr = hybrid_rerank_hits("python quicksort algorithm", [{"title": "quicksort", "body": "def quicksort(a): return a"}, {"title": "weather", "body": "sunny day"}], min_hybrid_score=0.1)
+            self.assertTrue(hr and hr[0]["title"] == "quicksort")
+            from aix_zero.backend_interface import AIXZeroBackendAdapter
+            self.assertEqual(AIXZeroBackendAdapter._execute_sandboxed_tool('{"tool":"calculator","args":{"expr":"18*7"}}'), "126")
+            self.assertEqual(AIXZeroBackendAdapter._execute_sandboxed_tool('{"tool":"python","args":{"code":"print(2+3)"}}'), "5")
+            from aix_zero.real_corpus_pipeline import PackedCorpusDataset, wrap_ddp_if_distributed, merge_checkpoints_ties_dare
+            dl = torch.utils.data.DataLoader(PackedCorpusDataset([([1, 2], [0, 2], [0.0, 1.0])]), batch_size=1, collate_fn=PackedCorpusDataset.collate_fn)
+            xb_dl, yb_dl, wb_dl = next(iter(dl))
+            self.assertEqual(xb_dl.shape, (1, 2))
+            self.assertIs(wrap_ddp_if_distributed(m_mla), m_mla)
+            from safetensors.torch import save_file
+            c_base, c_s1, c_s2, c_out = Path(tmp) / "b.safetensors", Path(tmp) / "s1.safetensors", Path(tmp) / "s2.safetensors", Path(tmp) / "m.safetensors"
+            st_b = {k: v.detach().cpu().contiguous() for k, v in m_t.state_dict().items()}
+            save_file(st_b, str(c_base))
+            save_file(st_b, str(c_s1))
+            save_file(st_b, str(c_s2))
+            m_rep = merge_checkpoints_ties_dare(c_base, [c_s1, c_s2], c_out, density=0.5)
+            self.assertTrue(c_out.is_file() and m_rep["tensors"] > 0)
             x_mt, y_mt, w_mt = encode_multiturn_assistant_only(
                 [{"role": "user", "content": "Hello"}, {"role": "assistant", "content": "Hi there!"}],
                 tok,

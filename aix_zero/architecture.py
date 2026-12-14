@@ -52,6 +52,9 @@ class AIXZeroConfig:
     use_key_ngram_conv: bool = False
     use_vocab_copy_head: bool = False
     attention_window: Optional[int] = None
+    use_mla: bool = False
+    mla_kv_lora_rank: int = 64
+    use_mtp_head: bool = False
 
 
 class RMSNorm(nn.Module):
@@ -245,6 +248,87 @@ class GroupedQueryAttention(nn.Module):
         if return_kv:
             return out, present_kv
         return out
+
+
+class MultiHeadLatentAttention(nn.Module):
+    """DeepSeek-style Multi-Head Latent Attention (MLA) compressing KV cache into a low-rank latent (#642)."""
+
+    def __init__(self, config: AIXZeroConfig) -> None:
+        super().__init__()
+        self.n_heads = int(config.n_heads)
+        self.head_dim = int(config.d_model) // int(config.n_heads)
+        self.kv_lora_rank = max(16, int(getattr(config, "mla_kv_lora_rank", 64)))
+        self.q_proj = nn.Linear(config.d_model, self.n_heads * self.head_dim, bias=False)
+        self.kv_down_proj = nn.Linear(config.d_model, self.kv_lora_rank, bias=False)
+        self.kv_norm = RMSNorm(self.kv_lora_rank, config.rms_eps)
+        self.k_up_proj = nn.Linear(self.kv_lora_rank, self.n_heads * self.head_dim, bias=False)
+        self.v_up_proj = nn.Linear(self.kv_lora_rank, self.n_heads * self.head_dim, bias=False)
+        self.o_proj = nn.Linear(self.n_heads * self.head_dim, config.d_model, bias=False)
+        self.rope = RotaryEmbedding(
+            self.head_dim,
+            max_seq_len=config.max_seq_len,
+            theta=config.rope_theta,
+            scaling_type=config.rope_scaling_type,
+            scaling_factor=config.rope_scaling_factor,
+        )
+
+    def forward(
+        self,
+        x: torch.Tensor,
+        past_kv: Optional[Tuple[torch.Tensor, int]] = None,
+        return_kv: bool = False,
+    ):
+        B, T, _ = x.shape
+        past_len = int(past_kv[1]) if past_kv is not None else 0
+        q = self.q_proj(x).view(B, T, self.n_heads, self.head_dim).transpose(1, 2)
+        q = self.rope.apply_rotary(q, offset=past_len)
+
+        c_kv = self.kv_norm(self.kv_down_proj(x))
+        if past_kv is not None:
+            c_kv = torch.cat([past_kv[0], c_kv], dim=1)
+        total_k = int(c_kv.shape[1])
+        k = self.k_up_proj(c_kv).view(B, total_k, self.n_heads, self.head_dim).transpose(1, 2)
+        v = self.v_up_proj(c_kv).view(B, total_k, self.n_heads, self.head_dim).transpose(1, 2)
+        k = self.rope.apply_rotary(k, offset=0)
+
+        if past_len == 0:
+            attn_out = F.scaled_dot_product_attention(q, k, v, is_causal=True)
+        elif T == 1:
+            attn_out = F.scaled_dot_product_attention(q, k, v, is_causal=False)
+        else:
+            q_pos = torch.arange(T, device=q.device).unsqueeze(1) + past_len
+            k_pos = torch.arange(total_k, device=q.device).unsqueeze(0)
+            attn_out = F.scaled_dot_product_attention(q, k, v, attn_mask=(k_pos <= q_pos))
+
+        out = self.o_proj(attn_out.transpose(1, 2).contiguous().view(B, T, self.n_heads * self.head_dim))
+        if return_kv:
+            return out, (c_kv, past_len + T)
+        return out
+
+
+class SequentialMTPHead(nn.Module):
+    """DeepSeek-V3-style sequential Multi-Token Prediction (t+2) head."""
+
+    def __init__(self, config: AIXZeroConfig) -> None:
+        super().__init__()
+        self.norm_h = RMSNorm(config.d_model, config.rms_eps)
+        self.norm_e = RMSNorm(config.d_model, config.rms_eps)
+        self.proj = nn.Linear(config.d_model * 2, config.d_model, bias=False)
+        self.out_norm = RMSNorm(config.d_model, config.rms_eps)
+
+    def forward(self, h_t: torch.Tensor, emb_next: torch.Tensor) -> torch.Tensor:
+        cat = torch.cat([self.norm_h(h_t), self.norm_e(emb_next)], dim=-1)
+        return self.out_norm(self.proj(cat))
+
+
+def compile_aix_model(model: nn.Module, *, mode: str = "reduce-overhead") -> nn.Module:
+    """Wrap model with torch.compile() when supported by the current PyTorch/device backend."""
+    if not hasattr(torch, "compile"):
+        return model
+    try:
+        return torch.compile(model, mode=mode)
+    except Exception:
+        return model
 
 
 class PromptPointerAttention(nn.Module):
@@ -492,7 +576,7 @@ class TransformerBlock(nn.Module):
         super().__init__()
         self.use_moe = use_moe
         self.attn_norm = RMSNorm(config.d_model, config.rms_eps)
-        self.attn = GroupedQueryAttention(config)
+        self.attn = MultiHeadLatentAttention(config) if getattr(config, "use_mla", False) else GroupedQueryAttention(config)
         self.ffn_norm = RMSNorm(config.d_model, config.rms_eps)
         if use_moe:
             self.moe = MixtureOfReasoningExperts(config)
@@ -971,6 +1055,7 @@ class AIXZeroModel(nn.Module):
         self.lm_head = nn.Linear(config.d_model, config.vocab_size, bias=False)
         self.value_head = ValueVerificationHead(config)
         self.vocab_copy_head = VocabCopyHead(config) if config.use_vocab_copy_head else None
+        self.mtp_head = SequentialMTPHead(config) if getattr(config, "use_mtp_head", False) else None
 
         self.apply(self._init_weights)
         nn.init.constant_(self.latent_reasoning_core.halt_gate.bias, -0.5)
@@ -1121,6 +1206,21 @@ class AIXZeroModel(nn.Module):
                 out["value_loss"] = v_loss
 
             out["loss"] = total_loss
+
+        if self.mtp_head is not None and input_ids.shape[1] > 2:
+            mtp_h = self.mtp_head(h[:, :-1, :], self.token_emb(input_ids[:, 1:]))
+            out["mtp_logits"] = self.lm_head(mtp_h)
+            if labels is not None:
+                mtp_shift_logits = out["mtp_logits"][:, :-1, :].contiguous()
+                mtp_shift_labels = labels[:, 2:].contiguous()
+                mtp_loss = F.cross_entropy(
+                    mtp_shift_logits.view(-1, mtp_shift_logits.size(-1)),
+                    mtp_shift_labels.view(-1),
+                    ignore_index=0,
+                )
+                out["mtp_loss"] = mtp_loss
+                if "loss" in out:
+                    out["loss"] = out["loss"] + 0.1 * mtp_loss
 
         return out
 

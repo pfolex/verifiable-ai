@@ -1406,3 +1406,47 @@ def export_sme_shards_bundle(repo_root: Path, output_dir: Path) -> Dict[str, Any
     manifest = {"schema_version": "1.0.0", "shards": manifest_shards}
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     return {"output_dir": str(out), "shard_count": len(manifest_shards), "total_records": len(rows)}
+
+
+def _embed_text_dense(text: str, dim: int = 256) -> List[float]:
+    """Zero-dependency L2-normalized dense hashed char-3gram + token bi-encoder vector."""
+    import math
+
+    vec = [0.0] * int(dim)
+    s = " ".join(str(text).lower().split())[:512]
+    for tok in _tokenize(s):
+        idx = int(hashlib.blake2b(tok.encode("utf-8"), digest_size=4).hexdigest(), 16) % int(dim)
+        vec[idx] += 1.5
+    for i in range(max(0, len(s) - 2)):
+        tri = s[i : i + 3]
+        idx = int(hashlib.blake2b(tri.encode("utf-8"), digest_size=4).hexdigest(), 16) % int(dim)
+        vec[idx] += 0.5
+    norm = math.sqrt(sum(v * v for v in vec))
+    if norm > 1e-9:
+        vec = [v / norm for v in vec]
+    return vec
+
+
+def hybrid_rerank_hits(
+    query: str,
+    hits: Sequence[Dict[str, Any]],
+    *,
+    alpha: float = 0.5,
+    min_hybrid_score: float = 0.10,
+) -> List[Dict[str, Any]]:
+    """Combine FTS5/lexical rank with dense cosine similarity for hybrid RAG retrieval."""
+    if not hits:
+        return []
+    q_vec = _embed_text_dense(query)
+    scored: List[tuple[float, Dict[str, Any]]] = []
+    for rank_i, h in enumerate(hits):
+        lex = 1.0 / float(rank_i + 1)
+        d_vec = _embed_text_dense(f"{h.get('title', '')} {h.get('body', '')[:300]}")
+        cos = sum(a * b for a, b in zip(q_vec, d_vec))
+        hyb = (1.0 - float(alpha)) * lex + float(alpha) * max(0.0, cos)
+        if hyb >= float(min_hybrid_score):
+            item = dict(h)
+            item["hybrid_score"] = round(hyb, 4)
+            scored.append((hyb, item))
+    scored.sort(key=lambda t: t[0], reverse=True)
+    return [it for _, it in scored]
