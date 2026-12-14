@@ -122,6 +122,28 @@ class RealCorpusPipelineTests(unittest.TestCase):
             self.assertIn("use_int8_kv", inspect.signature(evaluate_public_benchmarks).parameters)
             self.assertIn("max_seq_len", inspect.signature(train_and_eval_real_corpus).parameters)
             self.assertTrue(callable(run_curriculum_length_ramp))
+            from aix_zero.real_corpus_pipeline import _sme_relevance_score, run_ollama_gkd_stage
+            self.assertEqual(_sme_relevance_score("completely unrelated weather query", "python sorting algorithm quicksort"), 0.0)
+            self.assertGreater(_sme_relevance_score("python sorting algorithm", "python sorting algorithm quicksort"), 0.5)
+            self.assertIsNone(idx_mem.query_top1("completely unrelated weather query", min_score=0.2))
+            self.assertTrue(callable(run_ollama_gkd_stage))
+            from aix_zero.int4_quantization import apply_fp32_lora, merge_fp32_lora
+            from aix_zero.architecture import AIXZeroModel
+            from aix_zero.scaled_pretraining import build_scaled_8m_cpu_config
+            cfg_t = build_scaled_8m_cpu_config(tok.vocab_size, max_seq_len=128)
+            m_t = AIXZeroModel(cfg_t)
+            m_t.eval()
+            x_t = torch.randint(1, tok.vocab_size, (1, 12))
+            apply_fp32_lora(m_t, rank=2, alpha=4.0)
+            out_pre = m_t(x_t)["logits"].detach()
+            n_merged = merge_fp32_lora(m_t)
+            self.assertGreater(n_merged, 0)
+            out_post = m_t(x_t)["logits"].detach()
+            self.assertLess(float((out_pre - out_post).abs().max().item()), 1e-4)
+            g_std = m_t.generate_batch_greedy([[1, 2, 3, 2, 3]], eos_id=tok.eos_id, max_new_tokens=10)[0]
+            g_spec, sp_stats = m_t.generate_speculative_greedy([1, 2, 3, 2, 3], eos_id=tok.eos_id, max_new_tokens=10, gamma=2)
+            self.assertEqual(g_std, g_spec)
+            self.assertGreaterEqual(sp_stats["forward_calls"], 1)
             x_mt, y_mt, w_mt = encode_multiturn_assistant_only(
                 [{"role": "user", "content": "Hello"}, {"role": "assistant", "content": "Hi there!"}],
                 tok,

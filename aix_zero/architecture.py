@@ -1530,6 +1530,112 @@ class AIXZeroModel(nn.Module):
         return [seq[len(p) :] for seq, p in zip(full, prompt_batch)]
 
     @torch.inference_mode()
+    def generate_speculative_greedy(
+        self,
+        prompt_ids: Sequence[int],
+        *,
+        eos_id: int = 2,
+        max_new_tokens: int = 64,
+        gamma: int = 2,
+    ) -> Tuple[List[int], Dict[str, int]]:
+        """Exact-equivalence prompt-lookahead speculative greedy decoding with KV-cache verification."""
+        self.eval()
+        ids = list(prompt_ids)
+        if not ids or int(max_new_tokens) <= 0:
+            return [], {"drafted": 0, "accepted": 0, "forward_calls": 0}
+        device = next(self.parameters()).device
+        res, past_kv = self.forward_step_cached(torch.tensor([ids], dtype=torch.long, device=device))
+        nxt = int(torch.argmax(res["logits"][:, -1, :]).item())
+        gen: List[int] = [nxt]
+        drafted = 0
+        accepted = 0
+        fwd_calls = 1
+        if nxt == int(eos_id):
+            return gen, {"drafted": 0, "accepted": 0, "forward_calls": fwd_calls}
+
+        while len(gen) < int(max_new_tokens):
+            full_seq = ids + gen
+            # Prompt-suffix 2-gram lookahead draft
+            draft: List[int] = []
+            if len(full_seq) >= 2 and int(gamma) > 0:
+                anchor = full_seq[-1]
+                for pos in range(len(full_seq) - 2, -1, -1):
+                    if full_seq[pos] == anchor:
+                        cand = full_seq[pos + 1 : min(len(full_seq), pos + 1 + int(gamma))]
+                        if cand:
+                            draft = cand
+                            break
+            if not draft:
+                step_t = torch.tensor([[nxt]], dtype=torch.long, device=device)
+                res, past_kv = self.forward_step_cached(step_t, past_key_values=past_kv)
+                fwd_calls += 1
+                nxt = int(torch.argmax(res["logits"][:, -1, :]).item())
+                gen.append(nxt)
+                if nxt == int(eos_id):
+                    break
+                continue
+
+            def _kv_seq_len(obj: Any) -> int:
+                if isinstance(obj, torch.Tensor) and obj.ndim == 4:
+                    return int(obj.shape[2])
+                if isinstance(obj, dict):
+                    for v in obj.values():
+                        ln = _kv_seq_len(v)
+                        if ln > 0:
+                            return ln
+                elif isinstance(obj, (list, tuple)):
+                    for v in obj:
+                        ln = _kv_seq_len(v)
+                        if ln > 0:
+                            return ln
+                return 0
+
+            def _slice_kv(obj: Any, keep_len: int) -> Any:
+                if isinstance(obj, torch.Tensor) and obj.ndim == 4:
+                    return obj[:, :, :keep_len, :]
+                if isinstance(obj, dict):
+                    return {k: _slice_kv(v, keep_len) for k, v in obj.items()}
+                if isinstance(obj, tuple):
+                    return tuple(_slice_kv(v, keep_len) for v in obj)
+                if isinstance(obj, list):
+                    return [_slice_kv(v, keep_len) for v in obj]
+                return obj
+
+            cur_kv_len = _kv_seq_len(past_kv) if past_kv else 0
+            verify_tokens = [nxt] + draft
+            res_v, new_kv = self.forward_step_cached(
+                torch.tensor([verify_tokens], dtype=torch.long, device=device),
+                past_key_values=past_kv,
+            )
+            fwd_calls += 1
+            drafted += len(draft)
+            pred_ids = torch.argmax(res_v["logits"][0], dim=-1).tolist()
+            n_acc = 0
+            for d_i, d_tok in enumerate(draft):
+                if len(gen) >= int(max_new_tokens):
+                    break
+                if pred_ids[d_i] == d_tok:
+                    gen.append(d_tok)
+                    n_acc += 1
+                    accepted += 1
+                    if d_tok == int(eos_id):
+                        return gen, {"drafted": drafted, "accepted": accepted, "forward_calls": fwd_calls}
+                else:
+                    nxt = int(pred_ids[d_i])
+                    gen.append(nxt)
+                    break
+            else:
+                if len(gen) < int(max_new_tokens):
+                    nxt = int(pred_ids[len(draft)])
+                    gen.append(nxt)
+            if gen[-1] == int(eos_id):
+                break
+            keep_len = cur_kv_len + 1 + n_acc
+            past_kv = _slice_kv(new_kv, keep_len)
+            nxt = gen[-1]
+        return gen[: int(max_new_tokens)], {"drafted": drafted, "accepted": accepted, "forward_calls": fwd_calls}
+
+    @torch.inference_mode()
     def prefill_and_generate(
         self,
         prompt_ids: Sequence[int],

@@ -442,6 +442,21 @@ class FP32LoRALinear(nn.Module):
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return self.base(x) + (x @ self.lora_a @ self.lora_b) * self.scale
 
+    @torch.no_grad()
+    def to_merged_linear(self) -> nn.Linear:
+        merged = nn.Linear(
+            self.base.in_features,
+            self.base.out_features,
+            bias=(self.base.bias is not None),
+            device=self.base.weight.device,
+            dtype=self.base.weight.dtype,
+        )
+        delta = (self.lora_a.detach() @ self.lora_b.detach()).t() * float(self.scale)
+        merged.weight.copy_(self.base.weight.detach() + delta.to(self.base.weight.dtype))
+        if self.base.bias is not None and merged.bias is not None:
+            merged.bias.copy_(self.base.bias.detach())
+        return merged
+
 
 def apply_fp32_lora(
     model: nn.Module,
@@ -479,6 +494,23 @@ def apply_fp32_lora(
         "trainable_parameters": trainable,
         "frozen_parameters": total_params - trainable,
     }
+
+
+def merge_fp32_lora(model: nn.Module) -> int:
+    """Fold all FP32LoRALinear adapters back into standard nn.Linear layers for zero runtime overhead."""
+    merged_count = 0
+
+    def _recurse(parent: nn.Module) -> None:
+        nonlocal merged_count
+        for name, child in list(parent.named_children()):
+            if isinstance(child, FP32LoRALinear):
+                setattr(parent, name, child.to_merged_linear())
+                merged_count += 1
+            else:
+                _recurse(child)
+
+    _recurse(model)
+    return merged_count
 
 
 @torch.inference_mode()

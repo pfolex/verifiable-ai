@@ -581,6 +581,7 @@ def evaluate_public_benchmarks(
     use_sme: bool = True,
     budget_force: bool = True,
     use_int8_kv: bool = False,
+    min_sme_score: float = 0.08,
 ) -> Dict[str, Any]:
     """Evaluate trained AIX model on held-out GSM8K, MATH-500, HumanEval, MBPP, and ARC-Challenge."""
     model.eval()
@@ -610,7 +611,7 @@ def evaluate_public_benchmarks(
             p = str(it["prompt"])[:320]
             if store is not None:
                 hits = store.query(p[:120], top_k=1)
-                if hits:
+                if hits and _sme_relevance_score(p[:160], hits[0]["body"][:200]) >= float(min_sme_score):
                     p = f"[SME_SHARD_CONTEXT]\n- {hits[0]['body'][:200]}\n[/SME_SHARD_CONTEXT]\n{p}"
             prompts.append(p)
         p_ids = [tokenizer.encode(p, add_bos=True, add_eos=False)[-384:] for p in prompts]
@@ -709,6 +710,21 @@ def evaluate_public_benchmarks(
     return rep
 
 
+_SME_STOPWORDS = frozenset({"the", "and", "for", "with", "that", "this", "what", "from", "are", "was", "you", "your", "have", "has"})
+
+
+def _sme_relevance_score(query_text: str, doc_body: str) -> float:
+    """Compute stopword-filtered token overlap ratio for gating SME context injection."""
+    q_toks = {t for t in _RE_ALNUM.split(str(query_text).lower()) if len(t) >= 3 and t not in _SME_STOPWORDS}
+    d_toks = {t for t in _RE_ALNUM.split(str(doc_body).lower()) if len(t) >= 3 and t not in _SME_STOPWORDS}
+    if not q_toks or not d_toks:
+        return 0.0
+    inter = len(q_toks & d_toks)
+    if inter < 2 and len(q_toks) >= 3:
+        return 0.0
+    return float(inter) / float(min(len(q_toks), len(d_toks)))
+
+
 class _InMemorySMEIndex:
     """Fast in-memory inverted keyword index over SQLite SME shards (~450x faster than per-row SQLite queries)."""
 
@@ -730,21 +746,24 @@ class _InMemorySMEIndex:
             b = str(body)
             self.docs.append(b)
             for tok in set(_RE_ALNUM.split(b[:160].lower())):
-                if len(tok) >= 3:
+                if len(tok) >= 3 and tok not in _SME_STOPWORDS:
                     self.inv[tok].append(doc_id)
 
-    def query_top1(self, text: str) -> Optional[str]:
+    def query_top1(self, text: str, *, min_score: float = 0.08) -> Optional[str]:
         if not self.docs:
             return None
         scores: Dict[int, int] = defaultdict(int)
         for tok in _RE_ALNUM.split(str(text)[:120].lower()):
-            if len(tok) >= 3:
+            if len(tok) >= 3 and tok not in _SME_STOPWORDS:
                 for did in self.inv.get(tok, ())[:32]:
                     scores[did] += 1
         if not scores:
             return None
         best_id = max(scores, key=lambda k: scores[k])
-        return self.docs[best_id]
+        doc = self.docs[best_id]
+        if _sme_relevance_score(text, doc[:200]) < float(min_score):
+            return None
+        return doc
 
 
 def encode_multiturn_assistant_only(
@@ -1125,6 +1144,9 @@ def train_and_eval_real_corpus(
         )
 
     model_cpu = model.to("cpu") if dev != "cpu" else model
+    if eff_lora == "fp32":
+        from aix_zero.int4_quantization import merge_fp32_lora
+        merge_fp32_lora(model_cpu)
     t_eval_start = time.perf_counter()
     eval_rep: Dict[str, Any] = {"skipped": True}
     if not bool(skip_eval):
@@ -1742,3 +1764,69 @@ def run_curriculum_length_ramp(
         "stages": stages_rep,
         "checkpoint_path": str(cur_ckpt),
     }
+
+
+def run_ollama_gkd_stage(
+    student: AIXZeroModel,
+    tokenizer: AIXSubwordTokenizer,
+    prompts: Sequence[str],
+    *,
+    ollama_model: str = "deepseek-r1:1.5b",
+    max_new_tokens: int = 96,
+    lr: float = 2e-4,
+    steps: int = 8,
+    timeout_sec: int = 20,
+    seed: int = 42,
+) -> Dict[str, Any]:
+    """Query a local Ollama teacher model (when running) and distill responses into AIX student."""
+    import urllib.request
+
+    teacher_pairs: List[Tuple[List[int], List[int], List[float]]] = []
+    for p_txt in list(prompts)[: max(4, int(steps))]:
+        try:
+            req = urllib.request.Request(
+                "http://127.0.0.1:11434/api/generate",
+                data=json.dumps({
+                    "model": ollama_model,
+                    "prompt": str(p_txt),
+                    "stream": False,
+                    "options": {"num_predict": int(max_new_tokens), "temperature": 0.2},
+                }).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=int(timeout_sec)) as resp:
+                body = json.loads(resp.read().decode("utf-8"))
+            ans = str(body.get("response", "")).strip()
+            if ans:
+                x_i, y_i, w_i = encode_multiturn_assistant_only(
+                    [{"role": "user", "content": str(p_txt)}, {"role": "assistant", "content": ans}],
+                    tokenizer,
+                    enable_thinking=("<think>" in ans),
+                )
+                teacher_pairs.append((x_i, y_i, w_i))
+        except Exception:
+            continue
+
+    if not teacher_pairs:
+        return {"status": "ollama_unavailable_or_empty", "teacher_model": ollama_model, "distilled_pairs": 0, "final_loss": None}
+
+    rng = random.Random(seed)
+    device = next(student.parameters()).device
+    trainable = [p for p in student.parameters() if p.requires_grad]
+    opt = torch.optim.AdamW(trainable, lr=float(lr), weight_decay=0.01, foreach=True)
+    student.train()
+    last_loss: Optional[float] = None
+    for _ in range(max(1, int(steps))):
+        batch = rng.sample(teacher_pairs, min(2, len(teacher_pairs)))
+        w = max(len(x) for x, _, _ in batch)
+        xb = torch.tensor([x + [0] * (w - len(x)) for x, _, _ in batch], dtype=torch.long, device=device)
+        yb = torch.tensor([y + [0] * (w - len(y)) for _, y, _ in batch], dtype=torch.long, device=device)
+        wb = torch.tensor([tw + [0.0] * (w - len(tw)) for _, _, tw in batch], dtype=torch.float32, device=device)
+        opt.zero_grad(set_to_none=True)
+        loss = student(xb, labels=yb, token_weights=wb)["loss"]
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(trainable, 1.0)
+        opt.step()
+        last_loss = round(float(loss.detach().item()), 6)
+    return {"status": "ok", "teacher_model": ollama_model, "distilled_pairs": len(teacher_pairs), "final_loss": last_loss}
