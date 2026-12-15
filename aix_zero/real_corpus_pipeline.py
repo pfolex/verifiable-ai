@@ -2044,6 +2044,7 @@ def cache_ollama_gkd_corpus(
                 data=json.dumps({
                     "model": ollama_model,
                     "prompt": str(p_txt),
+                    "think": False,
                     "stream": False,
                     "options": {"num_predict": int(max_new_tokens), "temperature": 0.2},
                 }).encode("utf-8"),
@@ -2053,6 +2054,11 @@ def cache_ollama_gkd_corpus(
             with urllib.request.urlopen(req, timeout=int(timeout_sec)) as resp:
                 body = json.loads(resp.read().decode("utf-8"))
             ans = str(body.get("response", "")).strip()
+            th = str(body.get("thinking", "")).strip()
+            if not ans and th:
+                ans = f"<think>{th}</think>"
+            elif ans and th and "<think>" not in ans:
+                ans = f"<think>{th}</think><ans>{ans}</ans>"
             if ans:
                 cached_rows.append({"prompt": str(p_txt), "response": ans, "model": ollama_model})
         except Exception:
@@ -2105,6 +2111,7 @@ def run_ollama_gkd_stage(
                     data=json.dumps({
                         "model": ollama_model,
                         "prompt": str(p_txt),
+                        "think": False,
                         "stream": False,
                         "options": {"num_predict": int(max_new_tokens), "temperature": 0.2},
                     }).encode("utf-8"),
@@ -2114,6 +2121,11 @@ def run_ollama_gkd_stage(
                 with urllib.request.urlopen(req, timeout=int(timeout_sec)) as resp:
                     body = json.loads(resp.read().decode("utf-8"))
                 ans = str(body.get("response", "")).strip()
+                th = str(body.get("thinking", "")).strip()
+                if not ans and th:
+                    ans = f"<think>{th}</think>"
+                elif ans and th and "<think>" not in ans:
+                    ans = f"<think>{th}</think><ans>{ans}</ans>"
                 if ans:
                     x_i, y_i, w_i = encode_multiturn_assistant_only(
                         [{"role": "user", "content": str(p_txt)}, {"role": "assistant", "content": ans}],
@@ -2420,3 +2432,56 @@ def train_vapo_prm_rlvr(
         opt.step()
         last_loss = round(float(tot.detach().item()), 6)
     return {"algorithm": "vapo_prm_rlvr", "samples": len(samples), "steps": int(steps), "final_loss": last_loss}
+
+
+def compress_equation_cot(completion: str) -> str:
+    """Compress verbose math <think> prose to dense equation lines for Symbolic ALU alignment."""
+    s = str(completion)
+    m_th = re.search(r"<think>(.*?)</think>", s, re.DOTALL)
+    m_ans = re.search(r"<ans>(.*?)</ans>", s, re.DOTALL)
+    if not m_th or not m_ans:
+        return s
+    th_body = m_th.group(1)
+    ans_body = m_ans.group(1).strip()
+    eq_parts = re.findall(r"([0-9.\(\)\s+\-*/^]+=[^;\n.]+)", th_body)
+    if eq_parts:
+        compact_th = "; ".join(p.strip() for p in eq_parts[:5])
+    else:
+        lines = [ln.strip() for ln in re.split(r"[\n.;]+", th_body) if any(op in ln for op in ("=", "+", "-", "*", "/"))]
+        compact_th = "; ".join(lines[:4]) if lines else th_body.strip()[:120]
+    return f"<think>{compact_th}</think><ans>{ans_body}</ans>"
+
+
+def build_high_signal_sft_rows(
+    corpus_jsonl: Path,
+    *,
+    max_rows: int = 1200,
+) -> List[Dict[str, Any]]:
+    """Build equation-compressed math + AST-verified Python + clean ScienceQA/ARC SFT rows."""
+    import ast as _ast
+
+    out: List[Dict[str, Any]] = []
+    with Path(corpus_jsonl).open("r", encoding="utf-8") as fh:
+        for ln in fh:
+            d = json.loads(ln)
+            src = str(d.get("source", "")).lower()
+            p_txt = str(d.get("prompt", "")).strip()
+            c_txt = str(d.get("completion", "")).strip()
+            if not p_txt or not c_txt or len(p_txt) + len(c_txt) > 950:
+                continue
+            if any(k in src for k in ("gsm8k", "numina", "openr1")):
+                c_comp = compress_equation_cot(c_txt)
+                out.append({"prompt": p_txt, "completion": c_comp, "source": src, "discipline": "math"})
+            elif any(k in src for k in ("kodcode", "opencode")):
+                ans_code = _extract_ans(c_txt) if "<ans>" in c_txt else ""
+                if ans_code:
+                    try:
+                        _ast.parse(ans_code, mode="exec")
+                        out.append({"prompt": p_txt, "completion": c_txt, "source": src, "discipline": "code"})
+                    except Exception:
+                        continue
+            elif any(k in src for k in ("scienceqa", "ai2_arc")):
+                out.append({"prompt": p_txt, "completion": c_txt, "source": src, "discipline": "arc"})
+            if len(out) >= int(max_rows):
+                break
+    return out

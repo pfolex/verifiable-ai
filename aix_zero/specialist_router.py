@@ -240,6 +240,7 @@ class SpecialistRuntime:
                     {
                         "model": self.ollama_model,
                         "prompt": prompt,
+                        "think": False,
                         "stream": False,
                         "options": {"num_predict": int(max_tokens), "temperature": 0.0},
                     }
