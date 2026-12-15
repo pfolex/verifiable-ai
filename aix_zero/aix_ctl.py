@@ -438,6 +438,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_rcp.add_argument("--use-int8-kv", action="store_true")
     p_rcp.add_argument("--no-pack", action="store_true")
     p_rcp.add_argument("--use-mla", action="store_true", help="Enable Multi-Head Latent Attention (MLA)")
+    p_rcp.add_argument("--use-hybrid-deltanet", action="store_true", help="Enable 3:1 GatedDeltaNet + Attention hybrid (#643)")
     p_rcp.add_argument("--rope-scaling", choices=["none", "ntk", "linear", "yarn"], default="ntk")
     p_rcp.add_argument("--num-workers", type=int, default=0, help="DataLoader worker processes (>0 enables PackedCorpusDataset DataLoader)")
     p_rcp.add_argument("--atlas-mix", type=float, default=0.25)
@@ -2110,6 +2111,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 use_dataloader=(int(getattr(args, "num_workers", 0)) > 0),
                 num_workers=int(getattr(args, "num_workers", 0)),
                 use_mla=bool(getattr(args, "use_mla", False)),
+                use_hybrid_deltanet=bool(getattr(args, "use_hybrid_deltanet", False)),
                 rope_scaling_type=str(getattr(args, "rope_scaling", "ntk")),
                 rlvr_steps=int(args.rlvr_steps),
                 resume_checkpoint=args.resume_checkpoint,

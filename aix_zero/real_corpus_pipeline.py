@@ -610,13 +610,43 @@ def evaluate_public_benchmarks(
             return bool(pred_str) and pred_str.strip().upper() == str(item_obj["gold"]).strip().upper()
         if not pred_str:
             return False
+        if bench_name == "humaneval":
+            entry = str(item_obj.get("entry_point", "")).strip()
+            test_src = str(item_obj.get("test", "")).strip()
+            if not entry or not test_src:
+                return False
+            if f"def {entry}" in pred_str:
+                prog = pred_str
+            else:
+                body_lines = [("    " + ln if ln.strip() and not ln.startswith((" ", "\t")) else ln) for ln in pred_str.splitlines()]
+                prog = str(item_obj.get("prompt", "")).rstrip() + "\n" + "\n".join(body_lines)
+            full_code = f"{prog}\n\n{test_src}\n\ncheck({entry})\n"
+            try:
+                _ast.parse(full_code, mode="exec")
+            except Exception:
+                return False
+            ck = (id(item_obj), pred_str)
+            if ck not in code_exec_cache:
+                import subprocess
+                import sys
+
+                try:
+                    proc = subprocess.run([sys.executable, "-I", "-c", full_code], capture_output=True, text=True, timeout=3)
+                    code_exec_cache[ck] = proc.returncode == 0
+                except Exception:
+                    code_exec_cache[ck] = False
+            return code_exec_cache[ck]
+
+        tests = item_obj.get("test_list", ())[:1]
+        if not tests:
+            return False
         try:
             _ast.parse(pred_str, mode="exec")
         except Exception:
             return False
         ck = (id(item_obj), pred_str)
         if ck not in code_exec_cache:
-            code_exec_cache[ck] = bool(verify_python_code_execution(pred_str, item_obj.get("test_list", ())[:1]))
+            code_exec_cache[ck] = bool(verify_python_code_execution(pred_str, tests))
         return code_exec_cache[ck]
 
     for name, items in eval_bench.items():
@@ -716,7 +746,16 @@ def evaluate_public_benchmarks(
             res, past_kv = model.forward_step_cached(step_t, past_key_values=kv_in)
             if bool(use_int8_kv):
                 past_kv = quantize_past_kv_int8(past_kv)
-            cand_ids = _sample_step(res["logits"][:, -1, :])
+            step_l = res["logits"][:, -1, :].clone()
+            # Apply no_repeat_ngram_size=3 to prevent degenerate loops
+            for r_i in range(B_all):
+                if not finished[r_i] and len(gen_seqs[r_i]) >= 2:
+                    ng_p = (gen_seqs[r_i][-2], gen_seqs[r_i][-1])
+                    seq_r = gen_seqs[r_i]
+                    for j_i in range(len(seq_r) - 2):
+                        if seq_r[j_i] == ng_p[0] and seq_r[j_i + 1] == ng_p[1]:
+                            step_l[r_i, seq_r[j_i + 2]] = -1e9
+            cand_ids = _sample_step(step_l)
             new_next: List[int] = []
             for i, tid in enumerate(cand_ids):
                 if finished[i]:
@@ -1009,7 +1048,7 @@ def train_and_eval_real_corpus(
     payload_weight: float = 2.5,
     ans_weight: float = 3.5,
     sme_inject_prob: float = 0.5,
-    atlas_mix_ratio: float = 0.25,
+    atlas_mix_ratio: float = 0.03,
     pack_sequences: bool = True,
     curriculum_ramp: bool = True,
     use_int4_lora: bool = False,
@@ -1022,6 +1061,7 @@ def train_and_eval_real_corpus(
     use_dataloader: bool = False,
     num_workers: int = 0,
     use_mla: bool = False,
+    use_hybrid_deltanet: bool = False,
     rope_scaling_type: str = "ntk",
     domain_weights: Optional[Dict[str, float]] = None,
     resume_checkpoint: Optional[Path] = None,
@@ -1052,6 +1092,7 @@ def train_and_eval_real_corpus(
         cfg = build_scaled_30m_config(tok.vocab_size, max_seq_len=m_seq)
     cfg.use_vocab_copy_head = True
     cfg.use_mla = bool(use_mla)
+    cfg.use_hybrid_deltanet = bool(use_hybrid_deltanet)
     cfg.rope_scaling_type = str(rope_scaling_type)
     dev = _resolve_train_device(device)
     model = AIXZeroModel(cfg).to(dev)
@@ -1103,7 +1144,13 @@ def train_and_eval_real_corpus(
         rows = weighted_rows
         if float(atlas_mix_ratio) > 0.0:
             n_atlas = max(1, int(len(rows) * float(atlas_mix_ratio)))
-            rows = rows + build_expertise_atlas_rows("train", count=n_atlas, seed=202)
+            raw_atlas = build_expertise_atlas_rows("train", count=n_atlas * 2, seed=202)
+            clean_atlas = [
+                ar for ar in raw_atlas
+                if "<ans>proof</ans>" not in str(ar.get("completion", ""))
+                and "Evaluating options gives" not in str(ar.get("completion", ""))
+            ][:n_atlas]
+            rows = rows + clean_atlas
             rng.shuffle(rows)
 
         sme_idx = _InMemorySMEIndex(sme_db_path) if Path(sme_db_path).exists() else None

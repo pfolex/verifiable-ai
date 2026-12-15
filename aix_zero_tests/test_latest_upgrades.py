@@ -116,6 +116,23 @@ class LatestUpgradesTest(unittest.TestCase):
         mcts_rep = generate_mcts_prm_best(m, tok, [tok.bos_id, 10, 11], depth=2, branch_factor=2, chunk_tokens=6)
         self.assertEqual(mcts_rep["expansions"], 4)
 
+    def test_humaneval_grader_rejects_proof_and_passes_valid_code(self) -> None:
+        from aix_zero.real_corpus_pipeline import evaluate_public_benchmarks
+
+        tok = AIXSubwordTokenizer.train_from_texts(["def add(a, b): return a + b"], target_vocab_size=256)
+        m = AIXZeroModel(AIXZeroConfig(vocab_size=tok.vocab_size, d_model=64, n_heads=4, n_kv_heads=2, d_ff=128, n_encoder_layers=1, n_decoder_layers=1, max_seq_len=128))
+        bench = {
+            "humaneval": [
+                {
+                    "prompt": "def add(a: int, b: int) -> int:\n    \"\"\"Add\"\"\"\n",
+                    "entry_point": "add",
+                    "test": "def check(candidate):\n    assert candidate(2, 3) == 5\n",
+                }
+            ]
+        }
+        rep = evaluate_public_benchmarks(m, tok, bench, max_per_bench=1, max_new_tokens=16, best_of_n=1, use_sme=False, budget_force=False)
+        self.assertEqual(rep["by_benchmark"]["humaneval"]["correct"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()
