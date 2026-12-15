@@ -480,6 +480,18 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_tr.add_argument("--tier", choices=["8m", "37m", "100m_moe"], default="37m")
     p_tr.add_argument("--steps", type=int, default=120)
     p_tr.add_argument("--extra-args", nargs=argparse.REMAINDER, default=[])
+
+    p_sp = sub.add_parser("specialist", help="Run Specialist-Mode AIX Router (programmer/finance/math_science/auto)")
+    p_sp.add_argument("--prompt", required=True)
+    p_sp.add_argument("--mode", choices=["auto", "programmer", "finance", "math_science", "general"], default="auto")
+    p_sp.add_argument("--backend", choices=["aix", "ollama"], default="aix")
+    p_sp.add_argument("--ollama-model", default="deepseek-r1:1.5b")
+    p_sp.add_argument("--checkpoint", type=Path, default=None)
+
+    p_sb = sub.add_parser("specialist-bench", help="Run 3-arm Programmer Specialist benchmark (base+tools vs specialist+SME+tools vs reference)")
+    p_sb.add_argument("--backend", choices=["aix", "ollama"], default="aix")
+    p_sb.add_argument("--ollama-model", default="deepseek-r1:1.5b")
+    p_sb.add_argument("--checkpoint", type=Path, default=None)
     p_resume.add_argument("--clear-only", action="store_true", help="Clear pause without launching a daemon")
     args = parser.parse_args(argv)
     if args.command in ("checkpoint", "checkpoint-resume", "checkpoint-verify"):
@@ -2138,6 +2150,27 @@ def main(argv: Optional[List[str]] = None) -> int:
             *list(args.extra_args or ()),
         ]
         return subprocess.call(cmd)
+
+    if args.command in ("specialist", "specialist-bench"):
+        from aix_zero.backend_interface import AIXZeroBackendAdapter
+        from aix_zero.specialist_router import SpecialistRuntime, benchmark_programmer_three_arms
+
+        adapter = None
+        if str(args.backend) == "aix":
+            ckpt_p = Path(args.checkpoint) if getattr(args, "checkpoint", None) else (ctrl.state_dir / "real_corpus_ckpt" / "aix_zero_8m_iter7_merged.safetensors")
+            adapter = AIXZeroBackendAdapter(ckpt_p if ckpt_p.is_file() else None)
+        if args.command == "specialist":
+            rt = SpecialistRuntime(Path.cwd(), adapter=adapter, ollama_model=str(args.ollama_model))
+            rep = rt.run(str(args.prompt), explicit_mode=str(args.mode), backend=str(args.backend))
+        else:
+            rep = benchmark_programmer_three_arms(
+                Path.cwd(),
+                adapter=adapter,
+                backend=str(args.backend),
+                ollama_model=str(args.ollama_model),
+            )
+        print(json.dumps(rep, indent=2))
+        return 0
 
     return 1
 
