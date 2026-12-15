@@ -16,6 +16,7 @@ Core architectural modules:
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple
@@ -103,16 +104,29 @@ class RotaryEmbedding(nn.Module):
                 theta_eff = self.theta * (self.scaling_factor ** (self.head_dim / denom))
             elif self.scaling_type == "linear":
                 pos_scale = self.scaling_factor
-            elif self.scaling_type != "none":
+            elif self.scaling_type not in ("none", "yarn"):
                 raise ValueError(f"Unsupported rope_scaling_type={self.scaling_type!r}")
         self._pos_scale = float(pos_scale)
-        inv_freq = 1.0 / (theta_eff ** (torch.arange(0, self.head_dim, 2, dtype=torch.float32) / self.head_dim))
+        self._mscale = 1.0
+        if self.scaling_factor > 1.0 and self.scaling_type == "yarn":
+            base_inv = 1.0 / (theta_eff ** (torch.arange(0, self.head_dim, 2, dtype=torch.float32) / self.head_dim))
+            wavelen = 2.0 * math.pi / base_inv
+            orig_max = max(128.0, float(self.max_seq_len) / self.scaling_factor)
+            low_w = orig_max / 32.0
+            high_w = orig_max / 1.0
+            ramp = torch.clamp((wavelen - low_w) / max(1e-6, high_w - low_w), 0.0, 1.0)
+            inv_freq = (1.0 - ramp) * base_inv + ramp * (base_inv / self.scaling_factor)
+            self._mscale = 0.1 * math.log(self.scaling_factor) + 1.0
+        else:
+            if self.scaling_factor > 1.0 and self.scaling_type not in ("ntk", "linear", "none"):
+                raise ValueError(f"Unsupported rope_scaling_type={self.scaling_type!r}")
+            inv_freq = 1.0 / (theta_eff ** (torch.arange(0, self.head_dim, 2, dtype=torch.float32) / self.head_dim))
         self.register_buffer("inv_freq", inv_freq, persistent=False)
         cache_len = max(1, min(self.max_seq_len, 4096))
         t = torch.arange(cache_len, dtype=torch.float32) / self._pos_scale
         freqs = torch.outer(t, inv_freq)
-        self.register_buffer("cos_cached", torch.cos(freqs), persistent=False)
-        self.register_buffer("sin_cached", torch.sin(freqs), persistent=False)
+        self.register_buffer("cos_cached", torch.cos(freqs) * self._mscale, persistent=False)
+        self.register_buffer("sin_cached", torch.sin(freqs) * self._mscale, persistent=False)
 
     def apply_rotary(self, x: torch.Tensor, offset: int = 0) -> torch.Tensor:
         seq_len = x.shape[2]
@@ -123,8 +137,8 @@ class RotaryEmbedding(nn.Module):
         else:
             t = torch.arange(int(offset), total_len, dtype=torch.float32, device=self.inv_freq.device) / self._pos_scale
             freqs = torch.outer(t, self.inv_freq)
-            cos_slice = torch.cos(freqs)
-            sin_slice = torch.sin(freqs)
+            cos_slice = torch.cos(freqs) * self._mscale
+            sin_slice = torch.sin(freqs) * self._mscale
         half = x.shape[-1] // 2
         cos = cos_slice.to(device=x.device).unsqueeze(0).unsqueeze(0)
         sin = sin_slice.to(device=x.device).unsqueeze(0).unsqueeze(0)
@@ -329,6 +343,52 @@ def compile_aix_model(model: nn.Module, *, mode: str = "reduce-overhead") -> nn.
         return torch.compile(model, mode=mode)
     except Exception:
         return model
+
+
+class PrefixKVCache:
+    """LRU Radix-style Prefix KV Cache for shared RAG / system / multi-turn prompt prefixes."""
+
+    def __init__(self, max_entries: int = 32) -> None:
+        self.max_entries = max(1, int(max_entries))
+        self._entries: Dict[Tuple[int, ...], Tuple[Any, torch.Tensor]] = {}
+        self.hits = 0
+        self.misses = 0
+        self.saved_prefill_tokens = 0
+
+    def lookup(self, prompt_ids: Sequence[int]) -> Tuple[int, Any, Optional[torch.Tensor]]:
+        key_full = tuple(int(t) for t in prompt_ids)
+        if key_full in self._entries:
+            val = self._entries.pop(key_full)
+            self._entries[key_full] = val
+            self.hits += 1
+            self.saved_prefill_tokens += len(key_full)
+            return len(key_full), val[0], val[1]
+        best_k = 0
+        best_key: Optional[Tuple[int, ...]] = None
+        for cached_key in self._entries:
+            k = len(cached_key)
+            if k < len(key_full) and k > best_k and key_full[:k] == cached_key:
+                best_k = k
+                best_key = cached_key
+        if best_key is not None:
+            val = self._entries.pop(best_key)
+            self._entries[best_key] = val
+            self.hits += 1
+            self.saved_prefill_tokens += best_k
+            return best_k, val[0], None
+        self.misses += 1
+        return 0, None, None
+
+    def store(self, prompt_ids: Sequence[int], past_kv: Any, last_logits: torch.Tensor) -> None:
+        key = tuple(int(t) for t in prompt_ids)
+        if not key:
+            return
+        if key in self._entries:
+            self._entries.pop(key)
+        elif len(self._entries) >= self.max_entries:
+            oldest = next(iter(self._entries))
+            self._entries.pop(oldest)
+        self._entries[key] = (past_kv, last_logits.detach())
 
 
 class PromptPointerAttention(nn.Module):
@@ -1302,6 +1362,7 @@ class AIXZeroModel(nn.Module):
         }
         return {
             "logits": logits,
+            "hidden_states": h_norm,
             "value_pred": value_pred,
             "ponder_depth": ponder_depth,
             "moe_aux_loss": moe_aux_loss,
@@ -1561,6 +1622,7 @@ class AIXZeroModel(nn.Module):
         max_new_tokens: int = 16,
         eos_id: int = 2,
         use_int8_kv: bool = False,
+        prefix_cache: Optional[PrefixKVCache] = None,
     ) -> List[List[int]]:
         """Generate tokens for `B` prompts in parallel with shared KV-cached forward steps (#705)."""
         self.eval()
@@ -1578,10 +1640,26 @@ class AIXZeroModel(nn.Module):
         if use_int8_kv:
             from aix_zero.decoding_stages import dequantize_past_kv_int8, quantize_past_kv_int8
 
-        res, past_kv = self.forward_step_cached(prompt_t)
+        cached_k = 0
+        cached_kv: Any = None
+        cached_logits: Optional[torch.Tensor] = None
+        if prefix_cache is not None and len(prompt_batch) == 1:
+            cached_k, cached_kv, cached_logits = prefix_cache.lookup(prompt_batch[0])
+        if cached_k == len(prompt_batch[0]) and cached_logits is not None and len(prompt_batch) == 1:
+            past_kv = cached_kv
+            step_logits = cached_logits[:, -1, :]
+        elif cached_k > 0 and len(prompt_batch) == 1:
+            res, past_kv = self.forward_step_cached(prompt_t[:, cached_k:], past_key_values=cached_kv)
+            step_logits = res["logits"][:, -1, :]
+            if prefix_cache is not None:
+                prefix_cache.store(prompt_batch[0], past_kv, res["logits"][:, -1:, :])
+        else:
+            res, past_kv = self.forward_step_cached(prompt_t)
+            step_logits = res["logits"][:, -1, :]
+            if prefix_cache is not None and len(prompt_batch) == 1:
+                prefix_cache.store(prompt_batch[0], past_kv, res["logits"][:, -1:, :])
         if use_int8_kv:
             past_kv = quantize_past_kv_int8(past_kv)
-        step_logits = res["logits"][:, -1, :]
         finished = [False] * len(seqs)
         next_ids = torch.argmax(step_logits, dim=-1).tolist()
         for i, tid in enumerate(next_ids):
@@ -1646,6 +1724,7 @@ class AIXZeroModel(nn.Module):
         device = next(self.parameters()).device
         res, past_kv = self.forward_step_cached(torch.tensor([ids], dtype=torch.long, device=device))
         nxt = int(torch.argmax(res["logits"][:, -1, :]).item())
+        last_h = res["hidden_states"][:, -1:, :]
         gen: List[int] = [nxt]
         drafted = 0
         accepted = 0
@@ -1655,9 +1734,22 @@ class AIXZeroModel(nn.Module):
 
         while len(gen) < int(max_new_tokens):
             full_seq = ids + gen
-            # Prompt-suffix 2-gram lookahead draft
             draft: List[int] = []
-            if len(full_seq) >= 2 and int(gamma) > 0:
+            # 1. Learned SequentialMTPHead speculative draft (t+2 .. t+1+gamma)
+            if self.mtp_head is not None and int(gamma) > 0 and last_h is not None:
+                cur_h = last_h
+                cur_tok = nxt
+                for _ in range(int(gamma)):
+                    emb_cur = self.token_emb(torch.tensor([[cur_tok]], dtype=torch.long, device=device))
+                    cur_h = self.mtp_head(cur_h, emb_cur)
+                    d_logits = self.lm_head(cur_h)
+                    d_tok = int(torch.argmax(d_logits[:, -1, :]).item())
+                    draft.append(d_tok)
+                    if d_tok == int(eos_id):
+                        break
+                    cur_tok = d_tok
+            # 2. Fallback to prompt-suffix 2-gram lookahead draft
+            if not draft and len(full_seq) >= 2 and int(gamma) > 0:
                 anchor = full_seq[-1]
                 for pos in range(len(full_seq) - 2, -1, -1):
                     if full_seq[pos] == anchor:
@@ -1669,6 +1761,7 @@ class AIXZeroModel(nn.Module):
                 step_t = torch.tensor([[nxt]], dtype=torch.long, device=device)
                 res, past_kv = self.forward_step_cached(step_t, past_key_values=past_kv)
                 fwd_calls += 1
+                last_h = res["hidden_states"][:, -1:, :]
                 nxt = int(torch.argmax(res["logits"][:, -1, :]).item())
                 gen.append(nxt)
                 if nxt == int(eos_id):
@@ -1732,6 +1825,8 @@ class AIXZeroModel(nn.Module):
                 break
             keep_len = cur_kv_len + 1 + n_acc
             past_kv = _slice_kv(new_kv, keep_len)
+            h_idx = min(n_acc, int(res_v["hidden_states"].shape[1]) - 1)
+            last_h = res_v["hidden_states"][:, h_idx : h_idx + 1, :]
             nxt = gen[-1]
         return gen[: int(max_new_tokens)], {"drafted": drafted, "accepted": accepted, "forward_calls": fwd_calls}
 

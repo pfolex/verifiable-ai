@@ -329,16 +329,30 @@ class AIXZeroBackendAdapter(ModelBackendAdapter):
 
         device = next(self.model.parameters()).device
         self.model.eval()
+        if not hasattr(self, "_prefix_cache"):
+            from aix_zero.architecture import PrefixKVCache
+            self._prefix_cache = PrefixKVCache(max_entries=16)
         if bool(use_int8_kv):
             from aix_zero.decoding_stages import dequantize_past_kv_int8, quantize_past_kv_int8
         with torch.no_grad():
             prompt_t = torch.tensor([p_ids], dtype=torch.long, device=device)
-            res, past_kv = self.model.forward_step_cached(prompt_t)
+            cached_k, cached_kv, cached_logits = (0, None, None) if bool(use_int8_kv) else self._prefix_cache.lookup(p_ids)
+            if cached_k == len(p_ids) and cached_logits is not None:
+                past_kv = cached_kv
+                logits = cached_logits[0, -1, :].clone()
+            elif cached_k > 0:
+                res, past_kv = self.model.forward_step_cached(prompt_t[:, cached_k:], past_key_values=cached_kv)
+                self._prefix_cache.store(p_ids, past_kv, res["logits"][:, -1:, :])
+                logits = res["logits"][0, -1, :].clone()
+            else:
+                res, past_kv = self.model.forward_step_cached(prompt_t)
+                if not bool(use_int8_kv):
+                    self._prefix_cache.store(p_ids, past_kv, res["logits"][:, -1:, :])
+                logits = res["logits"][0, -1, :].clone()
             if bool(use_int8_kv):
                 past_kv = quantize_past_kv_int8(past_kv)
             gen_ids: List[int] = []
             eos_id = int(self.tokenizer.eos_id)
-            logits = res["logits"][0, -1, :].clone()
             for step_i in range(max(1, int(max_new_tokens))):
                 if float(repetition_penalty) > 1.0 and gen_ids:
                     for seen_id in set(gen_ids[-48:]):
@@ -389,6 +403,15 @@ class AIXZeroBackendAdapter(ModelBackendAdapter):
             reply = reply.replace(sp, "")
         reply_s = reply.strip()
         tool_res = self._execute_sandboxed_tool(reply_s) if (bool(enable_tools) and reply_s.startswith("{")) else None
+        if tool_res is not None and any(err in tool_res for err in ("SyntaxError", "AssertionError", "Traceback", "Error:")):
+            retry_prompt = (p_ids + self.tokenizer.encode(f"\n{reply_s}\n[TOOL_ERROR]{tool_res}[/TOOL_ERROR]\nFix and retry:", add_bos=False, add_eos=False))[-max_ctx:]
+            retry_ids = self.model.generate_batch_greedy([retry_prompt], eos_id=eos_id, max_new_tokens=min(96, int(max_new_tokens)))[0]
+            retry_txt = self.tokenizer.decode(retry_ids, skip_special=True).strip()
+            if retry_txt.startswith("{"):
+                retry_res = self._execute_sandboxed_tool(retry_txt)
+                if retry_res is not None:
+                    reply_s = retry_txt
+                    tool_res = retry_res
         out_d: Dict[str, Any] = {"reply": reply_s, "thinking": thinking, "completion": comp}
         if tool_res is not None:
             out_d["tool_result"] = tool_res

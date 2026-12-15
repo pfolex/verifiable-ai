@@ -871,6 +871,9 @@ def train_and_eval_real_corpus(
     mtp_weight: float = 0.05,
     optimizer_name: str = "adamw",
     use_dataloader: bool = False,
+    num_workers: int = 0,
+    use_mla: bool = False,
+    rope_scaling_type: str = "ntk",
     domain_weights: Optional[Dict[str, float]] = None,
     resume_checkpoint: Optional[Path] = None,
     output_ckpt: Optional[Path] = None,
@@ -899,6 +902,8 @@ def train_and_eval_real_corpus(
     else:
         cfg = build_scaled_30m_config(tok.vocab_size, max_seq_len=m_seq)
     cfg.use_vocab_copy_head = True
+    cfg.use_mla = bool(use_mla)
+    cfg.rope_scaling_type = str(rope_scaling_type)
     dev = _resolve_train_device(device)
     model = AIXZeroModel(cfg).to(dev)
     model.set_expert_dispatch("sparse")
@@ -1293,9 +1298,13 @@ def run_real_corpus_rlvr(
     lr: float = 2e-4,
     steps: int = 16,
     kl_beta: float = 0.05,
+    dapo: bool = True,
+    clip_low: float = 0.2,
+    clip_high: float = 0.28,
+    dynamic_sampling: bool = True,
     seed: int = 42,
 ) -> Dict[str, Any]:
-    """Dr.GRPO group-advantage RLVR with KL anchor tracking format validity separately from correctness (#901)."""
+    """DAPO + Dr.GRPO group-advantage RLVR with decoupled asymmetric Clip-Higher and dynamic sampling (#901)."""
     rng = random.Random(seed)
     torch.manual_seed(seed)
     device = next(model.parameters()).device
@@ -1303,7 +1312,9 @@ def run_real_corpus_rlvr(
     format_valid_n = 0
     correct_n = 0
     total_rollouts = 0
+    skipped_zero_var_groups = 0
     grpo_pairs: List[Tuple[List[int], List[int], float]] = []
+    fallback_positive_pairs: List[Tuple[List[int], List[int], float]] = []
 
     for r in rows:
         p_txt = str(r["prompt"])
@@ -1349,18 +1360,31 @@ def run_real_corpus_rlvr(
             if c_ids:
                 group_cands.append((p_ids + c_ids, [0] * len(p_ids) + c_ids, float(out["reward"])))
         if group_cands:
-            mean_r = sum(c[2] for c in group_cands) / float(len(group_cands))
-            for x_ids, y_ids, rw in group_cands:
-                adv = rw - mean_r
-                if abs(adv) > 1e-6 or rw > 0.0:
-                    grpo_pairs.append((x_ids, y_ids, adv if abs(adv) > 1e-6 else 0.25 * rw))
+            rws = [c[2] for c in group_cands]
+            mean_r = sum(rws) / float(len(group_cands))
+            has_variance = (max(rws) - min(rws)) > 1e-6
+            if dapo and dynamic_sampling and not has_variance:
+                skipped_zero_var_groups += 1
+                for x_ids, y_ids, rw in group_cands:
+                    if rw > 0.0:
+                        fallback_positive_pairs.append((x_ids, y_ids, 0.25 * rw))
+            else:
+                for x_ids, y_ids, rw in group_cands:
+                    adv = rw - mean_r
+                    if abs(adv) > 1e-6 or rw > 0.0:
+                        grpo_pairs.append((x_ids, y_ids, adv if abs(adv) > 1e-6 else 0.25 * rw))
 
+    if not grpo_pairs and fallback_positive_pairs:
+        grpo_pairs = fallback_positive_pairs
+
+    alg_name = "dapo_dr_grpo_kl" if dapo else "dr_grpo_kl"
     if not grpo_pairs:
         return {
-            "algorithm": "dr_grpo_kl",
+            "algorithm": alg_name,
             "total_rollouts": total_rollouts,
             "format_valid": format_valid_n,
             "correct": correct_n,
+            "skipped_zero_var_groups": skipped_zero_var_groups,
             "verified_traces": 0,
             "distill_steps": 0,
             "final_loss": None,
@@ -1369,10 +1393,11 @@ def run_real_corpus_rlvr(
     trainable = [p for p in model.parameters() if p.requires_grad]
     if not trainable:
         return {
-            "algorithm": "dr_grpo_kl",
+            "algorithm": alg_name,
             "total_rollouts": total_rollouts,
             "format_valid": format_valid_n,
             "correct": correct_n,
+            "skipped_zero_var_groups": skipped_zero_var_groups,
             "verified_traces": len(grpo_pairs),
             "distill_steps": 0,
             "final_loss": None,
@@ -1407,17 +1432,24 @@ def run_real_corpus_rlvr(
             mask = (tgt != 0).float()
             cur_lp = (lp * mask).sum() / mask.sum().clamp_min(1.0)
             kl_pen = float(kl_beta) * (cur_lp - ref_lp) ** 2
-            pg_loss = (-float(adv) * cur_lp + kl_pen) / float(len(batch))
+            if dapo:
+                ratio = torch.exp((cur_lp - ref_lp).clamp(-10.0, 10.0))
+                clipped_ratio = torch.clamp(ratio, 1.0 - float(clip_low), 1.0 + float(clip_high))
+                surr = -torch.minimum(ratio * float(adv), clipped_ratio * float(adv))
+                pg_loss = (surr + kl_pen) / float(len(batch))
+            else:
+                pg_loss = (-float(adv) * cur_lp + kl_pen) / float(len(batch))
             total_loss = total_loss + pg_loss
         total_loss.backward()
         torch.nn.utils.clip_grad_norm_(trainable, 1.0)
         opt.step()
         last_loss = round(float(total_loss.detach().item()), 6)
     return {
-        "algorithm": "dr_grpo_kl",
+        "algorithm": alg_name,
         "total_rollouts": total_rollouts,
         "format_valid": format_valid_n,
         "correct": correct_n,
+        "skipped_zero_var_groups": skipped_zero_var_groups,
         "verified_traces": len(grpo_pairs),
         "distill_steps": int(steps),
         "final_loss": last_loss,

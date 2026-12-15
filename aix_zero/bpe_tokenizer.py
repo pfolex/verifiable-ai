@@ -51,6 +51,21 @@ class AIXSubwordTokenizer:
         self.vocab_sha256: str = hashlib.sha256(
             json.dumps({"vocab": self.id_to_token, "merges": self.merges}, ensure_ascii=True).encode("utf-8")
         ).hexdigest()
+        self._rust_tok = self._build_rust_tokenizer()
+
+    def _build_rust_tokenizer(self):
+        try:
+            from tokenizers import Regex, Tokenizer
+            from tokenizers.models import BPE
+            from tokenizers.pre_tokenizers import Split
+
+            rt = Tokenizer(BPE(vocab=self.token_to_id, merges=self.merges, unk_token="<unk>"))
+            if not self._has_ws_merges:
+                rt.pre_tokenizer = Split(Regex(r"\S+|\s+"), behavior="isolated")
+            rt.add_special_tokens([t for t in SPECIAL_TOKENS if t != "<unk>"])
+            return rt
+        except Exception:
+            return None
 
     def prefix_sha256(self, prefix_len: int) -> str:
         sub = self.id_to_token[: int(prefix_len)]
@@ -238,17 +253,38 @@ class AIXSubwordTokenizer:
         ids: List[int] = [self.bos_id] if add_bos else []
         s = str(text)
         if s:
-            for part in _SPECIAL_SPLIT_RE.split(s):
-                if not part:
-                    continue
-                sp_id = self.token_to_id.get(part) if part.startswith("<") and part.endswith(">") else None
-                if sp_id is not None and part in ("<think>", "</think>", "<ans>", "</ans>", "<pad>", "<bos>", "<eos>"):
-                    ids.append(sp_id)
-                else:
-                    ids.extend(self._encode_plain(part))
+            if self._rust_tok is not None:
+                ids.extend(self._rust_tok.encode(s, add_special_tokens=True).ids)
+            else:
+                for part in _SPECIAL_SPLIT_RE.split(s):
+                    if not part:
+                        continue
+                    sp_id = self.token_to_id.get(part) if part.startswith("<") and part.endswith(">") else None
+                    if sp_id is not None and part in ("<think>", "</think>", "<ans>", "</ans>", "<pad>", "<bos>", "<eos>"):
+                        ids.append(sp_id)
+                    else:
+                        ids.extend(self._encode_plain(part))
         if add_eos:
             ids.append(self.eos_id)
         return ids
+
+    def encode_batch(
+        self, texts: Sequence[str], *, add_bos: bool = True, add_eos: bool = False
+    ) -> List[List[int]]:
+        """Batch-encode texts using Rust `tokenizers` when available."""
+        if self._rust_tok is not None and texts:
+            str_texts = [str(t) for t in texts]
+            encs = self._rust_tok.encode_batch(str_texts, add_special_tokens=True)
+            out: List[List[int]] = []
+            for s, enc in zip(str_texts, encs):
+                row: List[int] = [self.bos_id] if add_bos else []
+                if s:
+                    row.extend(enc.ids)
+                if add_eos:
+                    row.append(self.eos_id)
+                out.append(row)
+            return out
+        return [self.encode(t, add_bos=add_bos, add_eos=add_eos) for t in texts]
 
     def decode(self, ids: Sequence[int], *, skip_special: bool = False) -> str:
         special_set = set(SPECIAL_TOKENS)

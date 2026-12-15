@@ -1012,3 +1012,51 @@ def estimate_lora_merge_savings_mb(bank: BinLoRAAdapterBank) -> Dict[str, float]
         "merged_overhead_mb": 0.0,
         "saved_mb": rep["cached_ram_mb"],
     }
+
+
+class BitLinear158(nn.Module):
+    """BitNet b1.58 ternary {-1, 0, +1} absmean STE Linear layer for CPU/edge efficiency."""
+
+    def __init__(self, in_features: int, out_features: int, bias: bool = False) -> None:
+        super().__init__()
+        self.in_features = int(in_features)
+        self.out_features = int(out_features)
+        self.weight = nn.Parameter(torch.empty(out_features, in_features))
+        self.bias = nn.Parameter(torch.zeros(out_features)) if bias else None
+        nn.init.kaiming_uniform_(self.weight, a=5**0.5)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        w = self.weight
+        gamma = w.abs().mean().clamp_min(1e-5)
+        w_q = torch.clamp(torch.round(w / gamma), -1.0, 1.0) * gamma
+        w_ste = w + (w_q - w).detach()
+        x_scale = 127.0 / x.abs().amax(dim=-1, keepdim=True).clamp_min(1e-5)
+        x_q = torch.clamp(torch.round(x * x_scale), -128.0, 127.0) / x_scale
+        x_ste = x + (x_q - x).detach()
+        return F.linear(x_ste, w_ste, self.bias)
+
+
+def convert_to_bitnet158(
+    model: nn.Module,
+    *,
+    exclude: Tuple[str, ...] = ("lm_head", "token_emb"),
+) -> int:
+    """Replace eligible nn.Linear layers with BitLinear158 in-place, returning count."""
+    replaced = 0
+    for name, mod in list(model.named_modules()):
+        if not isinstance(mod, nn.Linear) or isinstance(mod, BitLinear158):
+            continue
+        if any(ex in name for ex in exclude):
+            continue
+        parts = name.split(".")
+        parent = model
+        for p in parts[:-1]:
+            parent = getattr(parent, p)
+        bl = BitLinear158(mod.in_features, mod.out_features, bias=(mod.bias is not None)).to(mod.weight.device)
+        with torch.no_grad():
+            bl.weight.copy_(mod.weight)
+            if mod.bias is not None and bl.bias is not None:
+                bl.bias.copy_(mod.bias)
+        setattr(parent, parts[-1], bl)
+        replaced += 1
+    return replaced

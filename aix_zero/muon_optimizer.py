@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Dict, Iterable, List
+from typing import Any, Dict, Iterable, List, Optional
 
 import torch
 import torch.nn as nn
@@ -103,3 +103,99 @@ class MuonHybridOptimizer:
             if self.weight_decay > 0.0:
                 p.mul_(1.0 - cur_muon_lr * self.weight_decay)
             p.add_(g_orth, alpha=-cur_muon_lr * scale)
+
+
+class GaLoreProjector:
+    """Low-rank SVD gradient projector for memory-efficient 2D weight optimization (#641)."""
+
+    def __init__(self, rank: int = 32, update_proj_gap: int = 50, scale: float = 0.25) -> None:
+        self.rank = max(1, int(rank))
+        self.update_proj_gap = max(1, int(update_proj_gap))
+        self.scale = float(scale)
+        self.ortho_matrix: Optional[torch.Tensor] = None
+        self.step_count = 0
+        self.proj_side = "left"
+
+    @torch.no_grad()
+    def project(self, grad: torch.Tensor) -> torch.Tensor:
+        m, n = grad.shape
+        r = min(self.rank, m, n)
+        if self.ortho_matrix is None or (self.step_count % self.update_proj_gap == 0):
+            u, _, vh = torch.linalg.svd(grad.float(), full_matrices=False)
+            if m <= n:
+                self.ortho_matrix = u[:, :r].to(grad.dtype)
+                self.proj_side = "left"
+            else:
+                self.ortho_matrix = vh[:r, :].T.to(grad.dtype)
+                self.proj_side = "right"
+        self.step_count += 1
+        if self.proj_side == "left":
+            return self.ortho_matrix.T @ grad
+        return grad @ self.ortho_matrix
+
+    @torch.no_grad()
+    def project_back(self, low_rank_grad: torch.Tensor) -> torch.Tensor:
+        assert self.ortho_matrix is not None
+        if self.proj_side == "left":
+            return (self.ortho_matrix @ low_rank_grad) * self.scale
+        return (low_rank_grad @ self.ortho_matrix.T) * self.scale
+
+
+class GaLoreAdamW:
+    """AdamW optimizer with GaLore low-rank state compression for large 2D weight matrices (#641)."""
+
+    def __init__(
+        self,
+        params: Iterable[torch.nn.Parameter],
+        *,
+        lr: float = 1e-3,
+        rank: int = 32,
+        update_proj_gap: int = 50,
+        weight_decay: float = 0.01,
+    ) -> None:
+        self.lr = float(lr)
+        self.rank = int(rank)
+        self.update_proj_gap = int(update_proj_gap)
+        self.weight_decay = float(weight_decay)
+        self.params = [p for p in params if p.requires_grad]
+        self.param_groups: List[Dict[str, float]] = [{"lr": self.lr}]
+        self._state: Dict[int, Dict[str, Any]] = {}
+
+    def zero_grad(self, set_to_none: bool = True) -> None:
+        for p in self.params:
+            if set_to_none:
+                p.grad = None
+            elif p.grad is not None:
+                p.grad.zero_()
+
+    @torch.no_grad()
+    def step(self) -> None:
+        cur_lr = float(self.param_groups[0]["lr"])
+        beta1, beta2, eps = 0.9, 0.999, 1e-8
+        for p in self.params:
+            if p.grad is None:
+                continue
+            g = p.grad
+            pid = id(p)
+            st = self._state.get(pid)
+            use_galore = g.ndim == 2 and min(g.shape) > self.rank
+            if st is None:
+                st = {"step": 0, "projector": GaLoreProjector(self.rank, self.update_proj_gap) if use_galore else None}
+                self._state[pid] = st
+            st["step"] += 1
+            proj: Optional[GaLoreProjector] = st["projector"]
+            g_eff = proj.project(g) if proj is not None else g
+            if "exp_avg" not in st:
+                st["exp_avg"] = torch.zeros_like(g_eff)
+                st["exp_avg_sq"] = torch.zeros_like(g_eff)
+            m, v = st["exp_avg"], st["exp_avg_sq"]
+            m.mul_(beta1).add_(g_eff, alpha=1.0 - beta1)
+            v.mul_(beta2).addcmul_(g_eff, g_eff, value=1.0 - beta2)
+            bc1 = 1.0 - beta1 ** st["step"]
+            bc2 = 1.0 - beta2 ** st["step"]
+            upd = (m / bc1) / ((v / bc2).sqrt() + eps)
+            if proj is not None:
+                upd = proj.project_back(upd)
+            if self.weight_decay > 0.0:
+                p.mul_(1.0 - cur_lr * self.weight_decay)
+            p.add_(upd, alpha=-cur_lr)
