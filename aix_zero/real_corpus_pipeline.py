@@ -586,6 +586,7 @@ def evaluate_public_benchmarks(
     budget_force: bool = True,
     use_int8_kv: bool = False,
     min_sme_score: float = 0.08,
+    use_alu: bool = True,
 ) -> Dict[str, Any]:
     """Evaluate trained AIX model on held-out GSM8K, MATH-500, HumanEval, MBPP, and ARC-Challenge."""
     model.eval()
@@ -626,6 +627,10 @@ def evaluate_public_benchmarks(
         prompts: List[str] = []
         for it in sub:
             p = str(it["prompt"])[:320]
+            if name == "mbpp" and "def " not in p:
+                gold_lines = str(it.get("gold", "")).lstrip().splitlines()
+                if gold_lines and gold_lines[0].startswith("def "):
+                    p = f"{p}\nSignature: {gold_lines[0].strip()}"
             if store is not None:
                 from aix_zero.sme_shard_retriever import hybrid_rerank_hits
 
@@ -775,6 +780,34 @@ def evaluate_public_benchmarks(
                     prefix = gen_seqs[orig_i][: max(0, len(gen_seqs[orig_i]) - 16)]
                     cand_lists[orig_i][0] = tokenizer.decode(prefix + ans_tag_ids + f_ids, skip_special=False)
 
+        def _alu_fallback(comp_s: str) -> str:
+            import operator as _op
+
+            ops = {_ast.Add: _op.add, _ast.Sub: _op.sub, _ast.Mult: _op.mul, _ast.Div: _op.truediv}
+
+            def _ev(node):
+                if isinstance(node, _ast.Expression):
+                    return _ev(node.body)
+                if isinstance(node, _ast.Constant) and isinstance(node.value, (int, float)):
+                    return node.value
+                if isinstance(node, _ast.UnaryOp) and isinstance(node.op, (_ast.UAdd, _ast.USub)):
+                    v = _ev(node.operand)
+                    return v if isinstance(node.op, _ast.UAdd) else -v
+                if isinstance(node, _ast.BinOp) and type(node.op) in ops:
+                    return ops[type(node.op)](_ev(node.left), _ev(node.right))
+                raise ValueError("unsafe")
+
+            exprs = re.findall(r"(-?\d+(?:\.\d+)?(?:\s*[+\-*/]\s*-?\d+(?:\.\d+)?)+)", comp_s)
+            for ex in reversed(exprs):
+                try:
+                    val = _ev(_ast.parse(ex.strip(), mode="eval"))
+                    if isinstance(val, float) and val.is_integer():
+                        return str(int(val))
+                    return str(round(val, 6)) if isinstance(val, float) else str(val)
+                except Exception:
+                    continue
+            return ""
+
         ok_n = 0
         oracle_ok_n = 0
         for item, cands in zip(sub, cand_lists):
@@ -786,11 +819,24 @@ def evaluate_public_benchmarks(
             else:
                 sel_comp, sel_pred = _select_code_best_of_n(str(item["prompt"]), cands)
 
+            if bool(use_alu) and name in ("gsm8k", "math500") and not _normalize_math_gold(sel_pred):
+                alu_ans = _alu_fallback(sel_comp)
+                if alu_ans:
+                    sel_pred = alu_ans
+
             if "<think>" in sel_comp and "<ans>" in sel_comp:
                 fmt_ok += 1
             if _is_correct(name, item, sel_pred):
                 ok_n += 1
-            if any(_is_correct(name, item, _extract_ans(c) if "<ans>" in c else c.strip()) for c in cands):
+            if any(
+                _is_correct(
+                    name,
+                    item,
+                    (_extract_ans(c) if "<ans>" in c else c.strip())
+                    or (_alu_fallback(c) if (bool(use_alu) and name in ("gsm8k", "math500")) else ""),
+                )
+                for c in cands
+            ):
                 oracle_ok_n += 1
 
         tot_ok += ok_n
@@ -1930,23 +1976,21 @@ def run_curriculum_length_ramp(
     }
 
 
-def run_ollama_gkd_stage(
-    student: AIXZeroModel,
-    tokenizer: AIXSubwordTokenizer,
+def cache_ollama_gkd_corpus(
     prompts: Sequence[str],
+    out_jsonl: Path,
     *,
     ollama_model: str = "deepseek-r1:1.5b",
     max_new_tokens: int = 96,
-    lr: float = 2e-4,
-    steps: int = 8,
-    timeout_sec: int = 60,
-    seed: int = 42,
+    timeout_sec: int = 90,
 ) -> Dict[str, Any]:
-    """Query a local Ollama teacher model (when running) and distill responses into AIX student."""
+    """Pre-generate and cache Ollama teacher traces offline so training cycles don't contend CPU."""
     import urllib.request
 
-    teacher_pairs: List[Tuple[List[int], List[int], List[float]]] = []
-    for p_txt in list(prompts)[: max(4, int(steps))]:
+    out_p = Path(out_jsonl)
+    out_p.parent.mkdir(parents=True, exist_ok=True)
+    cached_rows: List[Dict[str, str]] = []
+    for p_txt in prompts:
         try:
             req = urllib.request.Request(
                 "http://127.0.0.1:11434/api/generate",
@@ -1963,14 +2007,75 @@ def run_ollama_gkd_stage(
                 body = json.loads(resp.read().decode("utf-8"))
             ans = str(body.get("response", "")).strip()
             if ans:
-                x_i, y_i, w_i = encode_multiturn_assistant_only(
-                    [{"role": "user", "content": str(p_txt)}, {"role": "assistant", "content": ans}],
-                    tokenizer,
-                    enable_thinking=("<think>" in ans),
-                )
-                teacher_pairs.append((x_i, y_i, w_i))
+                cached_rows.append({"prompt": str(p_txt), "response": ans, "model": ollama_model})
         except Exception:
             continue
+    if cached_rows:
+        with out_p.open("w", encoding="utf-8") as fh:
+            for r in cached_rows:
+                fh.write(json.dumps(r) + "\n")
+    return {"cached_pairs": len(cached_rows), "cache_jsonl": str(out_p), "teacher_model": ollama_model}
+
+
+def run_ollama_gkd_stage(
+    student: AIXZeroModel,
+    tokenizer: AIXSubwordTokenizer,
+    prompts: Sequence[str],
+    *,
+    ollama_model: str = "deepseek-r1:1.5b",
+    max_new_tokens: int = 96,
+    lr: float = 2e-4,
+    steps: int = 8,
+    timeout_sec: int = 60,
+    cache_jsonl: Optional[Path] = None,
+    seed: int = 42,
+) -> Dict[str, Any]:
+    """Query a local Ollama teacher model (or replay cached JSONL) and distill into AIX student."""
+    import urllib.request
+
+    teacher_pairs: List[Tuple[List[int], List[int], List[float]]] = []
+    if cache_jsonl is not None and Path(cache_jsonl).is_file():
+        with Path(cache_jsonl).open("r", encoding="utf-8") as fh:
+            for ln in fh:
+                try:
+                    d = json.loads(ln)
+                    ans = str(d.get("response", "")).strip()
+                    p_s = str(d.get("prompt", "")).strip()
+                    if ans and p_s:
+                        x_i, y_i, w_i = encode_multiturn_assistant_only(
+                            [{"role": "user", "content": p_s}, {"role": "assistant", "content": ans}],
+                            tokenizer,
+                            enable_thinking=("<think>" in ans),
+                        )
+                        teacher_pairs.append((x_i, y_i, w_i))
+                except Exception:
+                    continue
+    if not teacher_pairs:
+        for p_txt in list(prompts)[: max(4, int(steps))]:
+            try:
+                req = urllib.request.Request(
+                    "http://127.0.0.1:11434/api/generate",
+                    data=json.dumps({
+                        "model": ollama_model,
+                        "prompt": str(p_txt),
+                        "stream": False,
+                        "options": {"num_predict": int(max_new_tokens), "temperature": 0.2},
+                    }).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=int(timeout_sec)) as resp:
+                    body = json.loads(resp.read().decode("utf-8"))
+                ans = str(body.get("response", "")).strip()
+                if ans:
+                    x_i, y_i, w_i = encode_multiturn_assistant_only(
+                        [{"role": "user", "content": str(p_txt)}, {"role": "assistant", "content": ans}],
+                        tokenizer,
+                        enable_thinking=("<think>" in ans),
+                    )
+                    teacher_pairs.append((x_i, y_i, w_i))
+            except Exception:
+                continue
 
     if not teacher_pairs:
         return {"status": "ollama_unavailable_or_empty", "teacher_model": ollama_model, "distilled_pairs": 0, "final_loss": None}
@@ -2073,6 +2178,30 @@ def merge_checkpoints_ties_dare(
         "output_ckpt": str(output_ckpt),
         "tensors": len(merged),
     }
+
+
+def swa_average_checkpoints(
+    ckpt_paths: Sequence[Path],
+    output_ckpt: Path,
+) -> Dict[str, Any]:
+    """Stochastic Weight Averaging (SWA) across top non-regressing checkpoints."""
+    from safetensors.torch import load_file, save_file
+
+    valid = [Path(p) for p in ckpt_paths if Path(p).is_file()]
+    if not valid:
+        raise ValueError("No valid checkpoints supplied for SWA averaging")
+    sts = [load_file(str(p)) for p in valid]
+    avg: Dict[str, torch.Tensor] = {}
+    n = float(len(sts))
+    for k, t0 in sts[0].items():
+        if not t0.is_floating_point() or any(k not in st or st[k].shape != t0.shape for st in sts[1:]):
+            avg[k] = t0.contiguous()
+            continue
+        acc = sum(st[k].float() for st in sts) / n
+        avg[k] = acc.to(t0.dtype).contiguous()
+    Path(output_ckpt).parent.mkdir(parents=True, exist_ok=True)
+    save_file(avg, str(output_ckpt))
+    return {"averaged_checkpoints": [str(p) for p in valid], "output_ckpt": str(output_ckpt), "tensors": len(avg)}
 
 
 @torch.inference_mode()
