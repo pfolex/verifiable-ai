@@ -548,6 +548,7 @@ def _select_code_best_of_n(prompt: str, candidates: Sequence[str]) -> Tuple[str,
     import ast as _ast
 
     prompt_asserts = [ln.strip() for ln in str(prompt).splitlines() if ln.strip().startswith("assert ")][:2]
+    exec_cache: Dict[str, bool] = {}
     scored: List[Tuple[float, int, str, str]] = []
     for idx, comp in enumerate(candidates):
         has_fmt = "<think>" in comp and "</think>" in comp and "<ans>" in comp and "</ans>" in comp
@@ -558,8 +559,11 @@ def _select_code_best_of_n(prompt: str, candidates: Sequence[str]) -> Tuple[str,
         try:
             _ast.parse(pred, mode="exec")
             sc += 2.0
-            if prompt_asserts and verify_python_code_execution(pred, prompt_asserts):
-                sc += 3.0
+            if prompt_asserts:
+                if pred not in exec_cache:
+                    exec_cache[pred] = bool(verify_python_code_execution(pred, prompt_asserts))
+                if exec_cache[pred]:
+                    sc += 3.0
         except Exception:
             pass
         scored.append((sc, -idx, comp, pred))
@@ -594,12 +598,25 @@ def evaluate_public_benchmarks(
     tot_n = 0
     fmt_ok = 0
 
+    import ast as _ast
+
+    code_exec_cache: Dict[Tuple[int, str], bool] = {}
+
     def _is_correct(bench_name: str, item_obj: Dict[str, Any], pred_str: str) -> bool:
         if bench_name in ("gsm8k", "math500"):
             return bool(pred_str) and _normalize_math_gold(pred_str) == _normalize_math_gold(str(item_obj["gold"]))
         if bench_name == "arc_challenge":
             return bool(pred_str) and pred_str.strip().upper() == str(item_obj["gold"]).strip().upper()
-        return bool(pred_str) and verify_python_code_execution(pred_str, item_obj.get("test_list", ())[:1])
+        if not pred_str:
+            return False
+        try:
+            _ast.parse(pred_str, mode="exec")
+        except Exception:
+            return False
+        ck = (id(item_obj), pred_str)
+        if ck not in code_exec_cache:
+            code_exec_cache[ck] = bool(verify_python_code_execution(pred_str, item_obj.get("test_list", ())[:1]))
+        return code_exec_cache[ck]
 
     for name, items in eval_bench.items():
         sub = items[: int(max_per_bench)]
@@ -618,59 +635,145 @@ def evaluate_public_benchmarks(
             prompts.append(p)
         p_ids = [tokenizer.encode(p, add_bos=True, add_eos=False)[-384:] for p in prompts]
 
-        # Candidate 0: greedy (with optional s1-style </think><ans> budget forcing #904)
-        cand_lists: List[List[str]] = [[] for _ in sub]
-        greedy_outs = model.generate_batch_greedy(p_ids, eos_id=tokenizer.eos_id, max_new_tokens=int(max_new_tokens), use_int8_kv=bool(use_int8_kv))
-        ans_tag_ids = tokenizer.encode("</think><ans>", add_bos=False, add_eos=False)
-        need_force_idx: List[int] = []
-        force_prompts: List[List[int]] = []
-        for i, g_ids in enumerate(greedy_outs):
-            comp = tokenizer.decode(g_ids, skip_special=False)
-            if bool(budget_force) and int(max_new_tokens) >= 32 and "<ans>" not in comp:
-                prefix = g_ids[: max(0, len(g_ids) - 16)]
-                need_force_idx.append(i)
-                force_prompts.append((p_ids[i] + prefix + ans_tag_ids)[-400:])
-            cand_lists[i].append(comp)
-        if need_force_idx:
-            forced_outs = model.generate_batch_greedy(force_prompts, eos_id=tokenizer.eos_id, max_new_tokens=16, use_int8_kv=bool(use_int8_kv))
-            for idx_i, f_ids in zip(need_force_idx, forced_outs):
-                prefix = greedy_outs[idx_i][: max(0, len(greedy_outs[idx_i]) - 16)]
-                cand_lists[idx_i][0] = tokenizer.decode(prefix + ans_tag_ids + f_ids, skip_special=False)
+        # Single shared prefill + batched (greedy + sampled) decode across all n_cand
+        def _tile_kv(obj: Any, reps: int, bsz: int) -> Any:
+            if isinstance(obj, torch.Tensor):
+                if obj.ndim >= 1 and obj.shape[0] == bsz:
+                    return obj.repeat(reps, *([1] * (obj.ndim - 1)))
+                return obj
+            if isinstance(obj, dict):
+                return {k: _tile_kv(v, reps, bsz) for k, v in obj.items()}
+            if isinstance(obj, tuple):
+                return tuple(_tile_kv(v, reps, bsz) for v in obj)
+            if isinstance(obj, list):
+                return [_tile_kv(v, reps, bsz) for v in obj]
+            return obj
 
-        # Candidates 1..n_cand-1: fixed-seed batched sampling with KV cache
-        for c_idx in range(1, n_cand):
-            torch.manual_seed(int(seed) + c_idx)
-            max_len = max(len(p) for p in p_ids)
-            padded = [[0] * (max_len - len(p)) + list(p) for p in p_ids]
-            prompt_t = torch.tensor(padded, dtype=torch.long, device=device)
-            res, past_kv = model.forward_step_cached(prompt_t)
-            step_logits = res["logits"][:, -1, :] / 0.7
-            gen_seqs: List[List[int]] = [[] for _ in p_ids]
-            finished = [False] * len(p_ids)
-            next_ids = torch.multinomial(torch.softmax(step_logits, dim=-1), 1).squeeze(-1).tolist()
-            for i, tid in enumerate(next_ids):
+        def _select_kv_rows(obj: Any, idx_t: torch.Tensor, bsz: int) -> Any:
+            if isinstance(obj, torch.Tensor):
+                if obj.ndim >= 1 and obj.shape[0] == bsz:
+                    return obj.index_select(0, idx_t)
+                return obj
+            if isinstance(obj, dict):
+                return {k: _select_kv_rows(v, idx_t, bsz) for k, v in obj.items()}
+            if isinstance(obj, tuple):
+                return tuple(_select_kv_rows(v, idx_t, bsz) for v in obj)
+            if isinstance(obj, list):
+                return [_select_kv_rows(v, idx_t, bsz) for v in obj]
+            return obj
+
+        B = len(p_ids)
+        max_len = max(len(p) for p in p_ids)
+        padded = [[0] * (max_len - len(p)) + list(p) for p in p_ids]
+        prompt_t = torch.tensor(padded, dtype=torch.long, device=device)
+        if bool(use_int8_kv):
+            from aix_zero.decoding_stages import dequantize_past_kv_int8, quantize_past_kv_int8
+
+        res0, base_kv = model.forward_step_cached(prompt_t)
+        past_kv = _tile_kv(base_kv, n_cand, B) if n_cand > 1 else base_kv
+        if bool(use_int8_kv):
+            past_kv = quantize_past_kv_int8(past_kv)
+        logits_0 = res0["logits"][:, -1, :]
+        step_logits = logits_0.repeat(n_cand, 1) if n_cand > 1 else logits_0
+
+        B_all = B * n_cand
+        gen_seqs: List[List[int]] = [[] for _ in range(B_all)]
+        finished = [False] * B_all
+        gens = [torch.Generator(device=device).manual_seed(int(seed) + c_i) for c_i in range(n_cand)]
+
+        def _sample_step(logits_mat: torch.Tensor) -> List[int]:
+            out_ids = torch.argmax(logits_mat[:B], dim=-1).tolist()
+            for c_i in range(1, n_cand):
+                sl = slice(c_i * B, (c_i + 1) * B)
+                probs = torch.softmax(logits_mat[sl] / 0.7, dim=-1)
+                out_ids.extend(torch.multinomial(probs, 1, generator=gens[c_i]).squeeze(-1).tolist())
+            return out_ids
+
+        next_ids = _sample_step(step_logits)
+        for i, tid in enumerate(next_ids):
+            gen_seqs[i].append(tid)
+            if tid == tokenizer.eos_id:
+                finished[i] = True
+
+        snap_step = max(1, int(max_new_tokens) - 16)
+        snap_kv_greedy: Any = None
+        snap_finished_greedy: List[bool] = [False] * B
+        for step_i in range(1, max(1, int(max_new_tokens))):
+            if all(finished):
+                break
+            if bool(budget_force) and int(max_new_tokens) >= 32 and step_i == snap_step:
+                kv_cur = dequantize_past_kv_int8(past_kv) if bool(use_int8_kv) else past_kv
+                snap_kv_greedy = _select_kv_rows(kv_cur, torch.arange(B, device=device), B_all)
+                snap_finished_greedy = list(finished[:B])
+
+            step_t = torch.tensor(next_ids, dtype=torch.long, device=device).unsqueeze(1)
+            kv_in = dequantize_past_kv_int8(past_kv) if bool(use_int8_kv) else past_kv
+            res, past_kv = model.forward_step_cached(step_t, past_key_values=kv_in)
+            if bool(use_int8_kv):
+                past_kv = quantize_past_kv_int8(past_kv)
+            cand_ids = _sample_step(res["logits"][:, -1, :])
+            new_next: List[int] = []
+            for i, tid in enumerate(cand_ids):
+                if finished[i]:
+                    new_next.append(tokenizer.eos_id)
+                    continue
                 gen_seqs[i].append(tid)
                 if tid == tokenizer.eos_id:
                     finished[i] = True
-            for _ in range(1, int(max_new_tokens)):
-                if all(finished):
-                    break
-                step_t = torch.tensor(next_ids, dtype=torch.long, device=device).unsqueeze(1)
-                res, past_kv = model.forward_step_cached(step_t, past_key_values=past_kv)
-                step_logits = res["logits"][:, -1, :] / 0.7
-                cands = torch.multinomial(torch.softmax(step_logits, dim=-1), 1).squeeze(-1).tolist()
-                new_next: List[int] = []
-                for i, tid in enumerate(cands):
-                    if finished[i]:
-                        new_next.append(tokenizer.eos_id)
-                        continue
-                    gen_seqs[i].append(tid)
-                    if tid == tokenizer.eos_id:
-                        finished[i] = True
-                    new_next.append(tid)
-                next_ids = new_next
-            for i, g_ids in enumerate(gen_seqs):
-                cand_lists[i].append(tokenizer.decode(g_ids, skip_special=False))
+                new_next.append(tid)
+            next_ids = new_next
+
+        cand_lists: List[List[str]] = [[] for _ in sub]
+        for c_i in range(n_cand):
+            for i in range(B):
+                cand_lists[i].append(tokenizer.decode(gen_seqs[c_i * B + i], skip_special=False))
+
+        # KV-reusing </think><ans> budget forcing on greedy candidate 0 (#904)
+        ans_tag_ids = tokenizer.encode("</think><ans>", add_bos=False, add_eos=False)
+        if bool(budget_force) and int(max_new_tokens) >= 32 and ans_tag_ids:
+            kv_force_idx: List[int] = []
+            fallback_idx: List[int] = []
+            fallback_prompts: List[List[int]] = []
+            for i in range(B):
+                if "<ans>" not in cand_lists[i][0]:
+                    if snap_kv_greedy is not None and not snap_finished_greedy[i]:
+                        kv_force_idx.append(i)
+                    else:
+                        prefix = gen_seqs[i][: max(0, len(gen_seqs[i]) - 16)]
+                        fallback_idx.append(i)
+                        fallback_prompts.append((p_ids[i] + prefix + ans_tag_ids)[-400:])
+            if kv_force_idx:
+                idx_t = torch.tensor(kv_force_idx, dtype=torch.long, device=device)
+                f_kv = _select_kv_rows(snap_kv_greedy, idx_t, B)
+                tag_t = torch.tensor([ans_tag_ids] * len(kv_force_idx), dtype=torch.long, device=device)
+                f_res, f_kv = model.forward_step_cached(tag_t, past_key_values=f_kv)
+                f_nxt = torch.argmax(f_res["logits"][:, -1, :], dim=-1).tolist()
+                f_seqs: List[List[int]] = [[t] for t in f_nxt]
+                f_fin = [t == tokenizer.eos_id for t in f_nxt]
+                for _fs in range(1, 16):
+                    if all(f_fin):
+                        break
+                    st_t = torch.tensor(f_nxt, dtype=torch.long, device=device).unsqueeze(1)
+                    f_res, f_kv = model.forward_step_cached(st_t, past_key_values=f_kv)
+                    c_nxt = torch.argmax(f_res["logits"][:, -1, :], dim=-1).tolist()
+                    new_fn: List[int] = []
+                    for j, tid in enumerate(c_nxt):
+                        if f_fin[j]:
+                            new_fn.append(tokenizer.eos_id)
+                            continue
+                        f_seqs[j].append(tid)
+                        if tid == tokenizer.eos_id:
+                            f_fin[j] = True
+                        new_fn.append(tid)
+                    f_nxt = new_fn
+                for j, orig_i in enumerate(kv_force_idx):
+                    prefix = gen_seqs[orig_i][:snap_step]
+                    cand_lists[orig_i][0] = tokenizer.decode(prefix + ans_tag_ids + f_seqs[j], skip_special=False)
+            if fallback_idx:
+                forced_outs = model.generate_batch_greedy(fallback_prompts, eos_id=tokenizer.eos_id, max_new_tokens=16, use_int8_kv=bool(use_int8_kv))
+                for orig_i, f_ids in zip(fallback_idx, forced_outs):
+                    prefix = gen_seqs[orig_i][: max(0, len(gen_seqs[orig_i]) - 16)]
+                    cand_lists[orig_i][0] = tokenizer.decode(prefix + ans_tag_ids + f_ids, skip_special=False)
 
         ok_n = 0
         oracle_ok_n = 0
@@ -1836,7 +1939,7 @@ def run_ollama_gkd_stage(
     max_new_tokens: int = 96,
     lr: float = 2e-4,
     steps: int = 8,
-    timeout_sec: int = 20,
+    timeout_sec: int = 60,
     seed: int = 42,
 ) -> Dict[str, Any]:
     """Query a local Ollama teacher model (when running) and distill responses into AIX student."""
@@ -2007,27 +2110,61 @@ def generate_mcts_prm_best(
             reverse=True,
         )
         base_seq = scored_parent[0][0]
-        for b_idx in range(max(1, int(branch_factor))):
-            seq = list(base_seq)
-            for _t in range(max(1, int(chunk_tokens))):
-                inp = torch.tensor([seq[-384:]], dtype=torch.long, device=device)
-                res = model(inp)
-                logits = res["logits"][:, -1, :]
+        bf = max(1, int(branch_factor))
+        inp0 = torch.tensor([base_seq[-384:]], dtype=torch.long, device=device)
+        res0, kv0 = model.forward_step_cached(inp0)
+
+        def _tile_kv_mcts(obj: Any) -> Any:
+            if isinstance(obj, torch.Tensor):
+                return obj.repeat(bf, *([1] * (obj.ndim - 1))) if (obj.ndim >= 1 and obj.shape[0] == 1) else obj
+            if isinstance(obj, dict):
+                return {k: _tile_kv_mcts(v) for k, v in obj.items()}
+            if isinstance(obj, tuple):
+                return tuple(_tile_kv_mcts(v) for v in obj)
+            if isinstance(obj, list):
+                return [_tile_kv_mcts(v) for v in obj]
+            return obj
+
+        past_kv = _tile_kv_mcts(kv0) if bf > 1 else kv0
+        step_logits = res0["logits"][:, -1, :].repeat(bf, 1) if bf > 1 else res0["logits"][:, -1, :]
+        branch_seqs: List[List[int]] = [list(base_seq) for _ in range(bf)]
+        branch_fin = [False] * bf
+        branch_vals = [0.0] * bf
+        for _t in range(max(1, int(chunk_tokens))):
+            if all(branch_fin):
+                break
+            nxt_ids: List[int] = []
+            for b_idx in range(bf):
+                if branch_fin[b_idx]:
+                    nxt_ids.append(eos_id)
+                    continue
                 if b_idx == 0 and _d == 0:
-                    nxt = int(torch.argmax(logits, dim=-1).item())
+                    nxt = int(torch.argmax(step_logits[b_idx], dim=-1).item())
                 else:
-                    probs = torch.softmax(logits / max(1e-3, float(temperature)), dim=-1)
+                    probs = torch.softmax(step_logits[b_idx] / max(1e-3, float(temperature)), dim=-1)
                     nxt = int(torch.multinomial(probs, 1).item())
-                seq.append(nxt)
+                branch_seqs[b_idx].append(nxt)
                 if nxt == eos_id:
-                    break
-            expansions += 1
-            v_res = model(torch.tensor([seq[-384:]], dtype=torch.long, device=device))
-            prm_val = float(v_res["value_pred"].reshape(-1)[-1].item())
-            next_frontier.append((seq, 1, prm_val))
+                    branch_fin[b_idx] = True
+                nxt_ids.append(nxt)
+            if _t + 1 >= max(1, int(chunk_tokens)) or all(branch_fin):
+                # Capture value_pred from final step
+                st_t = torch.tensor(nxt_ids, dtype=torch.long, device=device).unsqueeze(1)
+                v_res, _ = model.forward_step_cached(st_t, past_key_values=past_kv)
+                v_vec = v_res["value_pred"].reshape(-1).tolist()
+                branch_vals = [float(v) for v in v_vec]
+                break
+            st_t = torch.tensor(nxt_ids, dtype=torch.long, device=device).unsqueeze(1)
+            res_s, past_kv = model.forward_step_cached(st_t, past_key_values=past_kv)
+            step_logits = res_s["logits"][:, -1, :]
+
+        expansions += bf
+        for b_idx in range(bf):
+            prm_val = branch_vals[b_idx]
+            next_frontier.append((branch_seqs[b_idx], 1, prm_val))
             if prm_val > best_val:
                 best_val = prm_val
-                best_seq = seq
+                best_seq = branch_seqs[b_idx]
         frontier = next_frontier
 
     comp_ids = best_seq[len(prompt_ids) :]
