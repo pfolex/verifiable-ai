@@ -93,6 +93,15 @@ class SMEShardRetriever:
                 )
                 """
             )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS sme_embeddings (
+                    record_id TEXT PRIMARY KEY,
+                    model_name TEXT NOT NULL,
+                    vec_json TEXT NOT NULL
+                )
+                """
+            )
             try:
                 conn.execute(
                     """
@@ -1449,17 +1458,40 @@ def colbert_maxsim_score(query: str, doc_text: str, *, dim: int = 96) -> float:
     return total / float(len(q_toks))
 
 
+def ollama_embed_text(text: str, *, model: str = "deepseek-r1:1.5b", timeout_sec: int = 10) -> Optional[List[float]]:
+    """Fetch an L2-normalized dense embedding from local Ollama /api/embeddings when available."""
+    try:
+        req = urllib.request.Request(
+            "http://localhost:11434/api/embeddings",
+            data=json.dumps({"model": str(model), "prompt": str(text)[:512]}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=int(timeout_sec)) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        emb = data.get("embedding")
+        if isinstance(emb, list) and emb:
+            vec = [float(v) for v in emb]
+            norm = math.sqrt(sum(v * v for v in vec))
+            if norm > 1e-9:
+                return [v / norm for v in vec]
+    except Exception:
+        return None
+    return None
+
+
 def hybrid_rerank_hits(
     query: str,
     hits: Sequence[Dict[str, Any]],
     *,
     alpha: float = 0.5,
     min_hybrid_score: float = 0.10,
+    query_dense_vec: Optional[Sequence[float]] = None,
 ) -> List[Dict[str, Any]]:
-    """Combine FTS5/lexical rank, dense cosine, and ColBERT MaxSim late interaction for hybrid RAG."""
+    """Combine FTS5/lexical rank, dense bi-encoder/hash cosine, and ColBERT MaxSim late interaction."""
     if not hits:
         return []
-    q_vec = _embed_text_dense(query)
+    q_vec = list(query_dense_vec) if query_dense_vec is not None else _embed_text_dense(query)
     scored: List[tuple[float, Dict[str, Any]]] = []
     for rank_i, h in enumerate(hits):
         lex = 1.0 / float(rank_i + 1)
@@ -1468,7 +1500,11 @@ def hybrid_rerank_hits(
             str(h.get("title", "")),
             str(h.get("body", ""))[:300],
         )
-        d_vec = _embed_text_dense(doc_txt)
+        h_vec = h.get("dense_vec")
+        if isinstance(h_vec, (list, tuple)) and len(h_vec) == len(q_vec):
+            d_vec = [float(v) for v in h_vec]
+        else:
+            d_vec = _embed_text_dense(doc_txt, dim=len(q_vec))
         cos = sum(a * b for a, b in zip(q_vec, d_vec))
         maxsim = colbert_maxsim_score(query, doc_txt)
         sem = 0.5 * max(0.0, cos) + 0.5 * maxsim

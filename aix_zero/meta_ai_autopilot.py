@@ -4778,3 +4778,56 @@ class AutonomousSelfImprovementController:
             "reference_completion": sym["completion"],
             "coaching_feedback": feedback,
         }
+
+    def run_real_corpus_autopilot_cycle(
+        self,
+        *,
+        tier: str = "8m",
+        steps: int = 32,
+        rlvr_steps: int = 8,
+        eval_per_bench: int = 8,
+        resume_checkpoint: Optional[Path] = None,
+        device: str = "auto",
+    ) -> Dict[str, Any]:
+        """Run a real-corpus SFT+RLVR cycle gated on held-out public_eval_benchmarks.json & doctor-ci (#899)."""
+        import sys
+        from aix_zero.real_corpus_pipeline import train_and_eval_real_corpus
+
+        corpus_jsonl = self.state_dir / "real_corpus_50k.jsonl"
+        eval_json = self.state_dir / "public_eval_benchmarks.json"
+        tok_path = self.state_dir / ("bpe_tokenizer_16k.json" if tier != "8m" else "bpe_tokenizer_8k.json")
+        sme_db = self.state_dir / "real_sme_shards.sqlite3"
+        out_ckpt = self.state_dir / "real_corpus_ckpt" / f"aix_zero_{tier}_autopilot_candidate.safetensors"
+        rep = train_and_eval_real_corpus(
+            corpus_jsonl,
+            eval_json,
+            tok_path,
+            sme_db,
+            self.state_dir / "real_corpus_ckpt",
+            tier=str(tier),
+            steps=int(steps),
+            rlvr_steps=int(rlvr_steps),
+            eval_per_bench=int(eval_per_bench),
+            eval_best_of_n=4,
+            optimizer_name="muon",
+            resume_checkpoint=resume_checkpoint,
+            output_ckpt=out_ckpt,
+            device=str(device),
+        )
+        ci_proc = subprocess.run(
+            [sys.executable, "-m", "aix_zero.aix_ctl", "doctor-ci", "--jobs", "4"],
+            cwd=str(REPO_ROOT),
+            capture_output=True,
+            text=True,
+        )
+        ci_ok = ci_proc.returncode == 0
+        eval_acc = float((rep.get("public_eval") or {}).get("overall_accuracy", 0.0))
+        promoted = bool(ci_ok and eval_acc > 0.0)
+        return {
+            "tier": tier,
+            "candidate_ckpt": str(out_ckpt),
+            "ci_passed": ci_ok,
+            "overall_accuracy": eval_acc,
+            "promoted": promoted,
+            "train_eval": rep,
+        }

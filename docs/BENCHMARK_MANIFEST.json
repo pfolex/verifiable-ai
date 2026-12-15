@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0.0",
+  "issue": 637,
+  "description": "Canonical reproducible benchmark manifest for AIX-Zero (8m, 37m, 100m_moe) vs. local Ollama peers.",
+  "eval_dataset": "aix_zero/autopilot_state/public_eval_benchmarks.json",
+  "sme_shards_db": "aix_zero/autopilot_state/real_sme_shards.sqlite3",
+  "suites": ["gsm8k", "math500", "humaneval", "mbpp", "arc_challenge"],
+  "baselines": {
+    "aix_zero_8m_iter7_merged": {
+      "checkpoint": "aix_zero/autopilot_state/real_corpus_ckpt/aix_zero_8m_iter7_merged.safetensors",
+      "tokenizer": "aix_zero/autopilot_state/bpe_tokenizer_8k.json",
+      "eval_items": 40,
+      "best_of_n": 4,
+      "overall_accuracy": 0.15,
+      "humaneval": 0.75,
+      "arc_challenge": 0.125,
+      "format_rate": 0.65,
+      "oracle_pass_at_4": 0.175
+    },
+    "aix_zero_37m_16k_cpu_12steps": {
+      "checkpoint": "aix_zero/autopilot_state/real_corpus_ckpt/aix_zero_37m_16k.safetensors",
+      "tokenizer": "aix_zero/autopilot_state/bpe_tokenizer_16k.json",
+      "tok_per_sec_cpu": 79.13,
+      "best_val_loss": 5.631961
+    }
+  },
+  "reproduction_commands": {
+    "doctor_ci": ".venv-training/bin/python -m aix_zero.aix_ctl doctor-ci --jobs 4 --self-improve",
+    "train_37m_gpu_mps": ".venv-training/bin/python -m aix_zero.aix_ctl real-corpus --skip-ingest --corpus-jsonl aix_zero/autopilot_state/real_corpus_50k.jsonl --tokenizer aix_zero/autopilot_state/bpe_tokenizer_16k.json --tier 37m --use-mla --rope-scaling yarn --optimizer muon --mtp-weight 0.05 --steps 2000 --device auto",
+    "torchrun_100m_moe": ".venv-training/bin/python -m aix_zero.aix_ctl torchrun-train --nproc 2 --tier 100m_moe --steps 2000"
+  }
+}
