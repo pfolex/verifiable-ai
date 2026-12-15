@@ -1970,3 +1970,140 @@ def merge_checkpoints_ties_dare(
         "output_ckpt": str(output_ckpt),
         "tensors": len(merged),
     }
+
+
+@torch.inference_mode()
+def generate_mcts_prm_best(
+    model: AIXZeroModel,
+    tokenizer: AIXSubwordTokenizer,
+    prompt_ids: Sequence[int],
+    *,
+    depth: int = 2,
+    branch_factor: int = 2,
+    chunk_tokens: int = 24,
+    temperature: float = 0.7,
+    seed: int = 42,
+) -> Dict[str, Any]:
+    """Bounded test-time MCTS + value_head PRM tree search over candidate reasoning chunks."""
+    import math
+
+    torch.manual_seed(seed)
+    device = next(model.parameters()).device
+    model.eval()
+    eos_id = int(tokenizer.eos_id)
+    # Each node: (token_ids, visits, total_value)
+    frontier: List[Tuple[List[int], int, float]] = [(list(prompt_ids), 1, 0.0)]
+    best_seq: List[int] = list(prompt_ids)
+    best_val = -1e9
+    expansions = 0
+
+    for _d in range(max(1, int(depth))):
+        next_frontier: List[Tuple[List[int], int, float]] = []
+        # Select top node by UCB1
+        parent_visits = sum(n[1] for n in frontier)
+        scored_parent = sorted(
+            frontier,
+            key=lambda n: (n[2] / max(1, n[1])) + 0.5 * math.sqrt(math.log(max(1, parent_visits)) / max(1, n[1])),
+            reverse=True,
+        )
+        base_seq = scored_parent[0][0]
+        for b_idx in range(max(1, int(branch_factor))):
+            seq = list(base_seq)
+            for _t in range(max(1, int(chunk_tokens))):
+                inp = torch.tensor([seq[-384:]], dtype=torch.long, device=device)
+                res = model(inp)
+                logits = res["logits"][:, -1, :]
+                if b_idx == 0 and _d == 0:
+                    nxt = int(torch.argmax(logits, dim=-1).item())
+                else:
+                    probs = torch.softmax(logits / max(1e-3, float(temperature)), dim=-1)
+                    nxt = int(torch.multinomial(probs, 1).item())
+                seq.append(nxt)
+                if nxt == eos_id:
+                    break
+            expansions += 1
+            v_res = model(torch.tensor([seq[-384:]], dtype=torch.long, device=device))
+            prm_val = float(v_res["value_pred"].reshape(-1)[-1].item())
+            next_frontier.append((seq, 1, prm_val))
+            if prm_val > best_val:
+                best_val = prm_val
+                best_seq = seq
+        frontier = next_frontier
+
+    comp_ids = best_seq[len(prompt_ids) :]
+    return {
+        "completion_ids": comp_ids,
+        "completion_text": tokenizer.decode(comp_ids, skip_special=False),
+        "best_prm_value": round(best_val, 5),
+        "expansions": expansions,
+    }
+
+
+def train_vapo_prm_rlvr(
+    model: AIXZeroModel,
+    tokenizer: AIXSubwordTokenizer,
+    rows: Sequence[Dict[str, Any]],
+    *,
+    max_new_tokens: int = 48,
+    n_samples: int = 2,
+    lr: float = 2e-4,
+    steps: int = 8,
+    value_coef: float = 0.5,
+    seed: int = 42,
+) -> Dict[str, Any]:
+    """VAPO-style Value-Augmented Policy Optimization training value_head as a step/outcome PRM."""
+    rng = random.Random(seed)
+    torch.manual_seed(seed)
+    device = next(model.parameters()).device
+    model.eval()
+    samples: List[Tuple[List[int], List[int], float]] = []
+    for r in rows:
+        p_txt = str(r["prompt"])
+        p_ids = tokenizer.encode(p_txt, add_bos=True, add_eos=False)[-320:]
+        for s_idx in range(max(1, int(n_samples))):
+            if s_idx == 0:
+                g_ids = model.generate_batch_greedy([p_ids], eos_id=tokenizer.eos_id, max_new_tokens=int(max_new_tokens))[0]
+            else:
+                ids = list(p_ids)
+                for _t in range(int(max_new_tokens)):
+                    logits = model(torch.tensor([ids[-384:]], dtype=torch.long, device=device))["logits"][:, -1, :] / 0.7
+                    nxt = int(torch.multinomial(torch.softmax(logits, dim=-1), 1).item())
+                    ids.append(nxt)
+                    if nxt == tokenizer.eos_id:
+                        break
+                g_ids = ids[len(p_ids) :]
+            comp_s = tokenizer.decode(g_ids, skip_special=False)
+            out = verify_training_outcome(
+                p_txt, comp_s, discipline=str(r.get("discipline", "math")), gold=str(r.get("gold", "")), test_list=r.get("test_list", ())
+            )
+            c_ids = tokenizer.encode(comp_s, add_bos=False, add_eos=True)[:256]
+            if c_ids:
+                samples.append((p_ids + c_ids, [0] * len(p_ids) + c_ids, float(out["reward"])))
+    if not samples:
+        return {"algorithm": "vapo_prm_rlvr", "steps": 0, "final_loss": None}
+    trainable = [p for p in model.parameters() if p.requires_grad]
+    opt = torch.optim.AdamW(trainable, lr=float(lr), weight_decay=0.01)
+    model.train()
+    last_loss = 0.0
+    for _s in range(max(1, int(steps))):
+        batch = rng.sample(samples, min(4, len(samples)))
+        opt.zero_grad(set_to_none=True)
+        tot = torch.tensor(0.0, device=device)
+        for x_ids, y_ids, rw in batch:
+            xb = torch.tensor([x_ids], dtype=torch.long, device=device)
+            yb = torch.tensor([y_ids], dtype=torch.long, device=device)
+            res = model(xb)
+            logits = res["logits"][:, :-1, :]
+            tgt = yb[:, 1:]
+            lp = torch.log_softmax(logits, dim=-1).gather(-1, tgt.unsqueeze(-1)).squeeze(-1)
+            mask = (tgt != 0).float()
+            cur_lp = (lp * mask).sum() / mask.sum().clamp_min(1.0)
+            v_pred = res["value_pred"].reshape(-1).mean()
+            adv = float(rw) - float(v_pred.detach().item())
+            v_loss = (v_pred - float(rw)) ** 2
+            tot = tot + (-adv * cur_lp + float(value_coef) * v_loss) / float(len(batch))
+        tot.backward()
+        torch.nn.utils.clip_grad_norm_(trainable, 1.0)
+        opt.step()
+        last_loss = round(float(tot.detach().item()), 6)
+    return {"algorithm": "vapo_prm_rlvr", "samples": len(samples), "steps": int(steps), "final_loss": last_loss}

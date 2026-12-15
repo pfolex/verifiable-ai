@@ -468,6 +468,18 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_verify = sub.add_parser("checkpoint-verify", help="Verify an unpacked checkpoint bundle and reload its model")
     p_verify.add_argument("--bundle", type=Path, required=True)
     p_resume = sub.add_parser("checkpoint-resume", help="Explicitly recover from a checkpoint pause")
+
+    p_td = sub.add_parser("ties-dare-merge", help="Merge specialist checkpoints into a unified checkpoint via TIES/DARE")
+    p_td.add_argument("--base", type=Path, required=True)
+    p_td.add_argument("--specialists", type=Path, nargs="+", required=True)
+    p_td.add_argument("--output", type=Path, required=True)
+    p_td.add_argument("--density", type=float, default=0.7)
+
+    p_tr = sub.add_parser("torchrun-train", help="Launch distributed DDP real-corpus training via torchrun")
+    p_tr.add_argument("--nproc", type=int, default=2)
+    p_tr.add_argument("--tier", choices=["8m", "37m", "100m_moe"], default="37m")
+    p_tr.add_argument("--steps", type=int, default=120)
+    p_tr.add_argument("--extra-args", nargs=argparse.REMAINDER, default=[])
     p_resume.add_argument("--clear-only", action="store_true", help="Clear pause without launching a daemon")
     args = parser.parse_args(argv)
     if args.command in ("checkpoint", "checkpoint-resume", "checkpoint-verify"):
@@ -2094,6 +2106,38 @@ def main(argv: Optional[List[str]] = None) -> int:
             )
         print(json.dumps(out, indent=2))
         return 0
+
+    if args.command == "ties-dare-merge":
+        from aix_zero.real_corpus_pipeline import merge_checkpoints_ties_dare
+
+        rep = merge_checkpoints_ties_dare(
+            args.base,
+            args.specialists,
+            args.output,
+            density=float(args.density),
+        )
+        print(json.dumps(rep, indent=2))
+        return 0
+
+    if args.command == "torchrun-train":
+        import subprocess
+
+        cmd = [
+            sys.executable,
+            "-m",
+            "torch.distributed.run",
+            f"--nproc_per_node={int(args.nproc)}",
+            "-m",
+            "aix_zero.aix_ctl",
+            "real-corpus",
+            "--skip-ingest",
+            "--tier",
+            str(args.tier),
+            "--steps",
+            str(args.steps),
+            *list(args.extra_args or ()),
+        ]
+        return subprocess.call(cmd)
 
     return 1
 

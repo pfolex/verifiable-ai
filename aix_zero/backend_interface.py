@@ -402,19 +402,38 @@ class AIXZeroBackendAdapter(ModelBackendAdapter):
         for sp in ("<eos>", "<bos>", "<pad>", "<think>", "</think>", "<ans>", "</ans>", "</tool_call>", "<tool_call>"):
             reply = reply.replace(sp, "")
         reply_s = reply.strip()
+        tool_history: List[str] = []
         tool_res = self._execute_sandboxed_tool(reply_s) if (bool(enable_tools) and reply_s.startswith("{")) else None
-        if tool_res is not None and any(err in tool_res for err in ("SyntaxError", "AssertionError", "Traceback", "Error:")):
-            retry_prompt = (p_ids + self.tokenizer.encode(f"\n{reply_s}\n[TOOL_ERROR]{tool_res}[/TOOL_ERROR]\nFix and retry:", add_bos=False, add_eos=False))[-max_ctx:]
-            retry_ids = self.model.generate_batch_greedy([retry_prompt], eos_id=eos_id, max_new_tokens=min(96, int(max_new_tokens)))[0]
+        for _step in range(3):
+            if tool_res is None:
+                break
+            tool_history.append(tool_res)
+            is_err = any(err in tool_res for err in ("SyntaxError", "AssertionError", "Traceback", "Error:"))
+            if not is_err:
+                break
+            retry_prompt = (
+                p_ids
+                + self.tokenizer.encode(
+                    f"\n{reply_s}\n[TOOL_ERROR]{tool_res}[/TOOL_ERROR]\nFix and retry:",
+                    add_bos=False,
+                    add_eos=False,
+                )
+            )[-max_ctx:]
+            retry_ids = self.model.generate_batch_greedy(
+                [retry_prompt], eos_id=eos_id, max_new_tokens=min(96, int(max_new_tokens))
+            )[0]
             retry_txt = self.tokenizer.decode(retry_ids, skip_special=True).strip()
-            if retry_txt.startswith("{"):
-                retry_res = self._execute_sandboxed_tool(retry_txt)
-                if retry_res is not None:
-                    reply_s = retry_txt
-                    tool_res = retry_res
+            if not retry_txt.startswith("{"):
+                break
+            retry_res = self._execute_sandboxed_tool(retry_txt)
+            if retry_res is None:
+                break
+            reply_s = retry_txt
+            tool_res = retry_res
         out_d: Dict[str, Any] = {"reply": reply_s, "thinking": thinking, "completion": comp}
         if tool_res is not None:
             out_d["tool_result"] = tool_res
+            out_d["tool_steps"] = len(tool_history)
             out_d["reply"] = f"{reply_s}\n[TOOL_RESULT]{tool_res}[/TOOL_RESULT]"
         return out_d
 

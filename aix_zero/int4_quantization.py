@@ -1060,3 +1060,39 @@ def convert_to_bitnet158(
         setattr(parent, parts[-1], bl)
         replaced += 1
     return replaced
+
+
+def hadamard_transform(x: torch.Tensor) -> torch.Tensor:
+    """Fast orthonormal Walsh-Hadamard transform along the last dimension (power-of-2 padded)."""
+    orig_d = x.shape[-1]
+    pad_d = 1 << (orig_d - 1).bit_length()
+    h = F.pad(x, (0, pad_d - orig_d)) if pad_d != orig_d else x
+    cur = h.reshape(-1, pad_d)
+    step = 1
+    while step < pad_d:
+        cur = cur.view(-1, pad_d // (2 * step), 2, step)
+        a = cur[:, :, 0, :]
+        b = cur[:, :, 1, :]
+        cur = torch.cat([a + b, a - b], dim=-1)
+        step *= 2
+    out = cur.reshape(*h.shape[:-1], pad_d) * (pad_d ** -0.5)
+    return out[..., :orig_d] if pad_d != orig_d else out
+
+
+class QuaRotBitLinear158(nn.Module):
+    """QuaRot Hadamard-rotated BitNet 1.58-bit layer to smooth outlier channels before quantization."""
+
+    def __init__(self, in_features: int, out_features: int, bias: bool = False) -> None:
+        super().__init__()
+        self.inner = BitLinear158(in_features, out_features, bias=bias)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        x_rot = hadamard_transform(x)
+        w_rot = hadamard_transform(self.inner.weight)
+        gamma = w_rot.abs().mean().clamp_min(1e-5)
+        w_q = torch.clamp(torch.round(w_rot / gamma), -1.0, 1.0) * gamma
+        w_ste = w_rot + (w_q - w_rot).detach()
+        x_scale = 127.0 / x_rot.abs().amax(dim=-1, keepdim=True).clamp_min(1e-5)
+        x_q = torch.clamp(torch.round(x_rot * x_scale), -128.0, 127.0) / x_scale
+        x_ste = x_rot + (x_q - x_rot).detach()
+        return F.linear(x_ste, w_ste, self.inner.bias)

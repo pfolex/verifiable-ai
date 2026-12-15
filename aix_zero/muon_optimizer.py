@@ -152,14 +152,30 @@ class GaLoreAdamW:
         rank: int = 32,
         update_proj_gap: int = 50,
         weight_decay: float = 0.01,
+        schedule_free: bool = False,
+        sf_beta: float = 0.9,
     ) -> None:
         self.lr = float(lr)
         self.rank = int(rank)
         self.update_proj_gap = int(update_proj_gap)
         self.weight_decay = float(weight_decay)
+        self.schedule_free = bool(schedule_free)
+        self.sf_beta = float(sf_beta)
         self.params = [p for p in params if p.requires_grad]
         self.param_groups: List[Dict[str, float]] = [{"lr": self.lr}]
         self._state: Dict[int, Dict[str, Any]] = {}
+        self._sf_step = 0
+        self._sf_z: Dict[int, torch.Tensor] = {}
+
+    @torch.no_grad()
+    def eval(self) -> None:
+        """Swap parameters to averaged Schedule-Free iterates for evaluation."""
+        if not self.schedule_free or not self._sf_z:
+            return
+        for p in self.params:
+            z = self._sf_z.get(id(p))
+            if z is not None:
+                p.copy_(z)
 
     def zero_grad(self, set_to_none: bool = True) -> None:
         for p in self.params:
@@ -199,3 +215,12 @@ class GaLoreAdamW:
             if self.weight_decay > 0.0:
                 p.mul_(1.0 - cur_lr * self.weight_decay)
             p.add_(upd, alpha=-cur_lr)
+            if self.schedule_free:
+                self._sf_step += 1
+                c_k = 1.0 / float(max(1, self._sf_step // max(1, len(self.params))))
+                z = self._sf_z.get(pid)
+                if z is None:
+                    self._sf_z[pid] = p.detach().clone()
+                else:
+                    z.mul_(1.0 - c_k).add_(p, alpha=c_k)
+                    p.lerp_(z, 1.0 - self.sf_beta)

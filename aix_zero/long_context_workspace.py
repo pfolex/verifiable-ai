@@ -225,3 +225,28 @@ class MillionTokenWorkspace:
             "citations": selected,
             "injection_detected": injection_flagged,
         }
+
+
+def needle_in_haystack_probe(
+    workspace_dir: Path,
+    *,
+    haystack_tokens: int = 32768,
+    needle_code: str = "AIX_NEEDLE_7492",
+    depth_fraction: float = 0.5,
+) -> Dict[str, Any]:
+    """Verify exact needle-in-a-haystack retrieval accuracy across long workspaces (#639)."""
+    ws = MillionTokenWorkspace(Path(workspace_dir), native_model_context_tokens=2048, chunk_tokens=512)
+    filler = " ".join(["alpha beta gamma delta"] * max(1, int(haystack_tokens) // 4))
+    words = filler.split()
+    ins_pos = max(0, min(len(words), int(len(words) * float(depth_fraction))))
+    words.insert(ins_pos, f"secret key {needle_code} verified")
+    ws.ingest_documents([{"doc_id": "haystack_0", "text": " ".join(words)}])
+    res = ws.query(f"What is the secret key {needle_code}?", top_k=2)
+    found = any(needle_code in c.get("passage", "") for c in res.get("citations", []))
+    return {
+        "haystack_tokens": int(haystack_tokens),
+        "depth_fraction": float(depth_fraction),
+        "needle_found": bool(found),
+        "tokens_actually_read": res.get("tokens_actually_read", 0),
+        "total_indexed_tokens": res.get("total_indexed_tokens", 0),
+    }

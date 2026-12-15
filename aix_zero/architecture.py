@@ -56,6 +56,10 @@ class AIXZeroConfig:
     use_mla: bool = False
     mla_kv_lora_rank: int = 64
     use_mtp_head: bool = False
+    use_coconut_latent: bool = False
+    coconut_steps: int = 2
+    use_hybrid_deltanet: bool = False
+    deltanet_ratio: int = 3
 
 
 class RMSNorm(nn.Module):
@@ -629,14 +633,72 @@ class DifferentiableMemoryBank(nn.Module):
         return x + g * mem_delta
 
 
+class GatedDeltaNetLayer(nn.Module):
+    """Sub-quadratic O(N) Gated DeltaNet sequence mixer with constant-size recurrent state (#643)."""
+
+    def __init__(self, config: AIXZeroConfig) -> None:
+        super().__init__()
+        assert config.d_model % config.n_heads == 0
+        self.n_heads = config.n_heads
+        self.head_dim = config.d_model // config.n_heads
+        self.q_proj = nn.Linear(config.d_model, config.d_model, bias=False)
+        self.k_proj = nn.Linear(config.d_model, config.d_model, bias=False)
+        self.v_proj = nn.Linear(config.d_model, config.d_model, bias=False)
+        self.alpha_proj = nn.Linear(config.d_model, config.n_heads, bias=True)
+        self.beta_proj = nn.Linear(config.d_model, config.n_heads, bias=True)
+        self.o_proj = nn.Linear(config.d_model, config.d_model, bias=False)
+        self.out_norm = RMSNorm(self.head_dim, config.rms_eps)
+
+    def forward(
+        self,
+        x: torch.Tensor,
+        past_kv: Optional[torch.Tensor] = None,
+        return_kv: bool = False,
+    ):
+        B, T, D = x.shape
+        H, d_h = self.n_heads, self.head_dim
+        q = F.normalize(self.q_proj(x).view(B, T, H, d_h), p=2, dim=-1)
+        k = F.normalize(self.k_proj(x).view(B, T, H, d_h), p=2, dim=-1)
+        v = self.v_proj(x).view(B, T, H, d_h)
+        alpha = torch.sigmoid(self.alpha_proj(x)).unsqueeze(-1).unsqueeze(-1)  # [B, T, H, 1, 1]
+        beta = torch.sigmoid(self.beta_proj(x)).unsqueeze(-1)  # [B, T, H, 1]
+
+        S = (
+            past_kv
+            if past_kv is not None
+            else torch.zeros((B, H, d_h, d_h), device=x.device, dtype=x.dtype)
+        )
+        outs: List[torch.Tensor] = []
+        for t in range(T):
+            k_t = k[:, t]  # [B, H, d_h]
+            v_t = v[:, t]
+            q_t = q[:, t]
+            # Delta rule: S_t = alpha_t * S_{t-1} + beta_t * (v_t - S_{t-1} @ k_t) outer k_t
+            pred_v = torch.einsum("bhij,bhj->bhi", S, k_t)
+            err = beta[:, t] * (v_t - pred_v)
+            S = alpha[:, t] * S + torch.einsum("bhi,bhj->bhij", err, k_t)
+            o_t = torch.einsum("bhij,bhj->bhi", S, q_t)
+            outs.append(o_t)
+        out = self.out_norm(torch.stack(outs, dim=1)).reshape(B, T, D)
+        out = self.o_proj(out)
+        if return_kv:
+            return out, S
+        return out
+
+
 class TransformerBlock(nn.Module):
     """Pre-RMSNorm Transformer block supporting either dense SwiGLU or Shared+Routed MoRE."""
 
-    def __init__(self, config: AIXZeroConfig, use_moe: bool = False) -> None:
+    def __init__(self, config: AIXZeroConfig, use_moe: bool = False, use_deltanet: bool = False) -> None:
         super().__init__()
         self.use_moe = use_moe
         self.attn_norm = RMSNorm(config.d_model, config.rms_eps)
-        self.attn = MultiHeadLatentAttention(config) if getattr(config, "use_mla", False) else GroupedQueryAttention(config)
+        if use_deltanet:
+            self.attn = GatedDeltaNetLayer(config)
+        elif getattr(config, "use_mla", False):
+            self.attn = MultiHeadLatentAttention(config)
+        else:
+            self.attn = GroupedQueryAttention(config)
         self.ffn_norm = RMSNorm(config.d_model, config.rms_eps)
         if use_moe:
             self.moe = MixtureOfReasoningExperts(config)
@@ -682,6 +744,11 @@ class RecurrentReasoningBlock(nn.Module):
             self.memory_bank = DifferentiableMemoryBank(config)
         self.halt_gate = nn.Linear(config.d_model, 1, bias=True)
         nn.init.constant_(self.halt_gate.bias, -0.5)
+        self.use_coconut_latent = bool(getattr(config, "use_coconut_latent", False))
+        self.coconut_steps = max(1, int(getattr(config, "coconut_steps", 2)))
+        if self.use_coconut_latent:
+            self.coconut_norm = RMSNorm(config.d_model, config.rms_eps)
+            self.coconut_proj = nn.Linear(config.d_model, config.d_model, bias=False)
 
     def forward(
         self,
@@ -729,6 +796,9 @@ class RecurrentReasoningBlock(nn.Module):
                     )
             if self.use_memory_bank:
                 h = self.memory_bank(h)
+            if self.use_coconut_latent:
+                for _c in range(self.coconut_steps):
+                    h = h + self.coconut_proj(self.coconut_norm(h))
 
             if step_idx == n_run - 1:
                 p_halt = remaining_prob
@@ -1104,12 +1174,20 @@ class AIXZeroModel(nn.Module):
         super().__init__()
         self.config = config
         self.token_emb = nn.Embedding(config.vocab_size, config.d_model)
+        use_hyb = bool(getattr(config, "use_hybrid_deltanet", False))
+        ratio = max(1, int(getattr(config, "deltanet_ratio", 3)))
         self.encoder_layers = nn.ModuleList(
-            [TransformerBlock(config, use_moe=False) for _ in range(config.n_encoder_layers)]
+            [
+                TransformerBlock(config, use_moe=False, use_deltanet=(use_hyb and (i % (ratio + 1) != ratio)))
+                for i in range(config.n_encoder_layers)
+            ]
         )
         self.latent_reasoning_core = RecurrentReasoningBlock(config)
         self.decoder_layers = nn.ModuleList(
-            [TransformerBlock(config, use_moe=False) for _ in range(config.n_decoder_layers)]
+            [
+                TransformerBlock(config, use_moe=False, use_deltanet=(use_hyb and (i % (ratio + 1) != ratio)))
+                for i in range(config.n_decoder_layers)
+            ]
         )
         self.final_norm = RMSNorm(config.d_model, config.rms_eps)
         self.lm_head = nn.Linear(config.d_model, config.vocab_size, bias=False)
@@ -1640,23 +1718,45 @@ class AIXZeroModel(nn.Module):
         if use_int8_kv:
             from aix_zero.decoding_stages import dequantize_past_kv_int8, quantize_past_kv_int8
 
+        def _expand_kv_batch(obj: Any, bsz: int) -> Any:
+            if isinstance(obj, torch.Tensor):
+                if obj.ndim >= 1 and obj.shape[0] == 1:
+                    return obj.expand(bsz, *obj.shape[1:]).contiguous()
+                return obj
+            if isinstance(obj, dict):
+                return {k: _expand_kv_batch(v, bsz) for k, v in obj.items()}
+            if isinstance(obj, tuple):
+                return tuple(_expand_kv_batch(v, bsz) for v in obj)
+            if isinstance(obj, list):
+                return [_expand_kv_batch(v, bsz) for v in obj]
+            return obj
+
+        B = len(prompt_batch)
+        all_identical = B > 1 and len({tuple(p) for p in prompt_batch}) == 1
         cached_k = 0
         cached_kv: Any = None
         cached_logits: Optional[torch.Tensor] = None
-        if prefix_cache is not None and len(prompt_batch) == 1:
+        if prefix_cache is not None and (B == 1 or all_identical):
             cached_k, cached_kv, cached_logits = prefix_cache.lookup(prompt_batch[0])
-        if cached_k == len(prompt_batch[0]) and cached_logits is not None and len(prompt_batch) == 1:
-            past_kv = cached_kv
-            step_logits = cached_logits[:, -1, :]
-        elif cached_k > 0 and len(prompt_batch) == 1:
-            res, past_kv = self.forward_step_cached(prompt_t[:, cached_k:], past_key_values=cached_kv)
-            step_logits = res["logits"][:, -1, :]
+        if cached_k == len(prompt_batch[0]) and cached_logits is not None and (B == 1 or all_identical):
+            past_kv = _expand_kv_batch(cached_kv, B) if B > 1 else cached_kv
+            step_logits = cached_logits[:, -1, :].expand(B, -1) if B > 1 else cached_logits[:, -1, :]
+        elif cached_k > 0 and (B == 1 or all_identical):
+            p0_t = prompt_t[:1, cached_k:]
+            res, past_kv_1 = self.forward_step_cached(p0_t, past_key_values=cached_kv)
             if prefix_cache is not None:
-                prefix_cache.store(prompt_batch[0], past_kv, res["logits"][:, -1:, :])
+                prefix_cache.store(prompt_batch[0], past_kv_1, res["logits"][:, -1:, :])
+            past_kv = _expand_kv_batch(past_kv_1, B) if B > 1 else past_kv_1
+            step_logits = res["logits"][:, -1, :].expand(B, -1) if B > 1 else res["logits"][:, -1, :]
+        elif prefix_cache is not None and all_identical:
+            res, past_kv_1 = self.forward_step_cached(prompt_t[:1])
+            prefix_cache.store(prompt_batch[0], past_kv_1, res["logits"][:, -1:, :])
+            past_kv = _expand_kv_batch(past_kv_1, B)
+            step_logits = res["logits"][:, -1, :].expand(B, -1)
         else:
             res, past_kv = self.forward_step_cached(prompt_t)
             step_logits = res["logits"][:, -1, :]
-            if prefix_cache is not None and len(prompt_batch) == 1:
+            if prefix_cache is not None and B == 1:
                 prefix_cache.store(prompt_batch[0], past_kv, res["logits"][:, -1:, :])
         if use_int8_kv:
             past_kv = quantize_past_kv_int8(past_kv)

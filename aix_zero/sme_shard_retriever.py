@@ -1427,6 +1427,28 @@ def _embed_text_dense(text: str, dim: int = 256) -> List[float]:
     return vec
 
 
+def contextualize_sme_record(shard_id: str, title: str, body: str) -> str:
+    """Contextual Retrieval prefixing so isolated SME cards retain domain/topic disambiguation."""
+    ctx = f"[Domain: {shard_id} | Topic: {str(title).strip()[:80]}]"
+    b = str(body).strip()
+    return b if b.startswith("[Domain:") else f"{ctx} {b}"
+
+
+def colbert_maxsim_score(query: str, doc_text: str, *, dim: int = 96) -> float:
+    """ColBERT-style token-level late-interaction MaxSim score over normalized token vectors."""
+    q_toks = _tokenize(query)[:24]
+    d_toks = _tokenize(doc_text)[:64]
+    if not q_toks or not d_toks:
+        return 0.0
+    d_vecs = [_embed_text_dense(dt, dim=dim) for dt in d_toks]
+    total = 0.0
+    for qt in q_toks:
+        qv = _embed_text_dense(qt, dim=dim)
+        best_sim = max(sum(a * b for a, b in zip(qv, dv)) for dv in d_vecs)
+        total += max(0.0, best_sim)
+    return total / float(len(q_toks))
+
+
 def hybrid_rerank_hits(
     query: str,
     hits: Sequence[Dict[str, Any]],
@@ -1434,16 +1456,23 @@ def hybrid_rerank_hits(
     alpha: float = 0.5,
     min_hybrid_score: float = 0.10,
 ) -> List[Dict[str, Any]]:
-    """Combine FTS5/lexical rank with dense cosine similarity for hybrid RAG retrieval."""
+    """Combine FTS5/lexical rank, dense cosine, and ColBERT MaxSim late interaction for hybrid RAG."""
     if not hits:
         return []
     q_vec = _embed_text_dense(query)
     scored: List[tuple[float, Dict[str, Any]]] = []
     for rank_i, h in enumerate(hits):
         lex = 1.0 / float(rank_i + 1)
-        d_vec = _embed_text_dense(f"{h.get('title', '')} {h.get('body', '')[:300]}")
+        doc_txt = contextualize_sme_record(
+            str(h.get("shard_id", "general")),
+            str(h.get("title", "")),
+            str(h.get("body", ""))[:300],
+        )
+        d_vec = _embed_text_dense(doc_txt)
         cos = sum(a * b for a, b in zip(q_vec, d_vec))
-        hyb = (1.0 - float(alpha)) * lex + float(alpha) * max(0.0, cos)
+        maxsim = colbert_maxsim_score(query, doc_txt)
+        sem = 0.5 * max(0.0, cos) + 0.5 * maxsim
+        hyb = (1.0 - float(alpha)) * lex + float(alpha) * sem
         if hyb >= float(min_hybrid_score):
             item = dict(h)
             item["hybrid_score"] = round(hyb, 4)
